@@ -1,0 +1,111 @@
+import { DomainError } from '../../errors/DomainError.js';
+import { ValidationError } from '../../errors/ValidationError.js';
+
+/**
+ * Verifica que un puerto inyectado exponga el método requerido antes de ejecutar el caso de uso.
+ *
+ * @param {object} repo - Repositorio o puerto inyectado.
+ * @param {string} methodName - Nombre del método esperado.
+ * @param {string} repoName - Nombre descriptivo del repositorio para el mensaje de error.
+ */
+export const assertDependencyMethod = (repo, methodName, repoName) => {
+    if (!repo || typeof repo[methodName] !== 'function') {
+        throw new DomainError(`Missing required dependency: ${repoName}.${methodName}`, 500);
+    }
+};
+
+export const validatePositiveInteger = (value, fieldName = 'id') => {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+        throw new ValidationError(`${fieldName} must be a positive integer`);
+    }
+    const num = Number(value);
+    if (!Number.isInteger(num) || num <= 0) {
+        throw new ValidationError(`${fieldName} must be a positive integer`);
+    }
+    return num;
+};
+
+/**
+ * Parsea y valida una fecha calendario estricta en formato YYYY-MM-DD (UTC).
+ *
+ * @param {string} dateStr - Cadena de fecha ISO corta.
+ * @param {string} [fieldName='date'] - Nombre del campo en mensajes de validación.
+ * @returns {{ year: number, month: number, day: number, date: Date }} Componentes y fecha UTC.
+ */
+export const parseIsoDateUtc = (dateStr, fieldName = 'date') => {
+    if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        throw new ValidationError(`${fieldName} must follow YYYY-MM-DD format`);
+    }
+    const [year, month, day] = dateStr.split('-').map((part) => parseInt(part, 10));
+    const parsed = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+
+    if (
+        Number.isNaN(parsed.getTime()) ||
+        parsed.getUTCFullYear() !== year ||
+        parsed.getUTCMonth() !== month - 1 ||
+        parsed.getUTCDate() !== day
+    ) {
+        throw new ValidationError(`${fieldName} is not a valid calendar date`);
+    }
+
+    return { year, month, day, date: parsed };
+};
+
+export const validateDateRange = (startDate, endDate) => {
+    if (startDate !== undefined && startDate !== null) {
+        parseIsoDateUtc(startDate, 'startDate');
+    }
+    if (endDate !== undefined && endDate !== null) {
+        parseIsoDateUtc(endDate, 'endDate');
+    }
+    if (startDate && endDate && startDate > endDate) {
+        throw new ValidationError('startDate cannot be after endDate');
+    }
+};
+
+/**
+ * Valida la estructura de un cursor ya decodificado por la capa de transporte.
+ *
+ * @param {object|null|undefined} cursor - Cursor decodificado `{ value, id, dir }`.
+ * @returns {{ value: number, id: number, dir: 'next'|'prev' }|null} Cursor normalizado o null.
+ */
+export const validateDecodedCursor = (cursor) => {
+    if (cursor === null || cursor === undefined) return null;
+
+    if (typeof cursor !== 'object' || Array.isArray(cursor)) {
+        throw new ValidationError('Invalid decoded cursor: expected { value, id, dir } object');
+    }
+
+    if (
+        cursor.value === null ||
+        cursor.value === undefined ||
+        cursor.value === '' ||
+        typeof cursor.value === 'boolean'
+    ) {
+        throw new ValidationError('Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"');
+    }
+
+    const value = Number(cursor.value);
+    const id = Number(cursor.id);
+    const { dir } = cursor;
+
+    if (!Number.isFinite(value) || !Number.isInteger(id) || id <= 0 || (dir !== 'next' && dir !== 'prev')) {
+        throw new ValidationError('Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"');
+    }
+
+    return { value, id, dir };
+};
+
+/**
+ * Acota el parámetro de límite de página dentro del rango permitido.
+ *
+ * @param {number|string} limit - Límite solicitado.
+ * @param {number} [fallback=10] - Límite por defecto cuando el valor es inválido o <= 0.
+ * @param {number} [max=50] - Límite máximo permitido.
+ * @returns {number} Límite entero acotado.
+ */
+export const clampLimit = (limit, fallback = 10, max = 50) => {
+    const parsed = parseInt(limit, 10);
+    if (Number.isNaN(parsed) || parsed <= 0) return fallback;
+    return Math.min(parsed, max);
+};

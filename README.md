@@ -1,135 +1,98 @@
 # 🚀 TrendFinder — Market Intelligence & E-commerce Analytics
 
-**TrendFinder** es una plataforma integral de inteligencia de mercado y análisis predictivo de e-commerce diseñada para descubrir productos ganadores (*winning products*), auditar inventarios mayoristas y rastrear tendencias de ventas en tiempo real sobre el catálogo de **Dropi** en múltiples países de Latinoamérica (Colombia, Chile, México, Panamá, Ecuador, Perú y España).
+**TrendFinder** es una plataforma de inteligencia de mercado y análisis predictivo de e-commerce diseñada para identificar productos ganadores (*winning products*), monitorear inventarios mayoristas y rastrear tendencias de ventas sobre el catálogo de **Dropi** en múltiples países (`Colombia`, `Chile`, `México`, `Panamá`, `Ecuador`, `Perú` y `España`).
 
 ---
 
 ## 🏛️ Arquitectura del Monorepo
 
-El repositorio está organizado como un **monorepo modular desacoplado** compuesto por tres subsistemas principales:
+El repositorio opera como un **monorepo modular** con **npm workspaces** sobre **Node.js 24+ (JavaScript ESM, `"type": "module"`, carga nativa `--env-file`)** y **PostgreSQL 19 + Sequelize v6** como única fuente de verdad:
 
-```
+```text
 TrendFinder/
-├── api/                           # BACKEND REST API (Node.js, Express 5, Sequelize)
-│   ├── README.md                  # 📖 Documentación para mantenedores de la API
-│   ├── src/                       # Clean Architecture (Routes, Controllers, Domain, Repositories)
-│   │   └── workers/               # WORKERS AUTÓNOMOS Y BOTS DE SCRAPING
-│   │       ├── README.md          # 📖 Guía operativa de Bots, cPanel Crons y Resiliencia
-│   │       ├── scraper/           # Scraper concurrente de catálogo Dropi
-│   │       └── snapshots/         # Generador de agregados analíticos a medianoche
-│   └── tests/                     # Suite de pruebas automatizadas (Jest + SQLite en memoria)
-│
-├── web/                           # FRONTEND SINGLE PAGE APPLICATION (React 19, Vite 8)
-│   ├── README.md                  # 📖 Documentación para mantenedores del Frontend
-│   ├── src/                       # Vistas, componentes modulares con CSS Modules y Axios
-│   ├── e2e/                       # Pruebas End-to-End herméticas (Playwright + POM)
-│   └── playwright.config.js
-│
-├── docs/                          # DOCUMENTACIÓN TÉCNICA MODULAR Y PROFUNDA
-│   ├── README.md                  # Índice general de documentación técnica
-│   ├── dropscore.md               # Especificación matemática del algoritmo
-│   ├── api/                       # Especificaciones detalladas de endpoints REST
-│   ├── workers/                   # Guías de despliegue en cPanel, resiliencia y troubleshooting
-│   └── web/                       # Arquitectura SPA, catálogo de componentes y testing
-│
-├── .agents/                       # Reglas de desarrollo compartidas e instrucciones de IA
-│   └── rules/                     # Reglas de DropScore, seguridad y protocolo Git
-├── AGENTS.md                      # Directrices maestras del repositorio
-└── README.md                      # Este archivo maestro
+├── package.json                       # Workspaces (packages/*, apps/*) y scripts test / seed
+├── packages/
+│   └── core/                          # @trendfinder/core (Dominio puro + Infraestructura PostgreSQL 19)
+│       ├── AGENTS.md                  # Reglas arquitectónicas del núcleo
+│       └── README.md                  # Exports públicos, modelos y seeder masivo
+├── apps/
+│   ├── api/                           # @trendfinder/api (Express 5 HTTP Driving Adapter)
+│   │   ├── AGENTS.md                  # Reglas HTTP, validación y cursores Base64
+│   │   └── README.md                  # Endpoints, desarrollo y despliegue PM2/systemd
+│   └── workers/                       # @trendfinder/workers (VPS Cron Driving Adapters con flock)
+│       ├── AGENTS.md                  # Reglas de fail-fast, proxies y WorkerRuns
+│       ├── README.md                  # Configuración Dropi y ejecución manual/cron
+│       └── ops/crontab.example        # Plantilla crontab VPS con flock -n
+├── web/                               # Frontend SPA (React 19, Vite 8, CSS Modules)
+│   ├── AGENTS.md
+│   └── README.md
+├── docs/                              # Documentación técnica profunda
+│   ├── README.md                      # Índice general de documentación
+│   ├── architecture.md                # Arquitectura hexagonal y esquema PostgreSQL 19
+│   ├── dropscore.md                   # Especificación matemática de DropScore
+│   ├── api/                           # Contratos detallados de endpoints REST
+│   ├── workers/                       # Guías VPS cron, resiliencia, guardrails y troubleshooting
+│   └── web/                           # Arquitectura SPA, componentes y testing
+├── .agents/rules/                     # Reglas transversales (DropScore, seguridad, Git, VPS)
+├── .env.test.example                  # Plantilla PostgreSQL 19 (trendfinder_test) para Vitest
+└── AGENTS.md                          # Directrices maestras del repositorio
 ```
 
 ---
 
-## 📚 Arquitectura Documental en Dos Niveles
+## 📚 Documentación en Dos Niveles
 
-La documentación del proyecto sigue una arquitectura de **dos niveles**:
-1. **Nivel 1 (Puertas de Entrada)**: Archivos `README.md` situados en la raíz de cada módulo para arranque rápido, comandos esenciales y recetas.
-2. **Nivel 2 (Documentación Profunda en `docs/`)**: Especificaciones técnicas exhaustivas, fórmulas, contratos de endpoints y guías operativas.
-
-| Subsistema | Puerta de Entrada (README) | Documentación Técnica Profunda (`docs/`) |
+| Subsistema | Puerta de Entrada (`README.md`) | Documentación Profunda (`docs/`) |
 | :--- | :--- | :--- |
-| 🌐 **Backend REST API** | [`api/README.md`](api/README.md) | [`docs/api/README.md`](docs/api/README.md) · [Endpoints REST](docs/api/) |
-| 🤖 **Bots & Workers** | [`api/src/workers/README.md`](api/src/workers/README.md) | [`docs/workers/README.md`](docs/workers/README.md) · [Crons & cPanel](docs/workers/cpanel-crons.md) · [Troubleshooting](docs/workers/troubleshooting.md) |
-| 💻 **Frontend SPA** | [`web/README.md`](web/README.md) | [`docs/web/README.md`](docs/web/README.md) · [Componentes UI](docs/web/components.md) · [Testing](docs/web/testing.md) |
-| 🎯 **Dominio Matemático** | [Algoritmo DropScore](#-el-motor-analítico-algoritmo-dropscore) | [`docs/dropscore.md`](docs/dropscore.md) |
+| 🧠 **Núcleo & BD** | [`packages/core/README.md`](packages/core/README.md) | [`docs/architecture.md`](docs/architecture.md) · [`docs/dropscore.md`](docs/dropscore.md) |
+| 🌐 **API REST** | [`apps/api/README.md`](apps/api/README.md) | [`docs/api/README.md`](docs/api/README.md) · [Endpoints REST](docs/api/sales-stats.md) |
+| 🤖 **Workers VPS** | [`apps/workers/README.md`](apps/workers/README.md) | [`docs/workers/README.md`](docs/workers/README.md) · [`docs/workers/vps-cron.md`](docs/workers/vps-cron.md) |
+| 💻 **Frontend SPA** | [`web/README.md`](web/README.md) | [`docs/web/README.md`](docs/web/README.md) · [Componentes](docs/web/components.md) · [Testing](docs/web/testing.md) |
 
 ---
 
-## ⚡ Inicio Rápido: Levantando el Entorno Completo en 5 Minutos
+## ⚡ Inicio Rápido
 
-### 1. Clonar el Repositorio
-```bash
-git clone https://github.com/tu-usuario/TrendFinder.git
-cd TrendFinder
+### 1. Instalar dependencias del monorepo
+```powershell
+# Windows PowerShell (usar npm.cmd)
+npm.cmd install
 ```
-
-### 2. Configurar y Levantar el Backend (API)
 ```bash
-cd api
+# Linux / macOS
 npm install
-
-# Crear archivo .env a partir de las instrucciones en api/README.md
-# Configurar credenciales de MySQL local
-
-# Iniciar servidor en modo desarrollo (puerto 3005)
-npm run dev
 ```
 
-### 3. Configurar y Levantar el Frontend (Web)
-En una nueva pestaña de la terminal:
-```bash
+### 2. Poblar PostgreSQL 19 con datos de prueba (Seeder optimizado)
+Configura las variables `DB_*` en `.env` y ejecuta:
+```powershell
+npm.cmd run seed -- --products=2000 --days=30 --reset
+```
+
+### 3. Levantar API REST y Frontend SPA
+```powershell
+# Terminal 1 — API Express 5 (puerto 3005)
+npm.cmd --workspace=@trendfinder/api run dev
+
+# Terminal 2 — Frontend React 19 + Vite (puerto 5173)
 cd web
-npm install
-
-# Iniciar Vite Dev Server (puerto 5173 con Hot Module Replacement)
-npm run dev
+npm.cmd install
+npm.cmd run dev
 ```
 
-Abre tu navegador en [http://localhost:5173](http://localhost:5173) para explorar la aplicación conectada a la API local.
-
 ---
 
-## 🎯 El Motor Analítico: Algoritmo DropScore
+## 🧪 Verificación Automatizada
 
-El corazón de TrendFinder es el **DropScore**, un algoritmo matemático determinista que evalúa la viabilidad comercial de cada producto en una escala de `0` a `100` puntos:
+```powershell
+# Backend completo: @trendfinder/core, @trendfinder/api y @trendfinder/workers (Vitest)
+# Requiere .env.test (desde .env.test.example) apuntando a trendfinder_test en PostgreSQL 19
+npm.cmd test
 
-$$DropScore = (P_{\text{perf}} \times 0.35) + (P_{\text{vol}} \times 0.35) + (P_{\text{growth}} \times 0.30) + \text{Bono}_{\text{breakout}}$$
-
-- **1. Margen Bruto COD ($P_{\text{perf}}$, 35%)**: Evalúa el margen de ganancia bajo el modelo de Pago Contra Entrega ponderando costo, fletes y devoluciones. Margen $\ge 80\% \to 100$ pts; margen $\le 20\% \to 0$ pts.
-- **2. Volumen de Ventas Diario ($P_{\text{vol}}$, 35%)**: Normalizado sobre una meta estándar de 15 unidades vendidas por día.
-- **3. Crecimiento de Tendencia ($P_{\text{growth}}$, 30%)**: Compara la aceleración de ventas entre la segunda mitad y la primera mitad del periodo evaluado.
-- **4. Bono de Despegue ($\text{Bono}_{\text{breakout}}$, +15 pts)**: Recompensa a productos emergentes que arrancan desde 0 ventas anteriores y logran tracción rápida reciente.
-
-### Insignias Visuales de DropScore:
-- 🟢 **85 – 100**: **GANADOR** (Insignia verde con pulso animado).
-- 🟢 **80 – 84**: **Alto** (Viabilidad sólida).
-- 🟡 **50 – 79**: **Medio** (Producto estándar / rotación moderada).
-- 🔴 **0 – 49**: **Bajo** (Riesgo alto / bajo margen o ventas estancadas).
-
----
-
-## 🧪 Verificación Automatizada y Calidad de Código
-
-Antes de integrar cambios o desplegar a producción, ejecuta las suites de pruebas automatizadas:
-
-```bash
-# 1. Pruebas Unitarias y de Integración del Backend (Jest + SQLite en memoria)
-cd api && npm test
-
-# 2. Pruebas de Componentes y Red del Frontend (Vitest + MSW)
-cd web && npm test
-
-# 3. Pruebas End-to-End de Flujos Críticos de Usuario (Playwright)
-cd web && npm run test:e2e
-
-# 4. Auditoría de Estilo y Linter
-cd web && npm run lint
+# Frontend SPA (Vitest + MSW, Playwright E2E y ESLint)
+cd web
+npm.cmd test
+npm.cmd run test:e2e
+npm.cmd run lint
 ```
-
-El 100% de las pruebas debe pasar limpiamente (0 fallos, 0 errores de linter).
-
----
-
-## 📄 Licencia y Mantenimiento
-
-Proyecto desarrollado para análisis y monitoreo comercial de e-commerce. Mantenido por el equipo de ingeniería de TrendFinder. Consulte las guías individuales de cada módulo para conocer las pautas de contribución.
+*(En Linux / macOS sustituir `npm.cmd` por `npm`).*

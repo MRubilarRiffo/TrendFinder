@@ -1,6 +1,6 @@
-# Documentación Técnica — Bots & Workers (TrendFinder Workers)
+# Documentación Técnica — Bots & Workers (`@trendfinder/workers`)
 
-Esta sección reúne las guías técnicas profundas sobre la arquitectura, automatización, resiliencia y monitoreo de los workers autónomos que ingieren y procesan el catálogo de Dropi.
+Esta sección reúne las guías técnicas sobre operación en VPS, resiliencia de red, guardrails de inventario y diagnóstico de los workers autónomos de **TrendFinder**.
 
 ---
 
@@ -8,14 +8,14 @@ Esta sección reúne las guías técnicas profundas sobre la arquitectura, autom
 
 | Guía | Contenido Principal | Archivo |
 | :--- | :--- | :--- |
-| ⏰ **Crons y cPanel** | Configuración de crontab nativo en cPanel, CloudLinux `nodevenv`, ejecución desatendida y gestión de candados (`lockManager`). | [`cpanel-crons.md`](cpanel-crons.md) |
-| 🛡️ **Resiliencia y Proxies** | Rotación de proxies en `proxies.txt`, túneles TCP `HttpsProxyAgent` (evasión de 405), Round-Robin de tokens Dropi (evasión de 429) y reintentos. | [`resilience-proxies.md`](resilience-proxies.md) |
-| 📊 **Guardrails de Ingesta** | Algoritmos de discriminación de ventas reales: *Stock Zeroing*, retiros de lote de proveedor, horas offline y Winsorización de Tukey en sparklines. | [`inventory-guardrails.md`](inventory-guardrails.md) |
-| 🚨 **Troubleshooting Operativo** | Matriz de incidentes frecuentes (429, candados bloqueados, proxies caídos, MySQL limits) y cheat sheet de comandos de emergencia por SSH. | [`troubleshooting.md`](troubleshooting.md) |
+| ⏰ **VPS Crontab y `flock`** | Exclusión mutua con `flock -n`, carga nativa de `.env` en Node 24 (`--env-file=.env`) y estado en `WorkerRuns`. | [`vps-cron.md`](vps-cron.md) |
+| 🛡️ **Resiliencia y Proxies** | Validación fail-fast de `proxies.txt` y `tokens.txt`, túneles TCP `HttpsProxyAgent` (`HTTP 405`), Round-Robin (`HTTP 429`) y reintentos. | [`resilience-proxies.md`](resilience-proxies.md) |
+| 📊 **Guardrails de Ingesta** | Discriminación de ventas reales: *Stock Zeroing*, retiros de lote, redistribución con `WorkerRuns` y Winsorización de Tukey. | [`inventory-guardrails.md`](inventory-guardrails.md) |
+| 🚨 **Troubleshooting Operativo** | Matriz de incidentes frecuentes (`429`, `401`, proxies caídos, bloqueos `flock`, PostgreSQL 19) y comandos SSH. | [`troubleshooting.md`](troubleshooting.md) |
 
 ---
 
-## 🔄 Resumen de los Workers Activos
+## 🔄 Flujo de Ejecución de los Workers
 
 ```mermaid
 flowchart TD
@@ -23,20 +23,20 @@ flowchart TD
         API["Catálogos Regionales Dropi"]
     end
 
-    subgraph Workers["Procesos Asíncronos"]
-        Scraper["scraperRunner.js\n(Frecuencia: Cada 1 hora)\nCandado: bot.lock"]
-        Snapshots["salesSnapshotRunner.js\n(Frecuencia: Diario 00:05 AM)\nCandado: sales_snapshot.lock"]
+    subgraph Workers["Procesos Run-and-Exit (Linux flock + cron)"]
+        Scraper["apps/workers/src/scraper/scraperRunner.js\n(Cada 1 hora · flock /tmp/trendfinder-scraper.lock)"]
+        Snapshots["apps/workers/src/snapshots/salesSnapshotRunner.js\n(Diario · flock /tmp/trendfinder-snapshots.lock)"]
     end
 
-    subgraph BD["MySQL"]
-        Raw["Tablas Raw:\nProducts, Stocks, ProductSales"]
-        Snap["Tabla Agregada:\nSalesSnapshots"]
+    subgraph BD["PostgreSQL 19"]
+        Raw["Products, Stocks, Categories, ProductSales, WorkerRuns"]
+        Snap["SalesSnapshots (JSONB)"]
     end
 
-    API -->|Ráfagas concurrentes + Proxies| Scraper
-    Scraper -->|Actualiza inventario y deltas| Raw
-    Raw -->|Lee ventas de días cerrados| Snapshots
-    Snapshots -->|Almacena snapshots y sparklines| Snap
+    API -->|Ráfagas concurrentes + Proxies obligatorios| Scraper
+    Scraper -->|syncInventoryBatch + WorkerRun| Raw
+    Raw -->|buildSalesSnapshots| Snapshots
+    Snapshots -->|Almacena snapshots 1/7/30d + WorkerRun| Snap
 ```
 
-Para la guía de inicio rápido y comandos esenciales, consulta la puerta de entrada en [`api/src/workers/README.md`](../../api/src/workers/README.md).
+Para la guía de inicio rápido y variables de entorno, consulta [`apps/workers/README.md`](../../apps/workers/README.md).

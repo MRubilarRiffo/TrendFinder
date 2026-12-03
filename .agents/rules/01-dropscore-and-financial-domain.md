@@ -95,5 +95,5 @@ Para evitar que picos aislados de ventas o anomalías históricas distorsionen l
   - Con un umbral mínimo de seguridad ($\ge 10$) para no truncar variaciones naturales en productos de baja rotación.
 - **Topado Determinista**:
   - Todo valor diario que exceda $\text{upperFence}$ es acotado al valor del límite superior: `Math.min(val, upperFence)`.
-  - Es una función 100% pura en `api/src/functions/salesCalculations.js` que no altera la suma total acumulada si no se requiere, pero suaviza la serie gráfica entregada al cliente HTTP.
-- **Aplicación**: Integrada tanto en `salesSnapshotRunner.js` (generación de sparklines de 7 y 30 días) como en `ProductPerformanceService.js` (historial diario para gráficos de detalle y `maxDailySales`).
+  - Es una función 100% pura en `packages/core/src/domain/math/salesCalculations.js` que no altera la suma total acumulada si no se requiere, pero suaviza la serie gráfica entregada al cliente HTTP.
+- **Aplicación**: Integrada tanto en `buildSalesSnapshots.js` (generación de sparklines de 1, 7 y 30 días usada por `salesSnapshotRunner.js`) como en `getProductPerformance.js` (historial diario para gráficos de detalle y `maxDailySales`).

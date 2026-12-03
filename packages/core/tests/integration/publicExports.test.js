@@ -1,0 +1,127 @@
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, dirname, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const srcRoot = join(__dirname, '../../src');
+
+const collectJsFiles = (dir) => {
+    const entries = readdirSync(dir);
+    const files = [];
+    for (const entry of entries) {
+        const fullPath = join(dir, entry);
+        if (statSync(fullPath).isDirectory()) {
+            files.push(...collectJsFiles(fullPath));
+        } else if (entry.endsWith('.js')) {
+            files.push(fullPath);
+        }
+    }
+    return files;
+};
+
+describe('Subpath Exports & Hygiene', () => {
+    it('imports all domain/* and infra/* modules cleanly via package subpath exports', async () => {
+        const domainErrorMod = await import('@trendfinder/core/domain/errors/DomainError.js');
+        const validationErrorMod = await import('@trendfinder/core/domain/errors/ValidationError.js');
+        const notFoundErrorMod = await import('@trendfinder/core/domain/errors/NotFoundError.js');
+        const salesCalcMod = await import('@trendfinder/core/domain/math/salesCalculations.js');
+        const financialCalcMod = await import('@trendfinder/core/domain/math/financialCalculations.js');
+        const formatPriceMod = await import('@trendfinder/core/domain/math/formatPrice.js');
+        const getSalesPerfMod = await import('@trendfinder/core/domain/useCases/getSalesPerformance.js');
+        const getProductPerfMod = await import('@trendfinder/core/domain/useCases/getProductPerformance.js');
+        const getLatestMod = await import('@trendfinder/core/domain/useCases/getLatestProducts.js');
+        const searchProductsMod = await import('@trendfinder/core/domain/useCases/searchProducts.js');
+        const syncInventoryMod = await import('@trendfinder/core/domain/useCases/syncInventoryBatch.js');
+        const buildSnapshotsMod = await import('@trendfinder/core/domain/useCases/buildSalesSnapshots.js');
+        const utcDateMod = await import('@trendfinder/core/domain/useCases/shared/utcDate.js');
+        const validatorsMod = await import('@trendfinder/core/domain/useCases/shared/validators.js');
+        const dropiNormMod = await import('@trendfinder/core/domain/useCases/shared/dropiNormalization.js');
+        const productMapperMod = await import('@trendfinder/core/domain/useCases/shared/productMapper.js');
+
+        expect(typeof domainErrorMod.DomainError).toBe('function');
+        expect(typeof validationErrorMod.ValidationError).toBe('function');
+        expect(typeof notFoundErrorMod.NotFoundError).toBe('function');
+        expect(typeof salesCalcMod.calculateDropScore).toBe('function');
+        expect(typeof salesCalcMod.calculatePerformanceRate).toBe('function');
+        expect(typeof financialCalcMod.calculateSuggestedPrices).toBe('function');
+        expect(typeof formatPriceMod.formatPrice).toBe('function');
+        expect(typeof getSalesPerfMod.getSalesPerformance).toBe('function');
+        expect(typeof getProductPerfMod.getProductPerformance).toBe('function');
+        expect(typeof getLatestMod.getLatestProducts).toBe('function');
+        expect(typeof searchProductsMod.searchProducts).toBe('function');
+        expect(typeof syncInventoryMod.syncInventoryBatch).toBe('function');
+        expect(typeof buildSnapshotsMod.buildSalesSnapshots).toBe('function');
+        expect(Array.isArray(buildSnapshotsMod.SNAPSHOT_PERIODS)).toBe(true);
+        expect(typeof utcDateMod.toUtcStartOfDay).toBe('function');
+        expect(typeof validatorsMod.clampLimit).toBe('function');
+        expect(typeof dropiNormMod.validateStockUpdate).toBe('function');
+        expect(typeof productMapperMod.buildSalesPerformanceRow).toBe('function');
+
+        const dbConfigMod = await import('@trendfinder/core/infra/config/dbConfig.js');
+        const databaseMod = await import('@trendfinder/core/infra/database.js');
+        const categoryModelMod = await import('@trendfinder/core/infra/models/Category.js');
+        const productModelMod = await import('@trendfinder/core/infra/models/Product.js');
+        const productSaleModelMod = await import('@trendfinder/core/infra/models/ProductSale.js');
+        const salesSnapshotModelMod = await import('@trendfinder/core/infra/models/SalesSnapshot.js');
+        const stockModelMod = await import('@trendfinder/core/infra/models/Stock.js');
+        const workerRunModelMod = await import('@trendfinder/core/infra/models/WorkerRun.js');
+        const salesRepoMod = await import('@trendfinder/core/infra/repositories/SalesRepository.js');
+        const salesSnapshotRepoMod = await import('@trendfinder/core/infra/repositories/SalesSnapshotRepository.js');
+        const productPerfRepoMod = await import('@trendfinder/core/infra/repositories/ProductPerformanceRepository.js');
+        const productCatRepoMod = await import('@trendfinder/core/infra/repositories/ProductCatalogueRepository.js');
+        const productSearchRepoMod = await import('@trendfinder/core/infra/repositories/ProductSearchRepository.js');
+        const inventoryRepoMod = await import('@trendfinder/core/infra/repositories/InventoryRepository.js');
+        const workerRunRepoMod = await import('@trendfinder/core/infra/repositories/WorkerRunRepository.js');
+        const createReposMod = await import('@trendfinder/core/infra/repositories/createRepositories.js');
+        const seedDbMod = await import('@trendfinder/core/infra/seeders/seedDatabase.js');
+        const runSeedMod = await import('@trendfinder/core/infra/seeders/runSeed.js');
+
+        expect(typeof dbConfigMod.loadDbConfig).toBe('function');
+        expect(typeof databaseMod.createDatabase).toBe('function');
+        expect(typeof categoryModelMod.defineCategory).toBe('function');
+        expect(typeof productModelMod.defineProduct).toBe('function');
+        expect(typeof productSaleModelMod.defineProductSale).toBe('function');
+        expect(typeof salesSnapshotModelMod.defineSalesSnapshot).toBe('function');
+        expect(typeof stockModelMod.defineStock).toBe('function');
+        expect(typeof workerRunModelMod.defineWorkerRun).toBe('function');
+        expect(typeof salesRepoMod.SalesRepository).toBe('function');
+        expect(typeof salesSnapshotRepoMod.SalesSnapshotRepository).toBe('function');
+        expect(typeof productPerfRepoMod.ProductPerformanceRepository).toBe('function');
+        expect(typeof productCatRepoMod.ProductCatalogueRepository).toBe('function');
+        expect(typeof productSearchRepoMod.ProductSearchRepository).toBe('function');
+        expect(typeof inventoryRepoMod.InventoryRepository).toBe('function');
+        expect(typeof workerRunRepoMod.WorkerRunRepository).toBe('function');
+        expect(typeof createReposMod.createRepositories).toBe('function');
+        expect(typeof seedDbMod.seedDatabase).toBe('function');
+        expect(typeof runSeedMod.runSeedCli).toBe('function');
+    });
+
+    it('contains zero index.js barrel files anywhere under packages/core/src/', () => {
+        const files = collectJsFiles(srcRoot);
+        const indexFiles = files.filter((file) => basename(file) === 'index.js');
+        expect(indexFiles).toEqual([]);
+    });
+
+    it('contains zero residual dotenv, sqlite, mysql, lockManager, bot_state, readdirSync, or transactionHelper references in src/', () => {
+        const files = collectJsFiles(srcRoot);
+        const forbidden = [
+            /dotenv/i,
+            /sqlite/i,
+            /getDialect/,
+            /mysql/i,
+            /lockManager/i,
+            /bot_state/i,
+            /botState/i,
+            /\.lock\b/i,
+            /readdirSync/,
+            /transactionHelper/
+        ];
+        for (const file of files) {
+            const content = readFileSync(file, 'utf8');
+            for (const pattern of forbidden) {
+                expect(content, `Forbidden pattern ${pattern} in ${file}`).not.toMatch(pattern);
+            }
+        }
+    });
+});

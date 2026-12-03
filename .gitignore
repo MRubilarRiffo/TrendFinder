@@ -38,9 +38,12 @@ wc-dropi-integration.4.7.2
 
 .zip
 
-.lock
+*.lock
 
 .env
-.env.development
-.env.production
+.env.*
+!.env.example
+!.env.*.example
 bot_state.json
+
+graphify-out

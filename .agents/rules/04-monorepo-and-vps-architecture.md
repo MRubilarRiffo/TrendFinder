@@ -1,0 +1,58 @@
+---
+trigger: always_on
+description: Topología del monorepo npm workspaces, fronteras Clean Architecture / Hexagonal y despliegue VPS (Node 24 ESM, Express 5, flock, WorkerRuns).
+---
+
+# Regla: Arquitectura del Monorepo y Despliegue en VPS
+
+Esta regla define los límites arquitectónicos obligatorios del monorepo **TrendFinder** y su modelo operativo en producción (VPS Linux).
+
+---
+
+## 1. Topología del Monorepo y Runtime
+
+- **Workspaces npm** (definidos en el `package.json` raíz):
+  - `packages/core` (`@trendfinder/core`): Dominio puro + adaptadores Sequelize.
+  - `apps/api` (`@trendfinder/api`): Driving Adapter HTTP REST (Express 5).
+  - `apps/workers` (`@trendfinder/workers`): Driving Adapters CLI / Cron para VPS.
+- **Frontend**: `web/` (SPA React 19 + Vite, independiente en raíz).
+- **Runtime**: **Node.js 24+** en **JavaScript ESM** (`"type": "module"`). Carga de variables de entorno nativa (`--env-file=.env` / `--env-file-if-exists=.env` / `process.loadEnvFile`), con **CERO `dotenv`**.
+
+---
+
+## 2. Fronteras Hexagonales y Clean Architecture
+
+1. **Núcleo Puro (`packages/core/src/domain/`)**:
+   - Contiene únicamente `errors/`, `math/` y `useCases/`.
+   - **PROHIBIDO** importar `sequelize`, `express`, `axios`, `fs`, `path`, `dotenv`, `pg`, `pg-hstore` o cualquier módulo de `infra/`.
+   - **PROHIBIDO** codificar/decodificar cursores Base64 o manipular objetos HTTP (`req`, `res`).
+2. **Infraestructura / Driven Adapters (`packages/core/src/infra/`)**:
+   - **Única base de datos**: Sequelize v6 + **PostgreSQL 19** (`pg` + `pg-hstore`, puerto `5432`, pool `max: 10, min: 0`, `DB_SSL` opcional) en todos los entornos (producción, desarrollo y tests de integración vía `.env.test` con `trendfinder_test`). Sin SQLite ni dualidad de dialectos.
+   - 6 tablas compatibles con Dropi (`Products`, `Stocks`, `Categories`, `ProductCategory`, `ProductSales`, `SalesSnapshots`) + tabla `WorkerRuns` (reemplaza `bot_state.json`).
+   - Registro explícito de modelos y relaciones en `database.js` (sin `fs.readdirSync`).
+3. **Driving Adapter HTTP (`apps/api/`)**:
+   - Expone exactamente `GET /api/sales`, `GET /api/products/search`, `GET /api/products/latest` y `GET /api/products/stats/:id`.
+   - **`GET /api/sales` sin fallback silencioso**:
+     - Con `days` $\in \{1, 7, 30\}$ lee **estrictamente** de `SalesSnapshots`.
+     - Con `startDate` + `endDate` lee **estrictamente** de `ProductSales`.
+   - Cursores Base64 (`encodeCursor`, `decodeCursor`) viven exclusivamente en `apps/api/src/pagination/cursorPagination.js`.
+4. **Driving Adapters Workers (`apps/workers/`)**:
+   - Entrypoints `scraperRunner.js` y `salesSnapshotRunner.js`.
+   - **Fail-fast total**: `loadWorkerEnv` valida variables de entorno Dropi al arrancar y `createRotationStore` exige `proxies.txt` y `tokens.txt` existentes y no vacíos (**cero fallback** a IP local ni a token único).
+   - **Túneles TCP `CONNECT`**: `dropiClient.js` usa `Axios` + `HttpsProxyAgent` con `proxy: false` para evitar errores `HTTP 405`.
+
+---
+
+## 3. Concurrencia y Despliegue en VPS (Cero `lockManager` / Cero cPanel)
+
+- **PROHIBIDO** reintroducir `lockManager.js`, archivos `*.lock` gestionados desde JavaScript o `bot_state.json`.
+- **API (`@trendfinder/api`)**: Proceso persistente gestionado con **PM2** o **systemd** detrás de Nginx (`trust proxy`), con apagado elegante (`SIGINT`/`SIGTERM` $\to$ `serverInstance.close()` + `db.conn.close()`).
+- **Workers (`@trendfinder/workers`)**: Tareas programadas en **crontab de Linux** usando **`flock -n`** (`/tmp/trendfinder-scraper.lock` y `/tmp/trendfinder-snapshots.lock`) para prevenir ejecuciones solapadas a nivel del kernel, e invocando `node --env-file=.env` (ver `apps/workers/ops/crontab.example` y `docs/workers/vps-cron.md`).
+
+---
+
+## 4. Estándares de Módulos, Idioma y Documentación
+
+- **Cero `index.js` Barrel**: **PROHIBIDO** crear archivos `index.js` de re-exportación o entrypoints genéricos en `packages/core/src/`, `apps/api/src/` o `apps/workers/src/` (usar nombres descriptivos como `main.js`, `apiRouter.js`, `createRepositories.js`).
+- **Exports Explícitos por Subruta**: `@trendfinder/core` expone `./domain/*` y `./infra/*`; todo consumidor debe importar la ruta exacta con extensión `.js`.
+- **Idioma y JSDoc**: Código, identificadores y nombres de símbolos en inglés; comentarios inline, JSDoc y documentación en español. Agregar JSDoc (`@param`/`@returns`) solo donde aclare contratos de objetos o múltiples parámetros, evitando comentarios triviales.

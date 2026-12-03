@@ -1,0 +1,16 @@
+{
+  "name": "trendfinder-monorepo",
+  "private": true,
+  "version": "2.0.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm --workspaces --if-present run test",
+    "test:core": "npm --workspace=@trendfinder/core run test",
+    "test:api": "npm --workspace=@trendfinder/api run test",
+    "test:workers": "npm --workspace=@trendfinder/workers run test",
+    "seed": "npm --workspace=@trendfinder/core run seed"
+  }
+}

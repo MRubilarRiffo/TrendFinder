@@ -1,0 +1,150 @@
+import { ValidationError } from '@trendfinder/core/domain/errors/ValidationError.js';
+import { parseIsoDateUtc } from '@trendfinder/core/domain/useCases/shared/validators.js';
+
+export const CANONICAL_COUNTRIES = {
+    COLOMBIA: 'Colombia',
+    CHILE: 'Chile',
+    'MÉXICO': 'México',
+    MEXICO: 'México',
+    'PANAMÁ': 'Panamá',
+    PANAMA: 'Panamá',
+    ECUADOR: 'Ecuador',
+    'PERÚ': 'Perú',
+    PERU: 'Perú',
+    'ESPAÑA': 'España',
+    ESPANA: 'España'
+};
+
+export const SUPPORTED_COUNTRIES_LABEL = 'Colombia, Chile, México, Panamá, Ecuador, Perú, España';
+
+/**
+ * Normaliza un nombre de país a su forma canónica o devuelve null si no es compatible.
+ */
+export const normalizeCountry = (country) => {
+    if (!country || typeof country !== 'string') return null;
+    const clean = country.trim().toUpperCase();
+    return CANONICAL_COUNTRIES[clean] || null;
+};
+
+/**
+ * Valida un parámetro opcional de país y devuelve null cuando se omite.
+ */
+export const validateCountry = (country) => {
+    if (country === undefined || country === null || country === '') return null;
+    const normalized = normalizeCountry(country);
+    if (!normalized) {
+        throw new ValidationError(`País no válido. Países soportados: ${SUPPORTED_COUNTRIES_LABEL}`);
+    }
+    return normalized;
+};
+
+/**
+ * Parsea y valida un entero positivo estricto (> 0), rechazando decimales, signos o caracteres extra.
+ *
+ * @param {string|number} value - Valor recibido por HTTP.
+ * @param {string} [fieldName='id'] - Nombre del parámetro para mensajes de error.
+ * @returns {number} Entero positivo validado.
+ */
+export const validatePositiveInt = (value, fieldName = 'id') => {
+    if (value === null || value === undefined) {
+        throw new ValidationError(`El parámetro "${fieldName}" debe ser un número entero positivo.`);
+    }
+    const trimmedValue = String(value).trim();
+    if (!/^[1-9]\d*$/.test(trimmedValue)) {
+        throw new ValidationError(`El parámetro "${fieldName}" debe ser un número entero positivo.`);
+    }
+    const parsedNumber = Number(trimmedValue);
+    if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) {
+        throw new ValidationError(`El parámetro "${fieldName}" debe ser un número entero positivo.`);
+    }
+    return parsedNumber;
+};
+
+/**
+ * Valida un parámetro opcional de límite y lo acota entre 1 y max.
+ *
+ * @param {string|number|null|undefined} limit - Límite solicitado en query params.
+ * @param {{ fallback?: number, max?: number }} [options] - Valores por defecto y cota máxima.
+ * @returns {number} Límite entero validado y acotado.
+ */
+export const validateLimit = (limit, { fallback = 10, max = 50 } = {}) => {
+    if (limit === undefined || limit === null || limit === '') {
+        return fallback;
+    }
+    const parsed = validatePositiveInt(limit, 'limit');
+    return Math.min(parsed, max);
+};
+
+const parseStrictIsoDate = (value, fieldName) => {
+    try {
+        const { date } = parseIsoDateUtc(value, fieldName);
+        return date;
+    } catch {
+        throw new ValidationError(`${fieldName} debe tener el formato YYYY-MM-DD y ser una fecha válida.`);
+    }
+};
+
+/**
+ * Valida rangos de fechas ISO YYYY-MM-DD opcionales o requeridos sin desbordamiento de calendario.
+ *
+ * @param {string|undefined} startDate - Fecha inicial en formato YYYY-MM-DD.
+ * @param {string|undefined} endDate - Fecha final en formato YYYY-MM-DD.
+ * @param {{ requireBoth?: boolean }} [options] - Exige ambas fechas cuando se especifica rango personalizado.
+ */
+export const validateDateRange = (startDate, endDate, { requireBoth = false } = {}) => {
+    const hasStart = startDate !== undefined && startDate !== null && startDate !== '';
+    const hasEnd = endDate !== undefined && endDate !== null && endDate !== '';
+
+    if (requireBoth && (hasStart !== hasEnd)) {
+        throw new ValidationError('Se requieren tanto startDate como endDate para un rango personalizado.');
+    }
+
+    if (hasStart) {
+        parseStrictIsoDate(startDate, 'startDate');
+    }
+    if (hasEnd) {
+        parseStrictIsoDate(endDate, 'endDate');
+    }
+    if (hasStart && hasEnd && startDate > endDate) {
+        throw new ValidationError('La fecha startDate no puede ser posterior a endDate.');
+    }
+};
+
+/**
+ * Valida y recorta el término de búsqueda de productos (2-100 caracteres, mínimo 2 no comodines).
+ */
+export const validateSearchTerm = (query) => {
+    if (!query || typeof query !== 'string' || query.trim().length === 0) {
+        throw new ValidationError('El parámetro de búsqueda "q" es requerido.');
+    }
+
+    const trimmed = query.trim();
+    const usefulLength = trimmed.replace(/[%_\\]/g, '').trim().length;
+
+    if (trimmed.length < 2 || usefulLength < 2) {
+        throw new ValidationError('El parámetro de búsqueda "q" debe tener al menos 2 caracteres.');
+    }
+    if (trimmed.length > 100) {
+        throw new ValidationError('El parámetro de búsqueda "q" no puede exceder 100 caracteres.');
+    }
+
+    return trimmed;
+};
+
+/**
+ * Valida un criterio sortBy contra una lista blanca y devuelve defaultKey cuando se omite.
+ *
+ * @param {string|null|undefined} sortBy - Clave de ordenamiento solicitada.
+ * @param {string[]} allowedKeys - Claves permitidas.
+ * @param {string} defaultKey - Clave por defecto cuando sortBy se omite.
+ * @returns {string} Clave de ordenamiento validada.
+ */
+export const validateSortKey = (sortBy, allowedKeys, defaultKey) => {
+    if (sortBy === undefined || sortBy === null || sortBy === '') {
+        return defaultKey;
+    }
+    if (!allowedKeys.includes(sortBy)) {
+        throw new ValidationError(`Criterio de ordenamiento inválido. Valores permitidos: ${allowedKeys.join(', ')}`);
+    }
+    return sortBy;
+};

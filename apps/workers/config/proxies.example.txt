@@ -1,0 +1,9 @@
+# Copia este archivo a apps/workers/config/proxies.txt y reemplaza con proxies reales.
+# Formatos soportados (uno por línea; se ignoran líneas en blanco y comentarios #):
+#   host:port:username:password
+#   host:port
+#   http://username:password@host:port
+#   https://username:password@host:port
+
+198.51.100.10:8080:proxy_user:proxy_pass
+http://proxy_user:proxy_pass@198.51.100.11:8080

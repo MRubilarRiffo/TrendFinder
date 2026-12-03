@@ -1,0 +1,19 @@
+{
+  "name": "@trendfinder/workers",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "scraper": "node --env-file-if-exists=.env src/scraper/scraperRunner.js",
+    "snapshots": "node --env-file-if-exists=.env src/snapshots/salesSnapshotRunner.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@trendfinder/core": "*",
+    "axios": "^1.21.1",
+    "https-proxy-agent": "^9.1.0"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

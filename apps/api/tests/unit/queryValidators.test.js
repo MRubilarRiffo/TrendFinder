@@ -1,0 +1,116 @@
+import { describe, it, expect } from 'vitest';
+import { ValidationError } from '@trendfinder/core/domain/errors/ValidationError.js';
+import {
+    normalizeCountry,
+    validateCountry,
+    validatePositiveInt,
+    validateLimit,
+    validateDateRange,
+    validateSearchTerm,
+    validateSortKey
+} from '../../src/validators/queryValidators.js';
+
+describe('queryValidators', () => {
+    describe('normalizeCountry & validateCountry', () => {
+        it('normalizes supported countries case-insensitively and with/without accents', () => {
+            expect(normalizeCountry('colombia')).toBe('Colombia');
+            expect(normalizeCountry('  MEXICO ')).toBe('México');
+            expect(normalizeCountry('méxico')).toBe('México');
+            expect(normalizeCountry('panama')).toBe('Panamá');
+            expect(normalizeCountry('peru')).toBe('Perú');
+            expect(normalizeCountry('espana')).toBe('España');
+            expect(normalizeCountry('Chile')).toBe('Chile');
+            expect(normalizeCountry('Ecuador')).toBe('Ecuador');
+        });
+
+        it('returns null for empty or unknown countries in normalizeCountry', () => {
+            expect(normalizeCountry('')).toBeNull();
+            expect(normalizeCountry(null)).toBeNull();
+            expect(normalizeCountry('Argentina')).toBeNull();
+        });
+
+        it('validateCountry returns null when omitted and throws ValidationError for unsupported country', () => {
+            expect(validateCountry(undefined)).toBeNull();
+            expect(validateCountry('')).toBeNull();
+            expect(validateCountry('colombia')).toBe('Colombia');
+            expect(() => validateCountry('Brasil')).toThrow(ValidationError);
+        });
+    });
+
+    describe('validatePositiveInt', () => {
+        it('parses valid positive integer strings and numbers', () => {
+            expect(validatePositiveInt('1', 'id')).toBe(1);
+            expect(validatePositiveInt(42, 'id')).toBe(42);
+            expect(validatePositiveInt(' 15 ', 'page')).toBe(15);
+        });
+
+        it('throws ValidationError on zero, negative, float, empty, or non-numeric strings', () => {
+            expect(() => validatePositiveInt('0', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt('-3', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt('3.14', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt('12abc', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt('1e2', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt('', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt(null, 'id')).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateLimit', () => {
+        it('uses fallback when omitted and clamps positive integers to max', () => {
+            expect(validateLimit(undefined)).toBe(10);
+            expect(validateLimit('')).toBe(10);
+            expect(validateLimit('5')).toBe(5);
+            expect(validateLimit('100')).toBe(50);
+        });
+
+        it('throws ValidationError when provided a non-positive-int limit', () => {
+            expect(() => validateLimit('0')).toThrow(ValidationError);
+            expect(() => validateLimit('-1')).toThrow(ValidationError);
+            expect(() => validateLimit('abc')).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateDateRange', () => {
+        it('accepts valid ISO date ranges and omitted dates when not required', () => {
+            expect(() => validateDateRange(undefined, undefined)).not.toThrow();
+            expect(() => validateDateRange('2026-06-01', '2026-06-15')).not.toThrow();
+            expect(() => validateDateRange('2026-06-01', '2026-06-01')).not.toThrow();
+        });
+
+        it('rejects malformed dates, calendar overflows, inverted ranges, and partial custom ranges when requireBoth=true', () => {
+            expect(() => validateDateRange('2026-13-01', '2026-13-02')).toThrow(ValidationError);
+            expect(() => validateDateRange('2026-02-30', '2026-03-02')).toThrow(ValidationError);
+            expect(() => validateDateRange('01-06-2026', '02-06-2026')).toThrow(ValidationError);
+            expect(() => validateDateRange('2026-06-10', '2026-06-01')).toThrow(ValidationError);
+            expect(() => validateDateRange('2026-06-01', undefined, { requireBoth: true })).toThrow(ValidationError);
+            expect(() => validateDateRange(undefined, '2026-06-10', { requireBoth: true })).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateSearchTerm', () => {
+        it('trims valid search terms', () => {
+            expect(validateSearchTerm('  reloj smart  ')).toBe('reloj smart');
+        });
+
+        it('rejects missing, too-short, wildcard-only, or overly long terms', () => {
+            expect(() => validateSearchTerm(undefined)).toThrow(ValidationError);
+            expect(() => validateSearchTerm('   ')).toThrow(ValidationError);
+            expect(() => validateSearchTerm('a')).toThrow(ValidationError);
+            expect(() => validateSearchTerm('%_%_a')).toThrow(ValidationError);
+            expect(() => validateSearchTerm('x'.repeat(101))).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateSortKey', () => {
+        const allowed = ['profit', 'sales', 'revenue'];
+
+        it('returns default when omitted and accepts allowed keys', () => {
+            expect(validateSortKey(undefined, allowed, 'profit')).toBe('profit');
+            expect(validateSortKey('sales', allowed, 'profit')).toBe('sales');
+        });
+
+        it('throws ValidationError for unsupported sort keys', () => {
+            expect(() => validateSortKey('unknown', allowed, 'profit')).toThrow(ValidationError);
+        });
+    });
+});
