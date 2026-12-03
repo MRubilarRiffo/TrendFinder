@@ -1,16 +1,21 @@
 {
-  "name": "trendfinder-monorepo",
-  "private": true,
-  "version": "2.0.0",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
-  "scripts": {
-    "test": "npm --workspaces --if-present run test",
-    "test:core": "npm --workspace=@trendfinder/core run test",
-    "test:api": "npm --workspace=@trendfinder/api run test",
-    "test:workers": "npm --workspace=@trendfinder/workers run test",
-    "seed": "npm --workspace=@trendfinder/core run seed"
-  }
+    "name": "trendfinder-monorepo",
+    "private": true,
+    "version": "2.0.0",
+    "workspaces": [
+        "packages/*",
+        "apps/*"
+    ],
+    "scripts": {
+        "test": "npm --workspaces --if-present run test",
+        "test:core": "npm --workspace=@trendfinder/core run test",
+        "test:api": "npm --workspace=@trendfinder/api run test",
+        "test:workers": "npm --workspace=@trendfinder/workers run test",
+        "seed": "npm --workspace=@trendfinder/core run seed",
+        "format": "prettier --write \"packages/**/*.js\" \"apps/**/*.js\" \"web/src/**/*.{js,jsx,css}\" \"web/e2e/**/*.js\" \"web/*.{js,html}\" \"*.json\"",
+        "format:check": "prettier --check \"packages/**/*.js\" \"apps/**/*.js\" \"web/src/**/*.{js,jsx,css}\" \"web/e2e/**/*.js\" \"web/*.{js,html}\" \"*.json\""
+    },
+    "devDependencies": {
+        "prettier": "^3.10.2"
+    }
 }

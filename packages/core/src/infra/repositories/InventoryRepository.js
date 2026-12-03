@@ -77,9 +77,7 @@ export class InventoryRepository {
                 returning: true
             });
 
-            const preparedByDropiId = new Map(
-                preparedProducts.map((item) => [item.dropiId, item])
-            );
+            const preparedByDropiId = new Map(preparedProducts.map((item) => [item.dropiId, item]));
 
             const stockEntries = [];
             const associationPromises = [];

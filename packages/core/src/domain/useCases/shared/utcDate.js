@@ -15,12 +15,7 @@ export const toUtcDateKey = (date) => {
  */
 export const toUtcStartOfDay = (date) => {
     const parsed = date instanceof Date ? date : new Date(date);
-    return new Date(Date.UTC(
-        parsed.getUTCFullYear(),
-        parsed.getUTCMonth(),
-        parsed.getUTCDate(),
-        0, 0, 0, 0
-    ));
+    return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate(), 0, 0, 0, 0));
 };
 
 /**
@@ -28,12 +23,9 @@ export const toUtcStartOfDay = (date) => {
  */
 export const toUtcEndOfDay = (date) => {
     const parsed = date instanceof Date ? date : new Date(date);
-    return new Date(Date.UTC(
-        parsed.getUTCFullYear(),
-        parsed.getUTCMonth(),
-        parsed.getUTCDate(),
-        23, 59, 59, 999
-    ));
+    return new Date(
+        Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate(), 23, 59, 59, 999)
+    );
 };
 
 /**

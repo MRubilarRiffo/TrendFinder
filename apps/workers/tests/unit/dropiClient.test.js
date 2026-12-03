@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { createDropiClient } from '../../src/adapters/dropi/dropiClient.js';
 
-const createFakeRotationStore = ({ proxies = ['http://u1:p1@10.0.0.1:8080', 'http://u2:p2@10.0.0.2:8080'], tokens = ['tok-1-secret-value', 'tok-2-secret-value'] } = {}) => {
+const createFakeRotationStore = ({
+    proxies = ['http://u1:p1@10.0.0.1:8080', 'http://u2:p2@10.0.0.2:8080'],
+    tokens = ['tok-1-secret-value', 'tok-2-secret-value']
+} = {}) => {
     let tokenIdx = 0;
     let proxyIdx = 0;
     return {
@@ -99,7 +102,8 @@ describe('dropiClient (Axios + HttpsProxyAgent + retries + token rotation)', () 
             tokens: ['token-A-long-enough', 'token-B-long-enough', 'token-C-long-enough']
         });
 
-        const httpClient = vi.fn()
+        const httpClient = vi
+            .fn()
             .mockRejectedValueOnce(new Error('429 Too Many Requests'))
             .mockResolvedValueOnce({ data: { isSuccess: false, error: 'WAF busy' } })
             .mockResolvedValueOnce({ data: { isSuccess: true, count: 2, objects: [{ id: 1, name: 'OK' }] } });

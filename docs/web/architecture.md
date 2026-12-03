@@ -1,91 +1,120 @@
-# Arquitectura del Frontend y Servicios HTTP
+# Arquitectura del Frontend Soft-UI v2.0 y Servicios HTTP
 
-Esta guía detalla el diseño de la Single Page Application (SPA) de TrendFinder, el flujo de datos unidireccional y las reglas para el consumo de la API REST.
+Esta guía detalla la arquitectura de la Single Page Application (SPA) de **TrendFinder** en `web/`, sus patrones modernos de **React 19.3.1**, el sistema de estilos **Soft-UI v2.0**, el consumo desacoplado de la API REST y las herramientas de formato y calidad.
 
 ---
 
 ## 📌 1. Stack Tecnológico Central
 
-- **React 19**: Utiliza hooks modernos (`useState`, `useEffect`, `useMemo`, `useCallback`) prescindiendo de boilerplate heredado (no se requiere `import React from 'react'`).
-- **Vite 8**: Servidor de desarrollo con compilación casi instantánea (Hot Module Replacement) y empaquetado optimizado mediante Rollup en `dist/`.
-- **React Router v7**: Enrutamiento declarativo del lado del cliente (`BrowserRouter`, `Routes`, `Route`, `useNavigate`, `useParams`).
-- **Axios**: Cliente HTTP centralizado.
+- **React 19.3.1 + React Compiler**: Compilación optimizada con `babel-plugin-react-compiler` en Vite. Prescinde de `import React from 'react'`, de `React.forwardRef` y de boilerplate heredado.
+- **Vite 8**: Servidor de desarrollo HMR instantáneo y empaquetado de producción en `web/dist/`.
+- **React Router v7**: Enrutamiento declarativo del lado del cliente (`BrowserRouter`, `Routes`, `Route`, `useParams`, `useNavigate`, `NavLink`).
+- **Axios (`src/services/trendFinder.js`)**: Cliente HTTP único y centralizado.
+- **CSS Modules (`*.module.css`) + Tokens Soft-UI v2.0**: Estilizado encapsulado sin frameworks CSS externos y con paleta clara `#EFF2F6` / `#FFFFFF` / `#111111`.
+- **Iconografía (`react-icons/fi`)**: Conjunto exclusivo de iconos lineales Feather.
 
 ---
 
-## 🔌 2. Capa de Servicios: Desacoplamiento de Red (`src/services/trendFinder.js`)
+## 🏛️ 2. Estructura de Directorios (`web/src/`)
+
+```text
+web/src/
+├── styles/
+│   ├── tokens.css                # Custom properties Soft-UI (colores, sombras, tipografía, radios)
+│   └── globals.css               # Reset base, :focus-visible, prefers-reduced-motion, ::view-transition
+├── services/
+│   └── trendFinder.js            # Cliente Axios centralizado (/api/sales, /api/products/*)
+├── components/
+│   ├── layout/AppShell/          # Marco fijo: AppShell, Sidebar (260px) y Header (64px)
+│   ├── ui/                       # Primitivas Soft-UI reutilizables
+│   │   ├── CustomButton/
+│   │   ├── CustomInput/
+│   │   ├── CustomSelect/
+│   │   ├── StatusBadge/
+│   │   ├── StatCard/
+│   │   ├── SkeletonLoader/
+│   │   └── DataTable/            # Componente tabular único obligatorio
+│   └── domain/                   # Componentes de dominio desacoplados
+│       ├── ProductSearch/        # Buscador con filtros y paginación
+│       ├── FinancialInputsPanel/ # Simulador financiero con <Activity>
+│       ├── SmartBadges/          # Insignias semánticas pastel
+│       └── LineChart/            # Gráfica SVG unificada (sparkline y multi-serie interactiva)
+├── pages/
+│   ├── home/
+│   │   ├── Home.jsx              # Catálogo, métricas, tendencias y últimas incorporaciones
+│   │   └── Home.module.css
+│   └── product/
+│       ├── ProductDetails.jsx    # Detalle de producto, DropScore y simulador financiero
+│       └── ProductDetails.module.css
+├── test/                         # Setup de Vitest + MSW v3 (handlers.js, server.js, setup.js)
+├── App.jsx                       # Router, <ViewTransition> y <AppShell>
+└── main.jsx                      # Punto de entrada React 19.3.1 + globals.css
+```
+
+> [!IMPORTANT]
+> **Cero Archivos Barrel (`index.js` / `index.jsx`)**:
+> Ningún directorio de `web/src/` utiliza archivos `index.js` de re-exportación. Todos los módulos se importan por su ruta y nombre exacto.
+
+---
+
+## ⚛️ 3. Patrones Modernos de React 19.3.1
+
+1. **Prop `ref` Nativa**: Todas las primitivas de `src/components/ui/` reciben `ref` directamente en sus props (`{ ref, ...rest }`) sin `React.forwardRef`.
+2. **Contextos con `<Context value={...}>`**: Cualquier contexto React se provee directamente mediante `<MiContexto value={valor}>` sin `.Provider`.
+3. **Preservación de Estado con `<Activity>`**: `FinancialInputsPanel` utiliza `<Activity mode={isOpen ? 'visible' : 'hidden'}>` para ocultar el formulario manteniendo intactos los parámetros financieros escritos por el usuario.
+4. **Transiciones con `<ViewTransition>`**: Se reserva exclusivamente para elementos discretos sin desbordamiento (nunca alrededor del `<Outlet />` dentro de `<main>` scrollable, para evitar que la capa superior `::view-transition` tape la cabecera fija), respetando `@media (prefers-reduced-motion: reduce)` en `src/styles/globals.css`.
+5. **Acciones de Formulario con `useActionState`**: Los formularios interactivos (`ProductSearch`, `FinancialInputsPanel`) gestionan validación, estado pendiente y resultado mediante `useActionState`.
+6. **Accesibilidad de Formularios con `useId`**: `CustomInput`, `CustomSelect` y filtros generan IDs únicos mediante `useId()` para vincular `<label htmlFor>` y mensajes de error (`aria-describedby`).
+7. **Metadatos Nativos en Páginas**: `Home.jsx` y `ProductDetails.jsx` declaran `<title>` y `<meta>` directamente en su JSX aprovechando el soporte nativo de React 19.
+
+---
+
+## 🔌 4. Capa de Servicios: Desacoplamiento de Red (`src/services/trendFinder.js`)
 
 > [!IMPORTANT]
 > **Regla Arquitectónica Obligatoria**:
-> Ningún componente JSX ni página puede importar `axios` ni ejecutar `fetch()` directamente. Toda la comunicación con el backend reside exclusivamente en [`trendFinder.js`](../../web/src/services/trendFinder.js).
+> Ningún componente JSX ni página puede importar `axios` ni ejecutar `fetch()` directamente. Toda comunicación HTTP reside exclusivamente en [`web/src/services/trendFinder.js`](../../web/src/services/trendFinder.js).
 
-### Estructura del Cliente:
+### Configuración Base
 ```javascript
 import axios from 'axios';
 
-const host = import.meta.env.VITE_API_URL || 'http://localhost:3005/api/';
+const apiBaseUrl = import.meta.env.VITE_API_URL?.trim();
+
+if (!apiBaseUrl) {
+    throw new Error('Falta la variable de entorno obligatoria VITE_API_URL.');
+}
 
 const api = axios.create({
-    baseURL: host,
+    baseURL: apiBaseUrl,
     headers: { 'Content-Type': 'application/json' }
 });
 ```
 
-### Funciones Exportadas:
-1. `getTrendingProducts(days, country, sortBy, cursor, financialParams)`:
-   - Consulta el endpoint `/api/sales` con paginación por cursores.
-2. `getLatestProducts(financialParams)`:
-   - Consulta `/api/products/latest` para obtener las incorporaciones recientes.
-3. `getProductStats(productId, startDate, endDate, country, financialParams)`:
-   - Consulta `/api/products/stats/:id` para la vista de detalle.
-4. `searchProducts(query, { country, page, limit, sortBy, financialParams } = {})`:
-   - Consulta `/api/products/search` con paginación tradicional.
+### Funciones Exportadas
+1. **`getTrendingProducts(days, country, sortBy, cursor, financialParams = null, options = {})`**:
+   - Consulta `GET /api/sales` con paginación por cursor (`prevCursor`, `nextCursor`) y ventana `days` (`1`, `7` o `30`).
+2. **`getLatestProducts(financialParams = null, options = {})`**:
+   - Consulta `GET /api/products/latest` para obtener las incorporaciones más recientes del catálogo.
+3. **`getProductStats(productId, startDate, endDate, country, financialParams = null, options = {})`**:
+   - Consulta `GET /api/products/stats/:id` con historial diario winsorizado, DropScore y desglose COD/Prepago.
+4. **`searchProducts(query, { country, page, limit, sortBy, financialParams, signal } = {})`**:
+   - Consulta `GET /api/products/search` con paginación tradicional por página y soporte de cancelación mediante `AbortSignal`.
 
 ---
 
-## 🔄 3. Ciclo de Vida y Manejo de Estados en Componentes
+## 🎨 5. Convención de Estilos y Diseño Soft-UI v2.0
 
-Los componentes siguen un patrón reactivo con prevención de fugas de memoria (*memory leaks*):
-
-```javascript
-export default function CatalogoView() {
-    const [data, setData] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-
-    useEffect(() => {
-        let isMounted = true;
-        setLoading(true);
-
-        getTrendingProducts(7, 'Chile', 'profit')
-            .then(res => {
-                if (isMounted) {
-                    if (res.success) setData(res.data);
-                    else setError('Error al cargar datos');
-                }
-            })
-            .finally(() => {
-                if (isMounted) setLoading(false);
-            });
-
-        return () => { isMounted = false; };
-    }, []);
-
-    if (loading) return <LoadingSpinner />;
-    if (error) return <ErrorMessage message={error} />;
-    return <ProductGrid products={data} />;
-}
-```
+- **CSS Modules estrictos**: Solo `src/styles/tokens.css` y `src/styles/globals.css` son globales. Todo componente y página define sus estilos en `[Componente].module.css`.
+- **Tokens Semánticos**: Los estilos consumen variables de `tokens.css` (`--canvas-bg: #EFF2F6`, `--surface-1: #FFFFFF`, `--color-primary: #111111`, `--shadow-card`, `--border-radius-xl`).
+- **Tablas Unificadas**: Las vistas nunca escriben etiquetas `<table>` directas; toda tabla se compone mediante `DataTable`.
 
 ---
 
-## 🎨 4. Convención de Estilos: CSS Modules
+## ✨ 6. Formato (Prettier) y Linting (ESLint)
 
-Para garantizar que los estilos no se filtren globalmente ni colisionen:
-- Cada componente reside en su propia carpeta junto a su archivo `.module.css` (ej. `ProductSearch.jsx` y `ProductSearch.module.css`).
-- Los nombres de clases se acceden como propiedades del objeto importado:
-  ```jsx
-  import styles from './ProductSearch.module.css';
-  <div className={styles.searchContainer}>
-  ```
-- Los colores, radios de borde y sombras utilizan variables semánticas definidas en `src/index.css` (`var(--bg-primary)`, `var(--color-success)`, `var(--border-radius)`).
+- **Prettier (configuración raíz)**: `.prettierrc` en la raíz del monorepo (`singleQuote: true`, `trailingComma: "none"`, `semi: true`, `tabWidth: 4`, `printWidth: 110`, `endOfLine: "lf"`).
+  - Verificar formato: `npm.cmd run format:check` (Windows) / `npm run format:check` (Linux).
+  - Aplicar formato: `npm.cmd run format` (Windows) / `npm run format` (Linux).
+- **ESLint (`web/eslint.config.js`)**: Flat config con `@eslint/js`, `eslint-plugin-react-hooks` (reglas de hooks y React Compiler), `eslint-plugin-react-refresh` y `eslint-config-prettier` al final.
+  - Verificar linter (0 errores, 0 advertencias): `cd web && npm.cmd run lint`.

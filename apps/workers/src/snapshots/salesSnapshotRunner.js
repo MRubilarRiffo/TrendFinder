@@ -1,4 +1,7 @@
-import { SNAPSHOT_PERIODS, buildSalesSnapshots } from '@trendfinder/core/domain/useCases/buildSalesSnapshots.js';
+import {
+    SNAPSHOT_PERIODS,
+    buildSalesSnapshots
+} from '@trendfinder/core/domain/useCases/buildSalesSnapshots.js';
 import {
     executeTrackedWorker,
     isMainModule as checkMainModule,

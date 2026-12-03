@@ -1,66 +1,159 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import Home from '../Home';
+import { http, HttpResponse } from 'msw';
+import { server } from '../../../test/server.js';
+import { mockTrendingProducts } from '../../../test/handlers.js';
+import Home from '../Home.jsx';
 
 describe('Home Page (MSW Integration)', () => {
-    const renderHome = () => {
-        return render(
-            <MemoryRouter>
+    const renderHome = () =>
+        render(
+            <MemoryRouter initialEntries={['/']}>
                 <Home />
             </MemoryRouter>
         );
-    };
 
-    it('renderiza el catálogo de productos en tendencia y últimos productos desde MSW', async () => {
+    it('renderiza marcadores de carga iniciales y luego el catálogo de últimos productos y tabla de tendencias', async () => {
         renderHome();
 
-        // Inicialmente muestra loaders
-        expect(screen.getByText(/Cargando últimos productos/i)).toBeInTheDocument();
-        expect(screen.getByText(/Cargando tendencias/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Cargando últimos productos/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Cargando datos de la tabla/i)).toBeInTheDocument();
 
-        // Tras resolver las peticiones con MSW
         await waitFor(() => {
             expect(screen.getByText('Depiladora Láser IPL')).toBeInTheDocument();
         });
 
-        // Verifica la sección de últimos productos
+        // Verifica anclas de navegación para el Sidebar
+        expect(document.getElementById('search')).toBeInTheDocument();
+        expect(document.getElementById('latest')).toBeInTheDocument();
+        expect(document.getElementById('trending')).toBeInTheDocument();
+
+        // Verifica el carrusel de últimos productos
         expect(screen.getByText('Humidificador Ultrasónico LED')).toBeInTheDocument();
+        const latestLink = screen.getByRole('link', { name: /Humidificador Ultrasónico LED/i });
+        expect(latestLink).toHaveAttribute('href', '/product/prod-201');
 
-        // Verifica productos en la tabla
-        expect(screen.getByText('Reloj Smartwatch Ultra')).toBeInTheDocument();
+        // Verifica la tabla semántica DataTable con las 6 columnas y filas
+        const table = screen.getByRole('table');
+        const headers = within(table).getAllByRole('columnheader');
+        expect(headers).toHaveLength(6);
+        expect(within(table).getByText('Reloj Smartwatch Ultra')).toBeInTheDocument();
 
-        // Verifica insignia de GANADOR para DropScore >= 85 (Depiladora tiene 88)
-        expect(screen.getByText('🔥 GANADOR')).toBeInTheDocument();
+        // Verifica insignia GANADOR para DropScore >= 85 y SmartBadges
+        expect(within(table).getByText('🔥 GANADOR')).toBeInTheDocument();
+        expect(within(table).getByText('🔥 Despegue')).toBeInTheDocument();
+        expect(within(table).getByText('💎 High Ticket')).toBeInTheDocument();
+        expect(within(table).getByText('⚠️ Poco Stock')).toBeInTheDocument();
+
+        // Verifica enlaces de acción hacia detalle de producto
+        const detailLinks = within(table).getAllByRole('link', { name: /Ver Detalles/i });
+        expect(detailLinks[0]).toHaveAttribute('href', '/product/prod-101');
     });
 
-    it('permite cambiar el filtro de días y ordenamiento disparando nuevas consultas', async () => {
+    it('muestra enlace externo a Dropi cuando un producto en tendencia carece de productId', async () => {
+        server.use(
+            http.get('*/api/sales', () =>
+                HttpResponse.json({
+                    success: true,
+                    source: 'snapshot',
+                    periodDays: 7,
+                    data: [
+                        {
+                            ...mockTrendingProducts[0],
+                            productId: null,
+                            dropiId: 'dropi-ext-1',
+                            name: 'Producto Externo Dropi',
+                            url: 'https://dropi.co/products/ext-1'
+                        }
+                    ],
+                    pagination: { prevCursor: null, nextCursor: null }
+                })
+            )
+        );
+
+        renderHome();
+
+        await waitFor(() => {
+            expect(screen.getByText('Producto Externo Dropi')).toBeInTheDocument();
+        });
+
+        const externalLink = screen.getByRole('link', { name: /Ver en Dropi/i });
+        expect(externalLink).toHaveAttribute('href', 'https://dropi.co/products/ext-1');
+        expect(externalLink).toHaveAttribute('target', '_blank');
+        expect(externalLink).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+
+    it('permite cambiar el filtro de días y ordenamiento disparando nuevas consultas y reiniciando el cursor', async () => {
         const user = userEvent.setup();
+        const capturedRequests = [];
+
+        server.use(
+            http.get('*/api/sales', ({ request }) => {
+                const url = new URL(request.url);
+                capturedRequests.push({
+                    days: url.searchParams.get('days'),
+                    sortBy: url.searchParams.get('sortBy'),
+                    cursor: url.searchParams.get('cursor')
+                });
+
+                return HttpResponse.json({
+                    success: true,
+                    source: 'snapshot',
+                    periodDays: Number(url.searchParams.get('days')) || 7,
+                    data: mockTrendingProducts,
+                    pagination: { prevCursor: null, nextCursor: 'next-cursor-token' }
+                });
+            })
+        );
+
         renderHome();
 
         await waitFor(() => {
             expect(screen.getByText('Depiladora Láser IPL')).toBeInTheDocument();
         });
 
-        // Cambiar periodo a 30 días
-        const daysSelect = screen.getByDisplayValue(/Últimos 7 Días/i);
+        const daysSelect = screen.getByLabelText(/Periodo/i);
         await user.selectOptions(daysSelect, '30');
         expect(daysSelect).toHaveValue('30');
 
-        // Cambiar ordenamiento a breakout
-        const sortSelect = screen.getByDisplayValue(/Ordenar por: Ganancia/i);
+        const sortSelect = screen.getByLabelText(/Ordenar por/i);
         await user.selectOptions(sortSelect, 'breakout');
         expect(sortSelect).toHaveValue('breakout');
 
-        // El componente sigue respondiendo y renderizando
         await waitFor(() => {
-            expect(screen.getByText('Depiladora Láser IPL')).toBeInTheDocument();
+            expect(
+                capturedRequests.some(
+                    (req) => req.days === '30' && req.sortBy === 'breakout' && req.cursor === null
+                )
+            ).toBe(true);
         });
     });
 
-    it('gestiona la paginación por cursor correctamente', async () => {
+    it('gestiona la paginación por cursor Anterior y Siguiente correctamente', async () => {
         const user = userEvent.setup();
+        const capturedCursors = [];
+
+        server.use(
+            http.get('*/api/sales', ({ request }) => {
+                const url = new URL(request.url);
+                const reqCursor = url.searchParams.get('cursor');
+                capturedCursors.push(reqCursor);
+
+                return HttpResponse.json({
+                    success: true,
+                    source: 'snapshot',
+                    periodDays: 7,
+                    data: mockTrendingProducts,
+                    pagination: {
+                        prevCursor: reqCursor ? null : null,
+                        nextCursor: 'next-cursor-token'
+                    }
+                });
+            })
+        );
+
         renderHome();
 
         await waitFor(() => {
@@ -70,17 +163,55 @@ describe('Home Page (MSW Integration)', () => {
         const prevBtn = screen.getByRole('button', { name: /Anterior/i });
         const nextBtn = screen.getByRole('button', { name: /Siguiente/i });
 
-        // Anterior debe estar deshabilitado en la primera página
         expect(prevBtn).toBeDisabled();
-        // Siguiente debe estar habilitado ya que MSW devuelve nextCursor
-        expect(nextBtn).not.toBeDisabled();
+        expect(nextBtn).toBeEnabled();
 
-        // Hacer clic en Siguiente
         await user.click(nextBtn);
 
-        // Al avanzar, el botón Anterior se habilita
         await waitFor(() => {
-            expect(prevBtn).not.toBeDisabled();
+            expect(capturedCursors).toContain('next-cursor-token');
+            expect(prevBtn).toBeEnabled();
+        });
+    });
+
+    it('recalcula tendencias y reinicia cursor al aplicar parámetros en FinancialInputsPanel', async () => {
+        const user = userEvent.setup();
+        const capturedUrls = [];
+
+        server.use(
+            http.get('*/api/sales', ({ request }) => {
+                capturedUrls.push(request.url);
+                return HttpResponse.json({
+                    success: true,
+                    source: 'snapshot',
+                    periodDays: 7,
+                    data: mockTrendingProducts,
+                    pagination: { prevCursor: null, nextCursor: 'next-cursor-token' }
+                });
+            })
+        );
+
+        renderHome();
+
+        await waitFor(() => {
+            expect(screen.getByText('Depiladora Láser IPL')).toBeInTheDocument();
+        });
+
+        // Avanzar una página primero para verificar que el simulador reinicia el cursor
+        await user.click(screen.getByRole('button', { name: /Siguiente/i }));
+        await waitFor(() => {
+            expect(capturedUrls.some((url) => url.includes('cursor=next-cursor-token'))).toBe(true);
+        });
+
+        const deliveryRateInput = screen.getByLabelText(/Efectividad Entrega/i);
+        await user.clear(deliveryRateInput);
+        await user.type(deliveryRateInput, '85');
+        await user.click(screen.getByRole('button', { name: /Recalcular Precios/i }));
+
+        await waitFor(() => {
+            const latestSalesUrl = capturedUrls[capturedUrls.length - 1];
+            expect(latestSalesUrl).toContain('deliveryRatePctCod=0.85');
+            expect(latestSalesUrl).not.toContain('cursor=');
         });
     });
 });

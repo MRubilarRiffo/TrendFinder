@@ -67,10 +67,14 @@ describe('Subpath Exports & Hygiene', () => {
         const stockModelMod = await import('@trendfinder/core/infra/models/Stock.js');
         const workerRunModelMod = await import('@trendfinder/core/infra/models/WorkerRun.js');
         const salesRepoMod = await import('@trendfinder/core/infra/repositories/SalesRepository.js');
-        const salesSnapshotRepoMod = await import('@trendfinder/core/infra/repositories/SalesSnapshotRepository.js');
-        const productPerfRepoMod = await import('@trendfinder/core/infra/repositories/ProductPerformanceRepository.js');
-        const productCatRepoMod = await import('@trendfinder/core/infra/repositories/ProductCatalogueRepository.js');
-        const productSearchRepoMod = await import('@trendfinder/core/infra/repositories/ProductSearchRepository.js');
+        const salesSnapshotRepoMod =
+            await import('@trendfinder/core/infra/repositories/SalesSnapshotRepository.js');
+        const productPerfRepoMod =
+            await import('@trendfinder/core/infra/repositories/ProductPerformanceRepository.js');
+        const productCatRepoMod =
+            await import('@trendfinder/core/infra/repositories/ProductCatalogueRepository.js');
+        const productSearchRepoMod =
+            await import('@trendfinder/core/infra/repositories/ProductSearchRepository.js');
         const inventoryRepoMod = await import('@trendfinder/core/infra/repositories/InventoryRepository.js');
         const workerRunRepoMod = await import('@trendfinder/core/infra/repositories/WorkerRunRepository.js');
         const createReposMod = await import('@trendfinder/core/infra/repositories/createRepositories.js');

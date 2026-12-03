@@ -45,21 +45,26 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
         });
         await db.Stock.create({ ProductId: existingProd.id, quantity: 60 });
 
-        const syncResult = await syncInventoryBatch({
-            existingProductsWithStock: [{ id: existingProd.id, stock: 30 }],
-            nonexistentProducts: [{
-                id: 7002,
-                name: 'Auriculares Pro',
-                stock: 25,
-                gallery: [{ urlS3: 'audifonos.jpg' }],
-                categories: [{ name: 'Otro' }],
-                sale_price: 15000,
-                suggested_price: 29990
-            }],
-            dropiDetailsBaseUrl: 'https://dropi.cl/product/',
-            country: 'Chile',
-            now
-        }, repos);
+        const syncResult = await syncInventoryBatch(
+            {
+                existingProductsWithStock: [{ id: existingProd.id, stock: 30 }],
+                nonexistentProducts: [
+                    {
+                        id: 7002,
+                        name: 'Auriculares Pro',
+                        stock: 25,
+                        gallery: [{ urlS3: 'audifonos.jpg' }],
+                        categories: [{ name: 'Otro' }],
+                        sale_price: 15000,
+                        suggested_price: 29990
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                now
+            },
+            repos
+        );
 
         expect(syncResult.redistributedCount).toBe(1);
         expect(syncResult.salesCreatedCount).toBe(3);
@@ -76,21 +81,27 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
         expect(snapPerf.rows).toHaveLength(1);
         expect(snapPerf.rows[0].metrics.totalQuantitySold).toBe(30);
 
-        const customPerf = await getSalesPerformance({
-            startDate: '2026-06-08',
-            endDate: '2026-06-10',
-            country: 'Chile'
-        }, repos);
+        const customPerf = await getSalesPerformance(
+            {
+                startDate: '2026-06-08',
+                endDate: '2026-06-10',
+                country: 'Chile'
+            },
+            repos
+        );
         expect(customPerf.source).toBe('product_sale');
         expect(customPerf.rows).toHaveLength(1);
         expect(customPerf.rows[0].metrics.totalQuantitySold).toBe(30);
 
-        const prodPerf = await getProductPerformance({
-            productId: existingProd.id,
-            startDate: '2026-06-07',
-            endDate: '2026-06-11',
-            country: 'Chile'
-        }, repos);
+        const prodPerf = await getProductPerformance(
+            {
+                productId: existingProd.id,
+                startDate: '2026-06-07',
+                endDate: '2026-06-11',
+                country: 'Chile'
+            },
+            repos
+        );
         expect(prodPerf.metrics.totalQuantitySold).toBe(30);
         expect(prodPerf.metrics.maxDailySales).toBe(10);
 

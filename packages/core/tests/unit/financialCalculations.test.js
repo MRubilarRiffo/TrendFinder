@@ -16,7 +16,7 @@ describe('Financial Calculations', () => {
             shippingCostCod: 8000,
             cpaCod: 4000,
             desiredProfitCod: 8000,
-            deliveryRatePctCod: 0.70,
+            deliveryRatePctCod: 0.7,
             failedShippingCostCod: 8000
         });
     });

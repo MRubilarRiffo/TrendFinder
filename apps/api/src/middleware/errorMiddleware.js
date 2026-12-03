@@ -14,11 +14,13 @@ const resolveStatusCode = (error) => {
  * @returns {import('express').ErrorRequestHandler}
  */
 export const createErrorMiddleware = ({ nodeEnv, logger } = {}) => {
-    const log = logger || ((message) => {
-        if ((nodeEnv ?? process.env.NODE_ENV) !== 'test') {
-            console.error(message);
-        }
-    });
+    const log =
+        logger ||
+        ((message) => {
+            if ((nodeEnv ?? process.env.NODE_ENV) !== 'test') {
+                console.error(message);
+            }
+        });
 
     return (error, _req, res, _next) => {
         const currentEnv = nodeEnv ?? process.env.NODE_ENV;
@@ -26,9 +28,10 @@ export const createErrorMiddleware = ({ nodeEnv, logger } = {}) => {
 
         log(`[API Error] ${statusCode}: ${error?.message || 'Unknown error'}`);
 
-        const errorMessage = (statusCode >= 500 && currentEnv === 'production')
-            ? 'Error interno del servidor'
-            : (error?.message || 'Error interno del servidor');
+        const errorMessage =
+            statusCode >= 500 && currentEnv === 'production'
+                ? 'Error interno del servidor'
+                : error?.message || 'Error interno del servidor';
 
         if (error?.validationErrors && statusCode < 500) {
             return res.status(statusCode).json({

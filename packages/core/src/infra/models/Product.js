@@ -37,10 +37,6 @@ export const defineProduct = (sequelize) =>
             }
         },
         {
-            indexes: [
-                { fields: ['country'] },
-                { fields: ['name'] },
-                { fields: ['dropiId'] }
-            ]
+            indexes: [{ fields: ['country'] }, { fields: ['name'] }, { fields: ['dropiId'] }]
         }
     );

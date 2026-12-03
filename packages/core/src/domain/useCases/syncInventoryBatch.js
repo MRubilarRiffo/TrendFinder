@@ -68,8 +68,7 @@ const recordStockDecrease = async ({
 }) => {
     const soldAmount = stockInfo.quantity - safeStock;
     const isDepletionAdjustment =
-        safeStock <= DEPLETION_MAX_NEW_STOCK &&
-        stockInfo.quantity >= DEPLETION_MIN_PREVIOUS_STOCK;
+        safeStock <= DEPLETION_MAX_NEW_STOCK && stockInfo.quantity >= DEPLETION_MIN_PREVIOUS_STOCK;
 
     if (isDepletionAdjustment) {
         return { zeroingSkippedCount: 1 };
@@ -169,8 +168,8 @@ const matchProductCategories = (rawCategories, categoriesArray, fallbackCategory
     const seenIds = new Set();
 
     for (const category of rawCategories) {
-        const match = categoriesArray.find(({ name }) => compareCategories(name, category.name))
-            || fallbackCategory;
+        const match =
+            categoriesArray.find(({ name }) => compareCategories(name, category.name)) || fallbackCategory;
         if (match && !seenIds.has(match.id)) {
             seenIds.add(match.id);
             matchedIds.push(match.id);
@@ -185,21 +184,19 @@ const prepareNewProducts = (
     categoriesArray,
     { dropiDetailsBaseUrl, country, imgBaseUrl }
 ) => {
-    const fallbackCategory = categoriesArray.find(
-        ({ name }) => name === 'Otros' || name === 'Otro'
-    );
+    const fallbackCategory = categoriesArray.find(({ name }) => name === 'Otros' || name === 'Otro');
 
     const prepared = [];
     let skippedInvalidCount = 0;
 
     for (const raw of nonexistentProducts) {
         const totalStock = extractDropiTotalStock(raw);
-        const safeSalePrice = raw.sale_price !== null && raw.sale_price !== undefined
-            ? parseFloat(raw.sale_price)
-            : 0;
-        const safeSuggestedPrice = raw.suggested_price !== null && raw.suggested_price !== undefined
-            ? parseFloat(raw.suggested_price)
-            : 0;
+        const safeSalePrice =
+            raw.sale_price !== null && raw.sale_price !== undefined ? parseFloat(raw.sale_price) : 0;
+        const safeSuggestedPrice =
+            raw.suggested_price !== null && raw.suggested_price !== undefined
+                ? parseFloat(raw.suggested_price)
+                : 0;
 
         try {
             validateDropiProduct(raw.id, raw.name, totalStock);
@@ -274,7 +271,11 @@ export const syncInventoryBatch = async (
 
     if (nonexistentProducts.length > 0) {
         assertDependencyMethod(inventoryRepository, 'findAllCategories', 'inventoryRepository');
-        assertDependencyMethod(inventoryRepository, 'createProductsWithStockAndCategories', 'inventoryRepository');
+        assertDependencyMethod(
+            inventoryRepository,
+            'createProductsWithStockAndCategories',
+            'inventoryRepository'
+        );
 
         const categoriesArray = await inventoryRepository.findAllCategories();
         const { prepared, skippedInvalidCount } = prepareNewProducts(nonexistentProducts, categoriesArray, {

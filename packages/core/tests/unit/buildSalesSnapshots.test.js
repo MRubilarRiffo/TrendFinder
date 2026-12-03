@@ -10,9 +10,27 @@ describe('buildSalesSnapshots useCase (Unit - In-Memory Repos)', () => {
             aggregateSalesForPeriod: vi.fn(async ({ startDate }) => {
                 const days = Math.round((new Date('2026-06-10T00:00:00Z') - startDate) / 86400000);
                 if (days === 1) {
-                    return [{ ProductId: 1, totalQuantitySold: 2, totalProfit: 30000, totalRevenue: 40000, recentSales: 2, oldSales: 0 }];
+                    return [
+                        {
+                            ProductId: 1,
+                            totalQuantitySold: 2,
+                            totalProfit: 30000,
+                            totalRevenue: 40000,
+                            recentSales: 2,
+                            oldSales: 0
+                        }
+                    ];
                 }
-                return [{ ProductId: 1, totalQuantitySold: 505, totalProfit: 7575000, totalRevenue: 10100000, recentSales: 502, oldSales: 3 }];
+                return [
+                    {
+                        ProductId: 1,
+                        totalQuantitySold: 505,
+                        totalProfit: 7575000,
+                        totalRevenue: 10100000,
+                        recentSales: 502,
+                        oldSales: 3
+                    }
+                ];
             }),
             findDailySalesForPeriod: vi.fn(async ({ startDate }) => {
                 const days = Math.round((new Date('2026-06-10T00:00:00Z') - startDate) / 86400000);

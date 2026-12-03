@@ -161,7 +161,10 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         expect(perf).toHaveLength(1);
         expect(perf[0].ProductSales).toHaveLength(1);
 
-        const latest = await repos.productCatalogueRepository.findLatestProducts({ limit: 10, country: 'Chile' });
+        const latest = await repos.productCatalogueRepository.findLatestProducts({
+            limit: 10,
+            country: 'Chile'
+        });
         expect(latest).toHaveLength(1);
         expect(latest[0].name).toBe('Lámpara LED');
 
@@ -188,17 +191,19 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
 
     it('InventoryRepository & WorkerRunRepository persist products, stocks, categories, and worker runs', async () => {
         const cat = await db.Category.create({ name: 'Tecnología' });
-        const created = await repos.inventoryRepository.createProductsWithStockAndCategories([{
-            dropiId: 901,
-            name: 'Audífonos ANC',
-            stock: 45,
-            image: 'img.jpg',
-            sale_price: 30000,
-            suggested_price: 55000,
-            url: 'https://dropi.cl/901',
-            country: 'Chile',
-            matchedCategoryIds: [cat.id]
-        }]);
+        const created = await repos.inventoryRepository.createProductsWithStockAndCategories([
+            {
+                dropiId: 901,
+                name: 'Audífonos ANC',
+                stock: 45,
+                image: 'img.jpg',
+                sale_price: 30000,
+                suggested_price: 55000,
+                url: 'https://dropi.cl/901',
+                country: 'Chile',
+                matchedCategoryIds: [cat.id]
+            }
+        ]);
         expect(created).toHaveLength(1);
 
         const foundProducts = await repos.inventoryRepository.findProductsByDropiIds([901], 'Chile');

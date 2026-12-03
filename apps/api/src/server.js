@@ -34,9 +34,11 @@ export const createServer = ({ repositories, nodeEnv, logger, limiter } = {}) =>
 
     const app = express();
     const effectiveEnv = nodeEnv ?? process.env.NODE_ENV;
-    const rateLimiter = limiter ?? createLimiterMiddleware({
-        enabled: effectiveEnv !== 'test'
-    });
+    const rateLimiter =
+        limiter ??
+        createLimiterMiddleware({
+            enabled: effectiveEnv !== 'test'
+        });
 
     app.set('trust proxy', 1);
 

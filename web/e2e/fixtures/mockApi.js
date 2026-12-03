@@ -1,3 +1,7 @@
+/**
+ * Configura los interceptores herméticos de red (`page.route`) para los endpoints REST de TrendFinder.
+ * @param {import('@playwright/test').Page} page - Instancia de página de Playwright.
+ */
 export async function setupMockApi(page) {
     await page.route('**/api/sales*', async (route) => {
         await route.fulfill({
@@ -101,7 +105,7 @@ export async function setupMockApi(page) {
                     {
                         productId: 'e2e-search-1',
                         name: `Producto E2E ${query}`,
-                        country: country,
+                        country,
                         price: '$ 30.000',
                         suggestedPriceCod: '$ 65.000',
                         unitProfitCod: '$ 18.000',

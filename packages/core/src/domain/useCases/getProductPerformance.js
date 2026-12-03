@@ -48,7 +48,7 @@ export const resolveEvaluationPeriod = (startDate, endDate, referenceNow = new D
 
     const timeDiff = end.getTime() - start.getTime();
     const daysEvaluated = Math.max(1, Math.round(timeDiff / MS_PER_DAY));
-    const midDateLimit = new Date(start.getTime() + (timeDiff / 2));
+    const midDateLimit = new Date(start.getTime() + timeDiff / 2);
 
     return { start, end, daysEvaluated, midDateLimit };
 };
@@ -64,9 +64,7 @@ const aggregateProductSales = (productSales, price, midDateLimit) => {
         return { totalQuantitySold, totalRevenue, recentSalesCount, oldSalesCount, salesHistoryMap };
     }
 
-    const sortedSales = [...productSales].sort(
-        (a, b) => new Date(a.saleDate) - new Date(b.saleDate)
-    );
+    const sortedSales = [...productSales].sort((a, b) => new Date(a.saleDate) - new Date(b.saleDate));
 
     for (const sale of sortedSales) {
         const saleDate = new Date(sale.saleDate);
@@ -114,7 +112,11 @@ export const getProductPerformance = async (
     { productPerformanceRepository } = {}
 ) => {
     const validId = validatePositiveInteger(productId, 'productId');
-    assertDependencyMethod(productPerformanceRepository, 'findProductPerformance', 'productPerformanceRepository');
+    assertDependencyMethod(
+        productPerformanceRepository,
+        'findProductPerformance',
+        'productPerformanceRepository'
+    );
 
     const { start, end, daysEvaluated, midDateLimit } = resolveEvaluationPeriod(startDate, endDate, now);
     const products = await productPerformanceRepository.findProductPerformance(validId, start, end, country);
@@ -128,13 +130,8 @@ export const getProductPerformance = async (
     const effectiveCountry = product.country || country;
     const financial = calculateSuggestedPrices(price, { country: effectiveCountry });
 
-    const {
-        totalQuantitySold,
-        totalRevenue,
-        recentSalesCount,
-        oldSalesCount,
-        salesHistoryMap
-    } = aggregateProductSales(product.ProductSales, price, midDateLimit);
+    const { totalQuantitySold, totalRevenue, recentSalesCount, oldSalesCount, salesHistoryMap } =
+        aggregateProductSales(product.ProductSales, price, midDateLimit);
 
     const { salesHistory, maxDailySales } = buildWinsorizedSalesHistory(start, end, salesHistoryMap);
 

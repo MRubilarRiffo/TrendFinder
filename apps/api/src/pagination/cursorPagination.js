@@ -61,9 +61,8 @@ export const decodeCursor = (cursor) => {
 };
 
 const extractCursorMetricValue = (item, orderColumn) => {
-    const raw = item?.metrics && orderColumn in item.metrics
-        ? item.metrics[orderColumn]
-        : item?.[orderColumn];
+    const raw =
+        item?.metrics && orderColumn in item.metrics ? item.metrics[orderColumn] : item?.[orderColumn];
     return parseFloat(raw) || 0;
 };
 
@@ -95,19 +94,19 @@ export const buildPaginationCursors = ({
     const shouldIncludePrev = Boolean(currentCursor) && !(isPrev && !hasMore);
     const prevCursor = shouldIncludePrev
         ? encodeCursor({
-            value: extractCursorMetricValue(firstItem, orderColumn),
-            id: firstItem.id,
-            dir: 'prev'
-        })
+              value: extractCursorMetricValue(firstItem, orderColumn),
+              id: firstItem.id,
+              dir: 'prev'
+          })
         : null;
 
     const hasNext = isPrev || hasMore;
     const nextCursor = hasNext
         ? encodeCursor({
-            value: extractCursorMetricValue(lastItem, orderColumn),
-            id: lastItem.id,
-            dir: 'next'
-        })
+              value: extractCursorMetricValue(lastItem, orderColumn),
+              id: lastItem.id,
+              dir: 'next'
+          })
         : null;
 
     return { prevCursor, nextCursor };

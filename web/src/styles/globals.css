@@ -1,0 +1,142 @@
+@import './tokens.css';
+
+html,
+body,
+#root {
+    height: 100%;
+    max-width: 100vw;
+    color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    background-color: var(--canvas-bg);
+    color: var(--color-text-high);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-normal);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    color: var(--color-text-high);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-tight);
+}
+
+li {
+    list-style: none;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+img {
+    display: block;
+    max-width: 100%;
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+/* Barra de desplazamiento sutil */
+*::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: var(--surface-8);
+    border-radius: var(--border-radius-full);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background-color: var(--surface-12);
+}
+
+/* Transiciones nativas de vista (React 19 ViewTransition / View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: var(--transition-normal);
+    animation-timing-function: var(--transition-easing);
+}
+
+::view-transition-old(root) {
+    animation-name: trendfinder-vt-fade-out;
+}
+
+::view-transition-new(root) {
+    animation-name: trendfinder-vt-fade-in;
+}
+
+@keyframes trendfinder-vt-fade-out {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes trendfinder-vt-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* Accesibilidad: reducción de movimiento */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation: none !important;
+    }
+}

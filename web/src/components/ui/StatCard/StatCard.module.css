@@ -1,0 +1,92 @@
+.card {
+    background-color: var(--surface-1);
+    border-radius: var(--border-radius-xl);
+    border: 1px solid var(--color-border-subtle);
+    box-shadow: var(--shadow-card);
+    padding: var(--space-lg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    transition:
+        transform var(--transition-fast) var(--transition-easing),
+        box-shadow var(--transition-fast) var(--transition-easing);
+}
+
+.header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-md);
+}
+
+.titleGroup {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    min-width: 0;
+}
+
+.title {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-medium);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.iconCircle {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--border-radius-full);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 1.125rem;
+}
+
+.tone-neutral {
+    background-color: var(--surface-3);
+    color: var(--color-text-high);
+}
+
+.tone-success {
+    background-color: var(--color-success-bg);
+    color: var(--color-success);
+}
+
+.tone-danger {
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+}
+
+.tone-info {
+    background-color: var(--color-info-bg);
+    color: var(--color-info);
+}
+
+.valueRow {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+}
+
+.value {
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-text-high);
+    letter-spacing: -0.025em;
+    line-height: var(--line-height-tight);
+}
+
+.unit {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-medium);
+}
+
+.subtitle {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-medium);
+}

@@ -6,16 +6,10 @@ const buildCursorWhereClause = (orderColumn, cursorData) => {
 
     const { value, id, dir } = cursorData;
     if (dir === 'prev') {
-        return [
-            { [orderColumn]: { [Op.gt]: value } },
-            { [orderColumn]: value, id: { [Op.lt]: id } }
-        ];
+        return [{ [orderColumn]: { [Op.gt]: value } }, { [orderColumn]: value, id: { [Op.lt]: id } }];
     }
 
-    return [
-        { [orderColumn]: { [Op.lt]: value } },
-        { [orderColumn]: value, id: { [Op.gt]: id } }
-    ];
+    return [{ [orderColumn]: { [Op.lt]: value } }, { [orderColumn]: value, id: { [Op.gt]: id } }];
 };
 
 /**
@@ -58,15 +52,32 @@ export class SalesSnapshotRepository {
 
         const snapshots = await this.SalesSnapshot.findAll({
             where: whereSnapshot,
-            include: [{
-                model: this.Product,
-                attributes: ['id', 'name', 'country', 'image', 'sale_price', 'suggested_price', 'url', 'dropiId'],
-                where: whereProduct,
-                include: [{ model: this.Stock, attributes: ['quantity'] }]
-            }],
+            include: [
+                {
+                    model: this.Product,
+                    attributes: [
+                        'id',
+                        'name',
+                        'country',
+                        'image',
+                        'sale_price',
+                        'suggested_price',
+                        'url',
+                        'dropiId'
+                    ],
+                    where: whereProduct,
+                    include: [{ model: this.Stock, attributes: ['quantity'] }]
+                }
+            ],
             order: isPrev
-                ? [[orderColumn, 'ASC'], ['id', 'DESC']]
-                : [[orderColumn, 'DESC'], ['id', 'ASC']],
+                ? [
+                      [orderColumn, 'ASC'],
+                      ['id', 'DESC']
+                  ]
+                : [
+                      [orderColumn, 'DESC'],
+                      ['id', 'ASC']
+                  ],
             limit: limitInt + 1
         });
 

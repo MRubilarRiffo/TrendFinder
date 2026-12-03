@@ -6,12 +6,7 @@ import {
     winsorizeDailySales
 } from '../math/salesCalculations.js';
 import { buildSalesPerformanceRow } from './shared/productMapper.js';
-import {
-    MS_PER_DAY,
-    buildUtcDateKeys,
-    toUtcDateKey,
-    toUtcEndOfDay
-} from './shared/utcDate.js';
+import { MS_PER_DAY, buildUtcDateKeys, toUtcDateKey, toUtcEndOfDay } from './shared/utcDate.js';
 import {
     assertDependencyMethod,
     clampLimit,
@@ -34,7 +29,7 @@ export const SALES_SORT_OPTIONS = {
 const aggregateCustomRangeSales = ({ salesRows, start, end }) => {
     const timeDiff = end.getTime() - start.getTime();
     const daysEvaluated = Math.max(1, Math.round(timeDiff / MS_PER_DAY));
-    const midDateLimit = new Date(start.getTime() + (timeDiff / 2));
+    const midDateLimit = new Date(start.getTime() + timeDiff / 2);
     const dateKeys = buildUtcDateKeys(start, end);
 
     const grouped = new Map();
@@ -91,20 +86,22 @@ const aggregateCustomRangeSales = ({ salesRows, start, end }) => {
         const rawDailySales = dateKeys.map((day) => dailyMap[day] || 0);
         const dailySales = winsorizeDailySales(rawDailySales);
 
-        rows.push(buildSalesPerformanceRow({
-            cursorId: product.id,
-            product,
-            totalQuantitySold,
-            totalRevenue,
-            totalProfit,
-            performanceRate,
-            trendGrowth,
-            breakoutScore,
-            isBreakout,
-            dailySales,
-            calculatedAt: end,
-            periodDays: daysEvaluated
-        }));
+        rows.push(
+            buildSalesPerformanceRow({
+                cursorId: product.id,
+                product,
+                totalQuantitySold,
+                totalRevenue,
+                totalProfit,
+                performanceRate,
+                trendGrowth,
+                breakoutScore,
+                isBreakout,
+                dailySales,
+                calculatedAt: end,
+                periodDays: daysEvaluated
+            })
+        );
     }
 
     return { rows, daysEvaluated };

@@ -24,14 +24,16 @@ describe('Infra Config, PostgreSQL Database & Transactions (Integration)', () =>
             expect(() => loadDbConfig({ NODE_ENV: 'test' })).toThrow(/PostgreSQL.*DB_HOST/i);
             expect(() => loadDbConfig({ NODE_ENV: 'production' })).toThrow(/PostgreSQL.*DB_HOST/i);
             expect(() => loadDbConfig({ NODE_ENV: 'development', DB_HOST: 'localhost' })).toThrow(/DB_NAME/);
-            expect(() => loadDbConfig({
-                NODE_ENV: 'production',
-                DB_HOST: 'localhost',
-                DB_NAME: 'trendfinder',
-                DB_USER: 'postgres',
-                DB_PASSWORD: 'secret',
-                DB_PORT: 'not-a-port'
-            })).toThrow(/DB_PORT/);
+            expect(() =>
+                loadDbConfig({
+                    NODE_ENV: 'production',
+                    DB_HOST: 'localhost',
+                    DB_NAME: 'trendfinder',
+                    DB_USER: 'postgres',
+                    DB_PASSWORD: 'secret',
+                    DB_PORT: 'not-a-port'
+                })
+            ).toThrow(/DB_PORT/);
         });
 
         it('returns PostgreSQL configuration with default port 5432 and optional SSL when DB_* vars are present', () => {
@@ -105,10 +107,12 @@ describe('Infra Config, PostgreSQL Database & Transactions (Integration)', () =>
             });
             expect(await db.Category.count()).toBe(1);
 
-            await expect(db.sequelize.transaction(async (transaction) => {
-                await db.Category.create({ name: 'ShouldRollback' }, { transaction });
-                throw new Error('Forced failure');
-            })).rejects.toThrow('Forced failure');
+            await expect(
+                db.sequelize.transaction(async (transaction) => {
+                    await db.Category.create({ name: 'ShouldRollback' }, { transaction });
+                    throw new Error('Forced failure');
+                })
+            ).rejects.toThrow('Forced failure');
 
             expect(await db.Category.count()).toBe(1);
         });

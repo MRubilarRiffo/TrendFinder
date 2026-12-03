@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { createRotationStore, parseProxyLine, obfuscateToken } from '../../src/adapters/dropi/rotationStore.js';
+import {
+    createRotationStore,
+    parseProxyLine,
+    obfuscateToken
+} from '../../src/adapters/dropi/rotationStore.js';
 
 describe('rotationStore (fail-fast proxies.txt & tokens.txt)', () => {
     let tempDir;
@@ -22,7 +26,9 @@ describe('rotationStore (fail-fast proxies.txt & tokens.txt)', () => {
     it('throws explicit Error when proxies.txt does not exist (zero fallback to local IP)', () => {
         fs.writeFileSync(tokensPath, 'token-1\n', 'utf-8');
 
-        expect(() => createRotationStore({ proxiesPath, tokensPath })).toThrow(/proxies\.txt|Proxies file not found/i);
+        expect(() => createRotationStore({ proxiesPath, tokensPath })).toThrow(
+            /proxies\.txt|Proxies file not found/i
+        );
     });
 
     it('throws explicit Error when proxies.txt is empty or only comments/whitespace', () => {
@@ -35,7 +41,9 @@ describe('rotationStore (fail-fast proxies.txt & tokens.txt)', () => {
     it('throws explicit Error when tokens.txt does not exist (zero fallback to base env token)', () => {
         fs.writeFileSync(proxiesPath, '10.0.0.1:8080\n', 'utf-8');
 
-        expect(() => createRotationStore({ proxiesPath, tokensPath })).toThrow(/tokens\.txt|Tokens file not found/i);
+        expect(() => createRotationStore({ proxiesPath, tokensPath })).toThrow(
+            /tokens\.txt|Tokens file not found/i
+        );
     });
 
     it('throws explicit Error when tokens.txt is empty or only comments/whitespace', () => {

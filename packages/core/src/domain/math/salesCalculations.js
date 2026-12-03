@@ -7,7 +7,7 @@ const MIN_BREAKOUT_SALES = 2;
 const DROPSCORE_WEIGHTS = Object.freeze({
     performance: 0.35,
     volume: 0.35,
-    growth: 0.30
+    growth: 0.3
 });
 const MIN_MARGIN_THRESHOLD = 0.2;
 const MARGIN_RANGE = 0.6;
@@ -160,9 +160,9 @@ export const calculateDropScore = ({
     const pVol = Math.min(100, (dailyAverageSales / TARGET_DAILY_SALES) * 100);
 
     let computedScore =
-        (pPerf * DROPSCORE_WEIGHTS.performance) +
-        (pVol * DROPSCORE_WEIGHTS.volume) +
-        (pGrowth * DROPSCORE_WEIGHTS.growth);
+        pPerf * DROPSCORE_WEIGHTS.performance +
+        pVol * DROPSCORE_WEIGHTS.volume +
+        pGrowth * DROPSCORE_WEIGHTS.growth;
 
     if (Boolean(isBreakout)) {
         computedScore += BREAKOUT_BONUS_POINTS;
@@ -184,10 +184,8 @@ export const winsorizeDailySales = (dailySales = [], options = {}) => {
         return Array.isArray(dailySales) ? [...dailySales] : [];
     }
 
-    const {
-        minOutlierThreshold = DEFAULT_MIN_OUTLIER_THRESHOLD,
-        iqrMultiplier = DEFAULT_IQR_MULTIPLIER
-    } = options;
+    const { minOutlierThreshold = DEFAULT_MIN_OUTLIER_THRESHOLD, iqrMultiplier = DEFAULT_IQR_MULTIPLIER } =
+        options;
 
     const values = dailySales.map((v) => Math.max(0, parseInt(v, 10) || 0));
     const sorted = [...values].sort((a, b) => a - b);
@@ -196,7 +194,7 @@ export const winsorizeDailySales = (dailySales = [], options = {}) => {
     const q3 = sorted[Math.floor(sorted.length * 0.75)];
     const iqr = q3 - q1;
 
-    const upperFence = Math.max(MIN_UPPER_FENCE, q3 + (iqrMultiplier * Math.max(1, iqr)));
+    const upperFence = Math.max(MIN_UPPER_FENCE, q3 + iqrMultiplier * Math.max(1, iqr));
 
     return values.map((val) => {
         if (val > minOutlierThreshold && val > upperFence) {

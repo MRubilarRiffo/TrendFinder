@@ -59,7 +59,10 @@ export class WorkerRunRepository {
                 workerName,
                 status: 'finished'
             },
-            order: [['finishedAt', 'DESC'], ['id', 'DESC']]
+            order: [
+                ['finishedAt', 'DESC'],
+                ['id', 'DESC']
+            ]
         });
     }
 }

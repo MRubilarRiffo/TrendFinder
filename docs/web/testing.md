@@ -1,57 +1,92 @@
-# Estrategia de Testing en Frontend (Vitest, MSW y Playwright)
+# Estrategia de Testing y Calidad en Frontend
 
-Esta guía describe los estándares de calidad, configuración de suites y prácticas de testing para la aplicación web de TrendFinder.
-
----
-
-## 📌 1. Niveles de Testing Implementados
-
-El frontend cuenta con una pirámide de pruebas automatizadas:
-1. **Pruebas Unitarias y de Componentes**: Pruebas rápidas sobre renderizado, interactividad y lógica de presentación con **Vitest** y **React Testing Library**.
-2. **Pruebas de Integración con MSW**: Intercepción de peticiones HTTP en memoria con **Mock Service Worker** para emular respuestas exitosas y errores del backend sin levantar servidores reales.
-3. **Pruebas End-to-End (E2E)**: Validación de flujos de usuario reales en el navegador con **Playwright**.
+Esta guía describe los estándares de verificación, suites automatizadas y comandos para validar la aplicación web de **TrendFinder** (`web/`).
 
 ---
 
-## 🧪 2. Pruebas Unitarias y de Integración (Vitest + MSW)
+## 📌 1. Pirámide de Verificación
 
-### Comandos:
-```bash
-# Ejecutar todas las pruebas unitarias y de integración
-npm test
+1. **Formato y Análisis Estático**:
+   - **Prettier** desde la raíz del monorepo (`.prettierrc`) para mantener formato uniforme en `.js`, `.jsx`, `.css`, `.html` y `.json`.
+   - **ESLint** en `web/` (`eslint.config.js` con `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh` y `eslint-config-prettier`), exigiendo **0 errores y 0 advertencias**.
+2. **Pruebas Unitarias y de Integración (Vitest + React Testing Library + MSW v3)**:
+   - Validan primitivas UI (`DataTable`, `CustomButton`, `CustomInput`, `CustomSelect`, `StatusBadge`, `StatCard`, `SkeletonLoader`), componentes de dominio (`SmartBadges`, `FinancialInputsPanel`, `ProductSearch`, gráficas), servicio `trendFinder.js` y flujos completos de páginas (`Home`, `ProductDetails`) en `jsdom`.
+3. **Pruebas End-to-End Herméticas (Playwright)**:
+   - Validan flujos completos en Chromium headless bajo arquitectura **Page Object Model (POM)** e interceptación determinista de red.
 
-# Modo interactivo para desarrollo TDD
-npm run test:watch
+---
 
-# Reporte de cobertura de código
-npm run test:coverage
+## 🧹 2. Formato y Linting
+
+En **Windows PowerShell** usar `npm.cmd`; en **Linux/macOS** usar `npm`:
+
+```powershell
+# Desde la raíz del monorepo: verificar o aplicar Prettier
+npm.cmd run format:check
+npm.cmd run format
+
+# Desde web/: ejecutar ESLint (debe finalizar con 0 errores y 0 advertencias)
+cd web
+npm.cmd run lint
+
+# Verificar compilación de producción con Vite 8 + React Compiler
+npm.cmd run build
 ```
 
-### 2.1 Configuración de MSW (`src/test/`)
-- **`handlers.js`**: Define las respuestas simuladas para las rutas `/api/*` (`/api/sales`, `/api/products/latest`, `/api/products/stats/:id`).
-- **`server.js`**: Instancia el servidor MSW para Node.js usando `setupServer(...handlers)`.
-- **`setup.js`**: Conecta el ciclo de vida de MSW con Vitest (`beforeAll(() => server.listen())`, `afterEach(() => server.resetHandlers())`, `afterAll(() => server.close())`).
-- **Adaptador Fetch de Axios**: `setup.js` configura explícitamente `axios.defaults.adapter = 'fetch';`. Esto es indispensable para que MSW v3 (basado en estándares Fetch) intercepte transparentemente las peticiones de Axios dentro del entorno virtual `jsdom`.
+---
 
-### 2.2 Buenas Prácticas en Vitest:
-- Diseñar las aserciones sobre elementos visibles mediante selectores accesibles (`getByRole`, `getByLabelText`, `getByText`). Nunca acoplar tests a nombres de clases de CSS Modules.
-- Espiar la consola con `vi.spyOn(console, 'error')` en pruebas que deliberadamente induzcan errores 404 o 500 para mantener limpia la salida de la terminal.
+## 🧪 3. Pruebas Unitarias e Integración (Vitest + MSW v3)
+
+### Comandos
+
+```powershell
+cd web
+
+# Ejecutar toda la suite unitaria e integración
+npm.cmd test
+
+# Modo interactivo para desarrollo (watch)
+npm.cmd run test:watch
+
+# Reporte de cobertura
+npm.cmd run test:coverage
+```
+
+### 3.1 Infraestructura MSW (`web/src/test/`)
+- **`handlers.js`**: Define mocks realistas para `/api/sales`, `/api/products/latest`, `/api/products/stats/:id` y `/api/products/search`.
+- **`server.js`**: Instancia el servidor MSW para Node.js con `setupServer(...handlers)`.
+- **`setup.js`**:
+  - Importa `@testing-library/jest-dom`.
+  - Configura `axios.defaults.adapter = 'fetch';` para que MSW v3 intercepte limpiamente las peticiones de Axios dentro de `jsdom`.
+  - Conecta `beforeAll(() => server.listen())`, `afterEach(() => server.resetHandlers())` y `afterAll(() => server.close())`.
+
+### 3.2 Buenas Prácticas en Vitest y RTL
+- Consultar el DOM exclusivamente mediante selectores accesibles (`getByRole`, `getByLabelText`, `getByText`, `getByPlaceholderText`), nunca acoplándose a nombres de clases CSS Modules ni estados internos.
+- Validar el comportamiento de `<Activity>` verificando que los valores en `FinancialInputsPanel` persisten al ocultar y volver a mostrar el panel.
+- En pruebas que simulen respuestas HTTP 404/500 intencionales, espiar `console.error` con `vi.spyOn(console, 'error')` para mantener limpia la salida.
 
 ---
 
-## 🎭 3. Pruebas End-to-End Herméticas (Playwright)
+## 🎭 4. Pruebas End-to-End Herméticas (Playwright)
 
-### Comando:
-```bash
-npm run test:e2e
+### Comandos
+
+```powershell
+cd web
+
+# Ejecutar suite E2E en modo headless
+npm.cmd run test:e2e
+
+# Modo interactivo con interfaz visual o navegador visible
+npx playwright test --ui
+npx playwright test --headed
 ```
 
-### 3.1 Arquitectura Page Object Model (POM)
-Los selectores y acciones de usuario se encapsulan en clases ubicadas en `web/e2e/pages/`:
-- **`HomePage.js`**: Encapsula métodos para cambiar de país, filtrar por periodo, buscar productos y paginar.
-- **`ProductPage.js`**: Encapsula métodos para inspeccionar el DropScore, ajustar costos en el simulador financiero y verificar cálculos de margen.
+### 4.1 Page Object Model (`web/e2e/pages/`)
+Los selectores accesibles y acciones de usuario viven encapsulados en clases POM:
+- **`HomePage.js`**: Navegación, filtros de periodo (`1`, `7`, `30` días), selector de país, ordenamiento, búsqueda con `ProductSearch`, simulación financiera y paginación en `DataTable`.
+- **`ProductPage.js`**: Inspección de ficha técnica, DropScore, historial de ventas y recálculo de márgenes COD/Prepago.
 
-### 3.2 Mocking Hermético de Red (`e2e/fixtures/mockApi.js`)
-Para que las pruebas E2E sean 100% deterministas y no fallen por caídas de base de datos o latencia externa:
-- Playwright intercepta las llamadas `/api/*` con `page.route()`, sirviendo fixtures JSON estáticos controlados.
-- Se prohíben las esperas fijas (`page.waitForTimeout()`); se utilizan las aserciones reactivas de Playwright (`await expect(locator).toBeVisible()`).
+### 4.2 Mocking Hermético (`web/e2e/fixtures/mockApi.js`)
+- Todas las llamadas `/api/*` se interceptan mediante `page.route()` devolviendo fixtures JSON deterministas, sin requerir PostgreSQL ni servidor Express levantado.
+- **Cero esperas fijas**: Está prohibido `page.waitForTimeout()`; utilizar siempre las aserciones y auto-waits nativos de Playwright (`await expect(locator).toBeVisible()`).

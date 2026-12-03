@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getProductPerformance, resolveEvaluationPeriod } from '../../src/domain/useCases/getProductPerformance.js';
+import {
+    getProductPerformance,
+    resolveEvaluationPeriod
+} from '../../src/domain/useCases/getProductPerformance.js';
 import { NotFoundError } from '../../src/domain/errors/NotFoundError.js';
 import { ValidationError } from '../../src/domain/errors/ValidationError.js';
 
@@ -43,7 +46,7 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
             { productPerformanceRepository }
         );
 
-        expect(result.salesHistory.map(d => d.date)).toEqual([
+        expect(result.salesHistory.map((d) => d.date)).toEqual([
             '2026-06-01',
             '2026-06-02',
             '2026-06-03',
@@ -72,7 +75,10 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         ).rejects.toBeInstanceOf(ValidationError);
 
         await expect(
-            getProductPerformance({ productId: 1, startDate: '2026-06-10', endDate: '2026-06-01' }, { productPerformanceRepository })
+            getProductPerformance(
+                { productId: 1, startDate: '2026-06-10', endDate: '2026-06-01' },
+                { productPerformanceRepository }
+            )
         ).rejects.toBeInstanceOf(ValidationError);
     });
 });

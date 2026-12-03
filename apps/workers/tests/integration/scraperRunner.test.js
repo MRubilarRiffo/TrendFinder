@@ -123,14 +123,16 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
             fetchProductsPage: vi.fn().mockRejectedValue(new Error('Dropi network meltdown'))
         };
 
-        await expect(runScraper({
-            createDb: () => isolatedDb,
-            closeDb: true,
-            workerConfig,
-            dropiClient: mockDropiClient,
-            staggerMs: 0,
-            logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-        })).rejects.toThrow('Dropi network meltdown');
+        await expect(
+            runScraper({
+                createDb: () => isolatedDb,
+                closeDb: true,
+                workerConfig,
+                dropiClient: mockDropiClient,
+                staggerMs: 0,
+                logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+            })
+        ).rejects.toThrow('Dropi network meltdown');
 
         expect(closeSpy).toHaveBeenCalledTimes(1);
 
@@ -162,11 +164,15 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
 
     it('extracts total stock across base, warehouse, and variation stocks', () => {
         expect(extractDropiTotalStock({ stock: 10 })).toBe(10);
-        expect(extractDropiTotalStock({ stock: 2, warehouse_product: [{ stock: 5 }, { stock: 3 }] })).toBe(10);
-        expect(extractDropiTotalStock({
-            stock: 0,
-            variations: [{ stock: 7 }, { warehouse_product_variation: [{ stock: 4 }, { stock: 2 }] }]
-        })).toBe(13);
+        expect(extractDropiTotalStock({ stock: 2, warehouse_product: [{ stock: 5 }, { stock: 3 }] })).toBe(
+            10
+        );
+        expect(
+            extractDropiTotalStock({
+                stock: 0,
+                variations: [{ stock: 7 }, { warehouse_product_variation: [{ stock: 4 }, { stock: 2 }] }]
+            })
+        ).toBe(13);
     });
 
     it('main() exits with 0 on success and 1 on failure, and isMainModule defaults false under Vitest', async () => {

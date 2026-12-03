@@ -12,10 +12,22 @@ const apiRoot = path.resolve(__dirname, '../..');
 
 describe('Server Middleware, 404, 500 Sanitization, and Entrypoint Lifecycle', () => {
     const createMinimalRepos = (overrides = {}) => ({
-        salesSnapshotRepository: { findSalesPerformance: vi.fn().mockResolvedValue({ snapshots: [], hasMore: false, isPrev: false }) },
+        salesSnapshotRepository: {
+            findSalesPerformance: vi.fn().mockResolvedValue({ snapshots: [], hasMore: false, isPrev: false })
+        },
         salesRepository: { findSalesByDateRange: vi.fn().mockResolvedValue([]) },
         productCatalogueRepository: { findLatestProducts: vi.fn().mockResolvedValue([]) },
-        productSearchRepository: { searchProducts: vi.fn().mockResolvedValue({ products: [], totalMatches: 0, totalPages: 0, page: 1, limit: 10, hasNextPage: false, hasPrevPage: false }) },
+        productSearchRepository: {
+            searchProducts: vi.fn().mockResolvedValue({
+                products: [],
+                totalMatches: 0,
+                totalPages: 0,
+                page: 1,
+                limit: 10,
+                hasNextPage: false,
+                hasPrevPage: false
+            })
+        },
         productPerformanceRepository: { findProductPerformance: vi.fn().mockResolvedValue([]) },
         ...overrides
     });
@@ -33,7 +45,9 @@ describe('Server Middleware, 404, 500 Sanitization, and Entrypoint Lifecycle', (
     it('sanitizes unexpected 500 database errors in production mode', async () => {
         const repositories = createMinimalRepos({
             productCatalogueRepository: {
-                findLatestProducts: vi.fn().mockRejectedValue(new Error('PG_ERROR: relation "secret_table" does not exist'))
+                findLatestProducts: vi
+                    .fn()
+                    .mockRejectedValue(new Error('PG_ERROR: relation "secret_table" does not exist'))
             }
         });
         const app = createServer({

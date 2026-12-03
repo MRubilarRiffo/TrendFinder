@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ValidationError } from '@trendfinder/core/domain/errors/ValidationError.js';
-import {
-    encodeCursor,
-    decodeCursor,
-    buildPaginationCursors
-} from '../../src/pagination/cursorPagination.js';
+import { encodeCursor, decodeCursor, buildPaginationCursors } from '../../src/pagination/cursorPagination.js';
 
 describe('cursorPagination', () => {
     it('encodes and decodes cursor payloads round-trip', () => {

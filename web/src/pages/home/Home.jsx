@@ -1,311 +1,506 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { getLatestProducts, getTrendingProducts } from '../../services/trendFinder';
-import { FiTrendingUp, FiClock, FiArrowRight, FiEye } from 'react-icons/fi';
-import SimpleLineChart from '../../components/SimpleLineChart/SimpleLineChart';
-import SmartBadges from '../../components/SmartBadges/SmartBadges';
-import FinancialInputsPanel from '../../components/FinancialInputsPanel/FinancialInputsPanel';
-import ProductSearch from '../../components/ProductSearch/ProductSearch';
+import { startTransition, useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { FiArrowRight, FiClock, FiCreditCard, FiEye, FiTrendingUp, FiTruck } from 'react-icons/fi';
+import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
+import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
+import DataTable from '../../components/ui/DataTable/DataTable.jsx';
+import SkeletonLoader from '../../components/ui/SkeletonLoader/SkeletonLoader.jsx';
+import StatusBadge from '../../components/ui/StatusBadge/StatusBadge.jsx';
+import FinancialInputsPanel from '../../components/domain/FinancialInputsPanel/FinancialInputsPanel.jsx';
+import LineChart from '../../components/domain/LineChart/LineChart.jsx';
+import ProductSearch from '../../components/domain/ProductSearch/ProductSearch.jsx';
+import SmartBadges from '../../components/domain/SmartBadges/SmartBadges.jsx';
+import { getLatestProducts, getTrendingProducts } from '../../services/trendFinder.js';
 import styles from './Home.module.css';
 
-const Home = () => {
+const DAYS_OPTIONS = [
+    { value: 1, label: 'Último Día' },
+    { value: 7, label: 'Últimos 7 Días' },
+    { value: 30, label: 'Últimos 30 Días' }
+];
+
+const SORT_OPTIONS = [
+    { value: 'profit', label: 'Ordenar por: Ganancia' },
+    { value: 'sales', label: 'Ordenar por: Ventas' },
+    { value: 'revenue', label: 'Ordenar por: Ingresos' },
+    { value: 'performance', label: 'Ordenar por: Rendimiento' },
+    { value: 'trend', label: 'Ordenar por: Tendencia' },
+    { value: 'breakout', label: 'Ordenar por: 🔥 Despegue' }
+];
+
+const FALLBACK_IMAGE_SRC =
+    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="%23F1F4F9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2371717A" font-family="sans-serif" font-size="16">TrendFinder</text></svg>';
+
+const formatProductPrice = (price) => {
+    if (typeof price === 'number') {
+        return `$ ${price.toLocaleString()}`;
+    }
+    return price || '$ 0';
+};
+
+const resolveScoreClass = (score) => {
+    if (score >= 80) return styles.scoreHigh;
+    if (score >= 50) return styles.scoreMedium;
+    return styles.scoreLow;
+};
+
+const resolveChartColor = (product) => {
+    if (product.isBreakout) return '#b45309';
+    return (product.trendGrowth || 0) >= 0 ? '#15803d' : '#b91c1c';
+};
+
+/**
+ * Vista principal del tablero TrendFinder con buscador, últimos ingresos y tabla de tendencias.
+ */
+function Home() {
+    const location = useLocation();
+    const { scrollMainToSection } = useAppShell();
+    useAppShellHeader({
+        title: 'Panel de Tendencias',
+        subtitle: 'Inteligencia de mercado y rentabilidad Dropi en tiempo real'
+    });
+
     const [latestProducts, setLatestProducts] = useState([]);
     const [trendingProducts, setTrendingProducts] = useState([]);
     const [financialParams, setFinancialParams] = useState(null);
 
-    // UI states
     const [loadingLatest, setLoadingLatest] = useState(true);
     const [loadingTrending, setLoadingTrending] = useState(true);
 
-    // Filter & Pagination states
     const [days, setDays] = useState(7);
     const [sortBy, setSortBy] = useState('profit');
     const [cursor, setCursor] = useState(null);
     const [pagination, setPagination] = useState({ prevCursor: null, nextCursor: null });
 
-    // Fetch Latest once
     useEffect(() => {
+        if (location.hash) {
+            scrollMainToSection(location.hash.slice(1));
+        }
+    }, [location.hash, scrollMainToSection]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+
         const fetchLatest = async () => {
+            setLoadingLatest(true);
             try {
-                const latestData = await getLatestProducts();
-                if (latestData && Array.isArray(latestData.data)) {
+                const latestData = await getLatestProducts(financialParams, { signal: controller.signal });
+                if (!controller.signal.aborted && latestData && Array.isArray(latestData.data)) {
                     setLatestProducts(latestData.data);
                 }
             } catch (err) {
-                console.error(err);
+                if (!controller.signal.aborted) {
+                    console.error('Error al cargar últimos productos:', err);
+                }
             } finally {
-                setLoadingLatest(false);
+                if (!controller.signal.aborted) {
+                    setLoadingLatest(false);
+                }
             }
         };
-        fetchLatest();
-    }, []);
 
-    // Fetch Trending when dependencies change
+        fetchLatest();
+        return () => controller.abort();
+    }, [financialParams]);
+
     useEffect(() => {
+        const controller = new AbortController();
+
         const fetchTrending = async () => {
             setLoadingTrending(true);
             try {
-                const trendingData = await getTrendingProducts(days, null, sortBy, cursor, financialParams);
-                if (trendingData) {
+                const trendingData = await getTrendingProducts(days, null, sortBy, cursor, financialParams, {
+                    signal: controller.signal
+                });
+                if (!controller.signal.aborted && trendingData) {
                     setTrendingProducts(trendingData.data || []);
                     setPagination(trendingData.pagination || { prevCursor: null, nextCursor: null });
                 }
             } catch (err) {
-                console.error(err);
+                if (!controller.signal.aborted) {
+                    console.error('Error al cargar productos en tendencia:', err);
+                }
             } finally {
-                setLoadingTrending(false);
+                if (!controller.signal.aborted) {
+                    setLoadingTrending(false);
+                }
             }
         };
+
         fetchTrending();
+        return () => controller.abort();
     }, [days, sortBy, cursor, financialParams]);
 
     const handleApplyFinancialParams = (newParams) => {
-        setFinancialParams(newParams);
-        setCursor(null);
+        startTransition(() => {
+            setFinancialParams(newParams);
+            setCursor(null);
+        });
     };
 
-    const handleSortChange = (e) => {
-        setSortBy(e.target.value);
-        setCursor(null); // Reset pagination on new filter
+    const handleSortChange = (event) => {
+        const nextSort = event.target.value;
+        startTransition(() => {
+            setSortBy(nextSort);
+            setCursor(null);
+        });
     };
 
-    const handleDaysChange = (e) => {
-        setDays(Number(e.target.value));
-        setCursor(null); // Reset pagination on new filter
+    const handleDaysChange = (event) => {
+        const nextDays = Number(event.target.value);
+        startTransition(() => {
+            setDays(nextDays);
+            setCursor(null);
+        });
     };
 
     const handleNextPage = () => {
-        if (pagination.nextCursor) setCursor(pagination.nextCursor);
+        if (!pagination.nextCursor) return;
+        startTransition(() => {
+            setCursor(pagination.nextCursor);
+        });
     };
 
     const handlePrevPage = () => {
-        if (pagination.prevCursor) setCursor(pagination.prevCursor);
+        if (!pagination.prevCursor && cursor === null) return;
+        startTransition(() => {
+            setCursor(pagination.prevCursor ?? null);
+        });
     };
 
-    return (
-        <main className={styles.container}>
-            <header className={styles.hero}>
-                <h1 className="text-gradient">TrendFinder Dashboard</h1>
-                <p className={styles.subtitle}>Descubre los productos con mejor rendimiento en tiempo real.</p>
-            </header>
-
-            {/* Product Search Engine */}
-            <ProductSearch financialParams={financialParams} />
-
-            {/* Latest Products Carousel */}
-            <section className={styles.section}>
-                <div className={styles.sectionHeader}>
-                    <FiClock className={styles.icon} />
-                    <h2>Últimos Productos</h2>
-                </div>
-
-                {loadingLatest ? (
-                    <div className={styles.loader}>Cargando últimos productos...</div>
-                ) : (
-                    <div className={styles.carouselContainer}>
-                        <div className={styles.carouselTrack}>
-                            {latestProducts.map((product, idx) => (
-                                <Link to={`/product/${product.productId}`} key={product.productId || idx} className={`${styles.card} glass-panel`} style={{ textDecoration: 'none' }}>
-                                    <div className={styles.cardImagePlaceholder}>
-                                        <img src={product.image || `https://via.placeholder.com/200/1e293b/FFFFFF?text=Product+${idx}`} alt={product.name || 'Product'} />
-                                    </div>
-                                    <div className={styles.cardContent}>
-                                        <div className={styles.cardHeader}>
-                                            <h3 className={styles.cardTitle}>{product.name || 'Producto Sin Nombre'}</h3>
-                                            {product.country && <span className={styles.cardCountry}>{product.country}</span>}
-                                        </div>
-                                        <div className={styles.cardFooter}>
-                                            <p className={styles.cardPrice}>{product.price?.toLocaleString() || '0.00'}</p>
-                                            {product.stock > 0 && <span className={styles.cardStock}>Stock: {product.stock}</span>}
-                                        </div>
-                                    </div>
-                                </Link>
-                            ))}
-                            {latestProducts.length === 0 && <p className={styles.emptyText}>No hay productos recientes.</p>}
-                        </div>
-                    </div>
-                )}
-            </section>
-
-            {/* Trending Products Table */}
-            <section className={styles.section}>
-                <div className={styles.sectionHeader}>
-                    <FiTrendingUp className={styles.icon} />
-                    <h2>Productos en Tendencia</h2>
-                    <div className={styles.controlsRow}>
-                        <select className={styles.selectInput} value={days} onChange={handleDaysChange}>
-                            <option value={1}>Último Día</option>
-                            <option value={7}>Últimos 7 Días</option>
-                            <option value={30}>Últimos 30 Días</option>
-                        </select>
-                        <select className={styles.selectInput} value={sortBy} onChange={handleSortChange}>
-                            <option value="profit">Ordenar por: Ganancia</option>
-                            <option value="sales">Ordenar por: Ventas</option>
-                            <option value="revenue">Ordenar por: Ingresos</option>
-                            <option value="performance">Ordenar por: Rendimiento</option>
-                            <option value="trend">Ordenar por: Tendencia</option>
-                            <option value="breakout">Ordenar por: 🔥 Despegue</option>
-                        </select>
+    const trendingColumns = [
+        {
+            key: 'product',
+            header: 'Producto',
+            className: styles.productCell,
+            render: (product, index) => (
+                <div className={styles.productInfo}>
+                    <img
+                        className={styles.tableThumb}
+                        src={product.image || FALLBACK_IMAGE_SRC}
+                        alt={product.name || 'Producto'}
+                        loading="lazy"
+                    />
+                    <div className={styles.productText}>
+                        <span className={styles.productTitle}>{product.name || `Producto ${index + 1}`}</span>
+                        <span className={styles.productSubtitle}>País: {product.country || 'N/A'}</span>
+                        <SmartBadges
+                            isBreakout={product.isBreakout}
+                            isHighTicket={product.isHighTicket}
+                            isDeclining={product.isDeclining}
+                            hasLowStock={product.hasLowStock}
+                        />
+                        <span className={styles.productMeta}>
+                            Actualizado:{' '}
+                            {product.calculatedAt
+                                ? new Date(product.calculatedAt).toLocaleDateString()
+                                : 'N/A'}
+                        </span>
                     </div>
                 </div>
+            )
+        },
+        {
+            key: 'pricing',
+            header: 'Costo & Sugeridos',
+            className: styles.priceCell,
+            render: (product) => (
+                <div className={styles.cellStack}>
+                    <div className={styles.metricGroup}>
+                        <span className={styles.metricLabel}>Costo Producto:</span>
+                        <span className={styles.metricValue}>{product.price}</span>
+                    </div>
+                    <div className={`${styles.metricGroup} ${styles.metricSpacer}`}>
+                        <span className={`${styles.metricLabel} ${styles.codLabel}`}>
+                            <FiTruck aria-hidden="true" /> Sugerido COD:
+                        </span>
+                        <span className={`${styles.metricValue} ${styles.metricBold}`}>
+                            {product.suggestedPriceCod}
+                        </span>
+                    </div>
+                    <div className={styles.metricGroup}>
+                        <span className={styles.metricLabel}>Ganancia COD:</span>
+                        <span className={`${styles.metricValue} ${styles.textSuccess} ${styles.metricBold}`}>
+                            {product.unitProfitCod}
+                        </span>
+                    </div>
+                    <div className={`${styles.metricGroup} ${styles.metricSpacer}`}>
+                        <span className={`${styles.metricLabel} ${styles.prepaidLabel}`}>
+                            <FiCreditCard aria-hidden="true" /> Sug. Anticipado:
+                        </span>
+                        <span className={`${styles.metricValue} ${styles.metricBold}`}>
+                            {product.suggestedPricePrepaid}
+                        </span>
+                    </div>
+                    <div className={styles.metricGroup}>
+                        <span className={styles.metricLabel}>Ganancia Anticipado:</span>
+                        <span className={`${styles.metricValue} ${styles.textSuccess} ${styles.metricBold}`}>
+                            {product.unitProfitPrepaid}
+                        </span>
+                    </div>
+                </div>
+            )
+        },
+        {
+            key: 'sales',
+            header: 'Métricas de Venta',
+            className: styles.salesCell,
+            render: (product) => (
+                <div className={styles.cellStack}>
+                    <div className={styles.metricGroup}>
+                        <span className={styles.metricLabel}>Ventas:</span>
+                        <span className={styles.salesBadge}>
+                            {product.totalQuantitySold?.toLocaleString() || 0}
+                        </span>
+                    </div>
+                    <div className={styles.metricGroup}>
+                        <span className={styles.metricLabel}>Ingresos:</span>
+                        <span className={styles.metricValue}>
+                            {product.totalRevenue?.toLocaleString() || 0}
+                        </span>
+                    </div>
+                    <div className={styles.metricGroup}>
+                        <span className={styles.metricLabel}>Ganancia Total:</span>
+                        <span className={`${styles.metricValue} ${styles.textSuccess}`}>
+                            {product.totalProfit?.toLocaleString() || 0}
+                        </span>
+                    </div>
+                </div>
+            )
+        },
+        {
+            key: 'trend',
+            header: 'Tendencia',
+            className: styles.trendCell,
+            render: (product) => {
+                const growth = product.trendGrowth || 0;
+                const chartSeries =
+                    product.dailySales && product.dailySales.length > 0 ? product.dailySales : [0, 0, 0];
 
-                {/* Panel de Inputs para Recalcular Precios Sugeridos */}
-                <FinancialInputsPanel onApplyParams={handleApplyFinancialParams} />
-
-                {loadingTrending ? (
-                    <div className={styles.loader}>Cargando tendencias...</div>
+                return (
+                    <div className={styles.cellStack}>
+                        <div className={styles.metricGroup}>
+                            <span className={styles.metricLabel}>Crecimiento:</span>
+                            <span
+                                className={`${styles.metricValue} ${
+                                    growth >= 0 ? styles.textSuccess : styles.textDanger
+                                }`}
+                            >
+                                {growth > 0 ? '+' : ''}
+                                {growth.toFixed(2)}%
+                            </span>
+                        </div>
+                        <div className={styles.metricGroup}>
+                            <span className={styles.metricLabel}>Rendimiento:</span>
+                            <span className={styles.metricValue}>
+                                {(product.performanceRate || 0).toFixed(2)}%
+                            </span>
+                        </div>
+                        {product.breakoutScore > 0 && (
+                            <div className={styles.metricGroup}>
+                                <span className={styles.metricLabel}>Breakout Score:</span>
+                                <span className={styles.breakoutText}>
+                                    🔥 {product.breakoutScore.toFixed(2)}
+                                </span>
+                            </div>
+                        )}
+                        <div className={styles.sparklineWrapper}>
+                            <LineChart
+                                data={chartSeries}
+                                color={resolveChartColor(product)}
+                                height={42}
+                                sparkline
+                                ariaLabel={`Tendencia de ventas de ${product.name || 'producto'}`}
+                            />
+                        </div>
+                    </div>
+                );
+            }
+        },
+        {
+            key: 'viability',
+            header: 'Viabilidad',
+            className: styles.scoreCell,
+            render: (product) => {
+                const score = product.dropScore || 0;
+                return (
+                    <div className={styles.scoreWrapper}>
+                        <div className={`${styles.scoreBadge} ${resolveScoreClass(score)}`}>{score}</div>
+                        {score >= 85 && <StatusBadge status="success" label="🔥 GANADOR" />}
+                    </div>
+                );
+            }
+        },
+        {
+            key: 'action',
+            header: 'Acción',
+            className: styles.actionCell,
+            render: (product) =>
+                product.productId ? (
+                    <Link
+                        to={`/product/${product.productId}`}
+                        className={styles.actionBtn}
+                        aria-label="Ver Detalles"
+                        title="Ver Detalles"
+                    >
+                        <FiEye aria-hidden="true" />
+                    </Link>
                 ) : (
-                    <>
-                        <div className={`${styles.tableWrapper} glass-panel`}>
-                            <table className={styles.table}>
-                                <thead>
-                                    <tr>
-                                        <th>Producto</th>
-                                        <th>Costo & Sugeridos</th>
-                                        <th>Métricas de Venta</th>
-                                        <th>Tendencia</th>
-                                        <th>Viabilidad</th>
-                                        <th>Acción</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {trendingProducts.map((product, idx) => (
-                                        <tr key={product.productId || idx}>
-                                            <td className={styles.productCell}>
-                                                <div className={styles.productInfo}>
-                                                    <img className={styles.tableThumb} src={product.image || `https://via.placeholder.com/60/1e293b/FFFFFF?text=P`} alt={product.name || 'Producto'} />
-                                                    <div className={styles.productText}>
-                                                        <span className={styles.productTitle}>{product.name || `Producto ${idx + 1}`}</span>
-                                                        <span className={styles.productSubtitle}>País: {product.country || 'N/A'}</span>
-                                                        <SmartBadges 
-                                                            isBreakout={product.isBreakout}
-                                                            isHighTicket={product.isHighTicket}
-                                                            isDeclining={product.isDeclining}
-                                                            hasLowStock={product.hasLowStock}
-                                                        />
-                                                        <span className={styles.productMeta}>Actualizado: {product.calculatedAt ? new Date(product.calculatedAt).toLocaleDateString() : 'N/A'}</span>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className={styles.priceCell}>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Costo Producto:</span>
-                                                    <span className={styles.metricValue}>{product.price}</span>
-                                                </div>
-                                                <div className={styles.metricGroup} style={{ marginTop: '0.35rem' }}>
-                                                    <span className={styles.metricLabel} style={{ color: '#818cf8', fontWeight: '600' }}>🚚 Sugerido COD:</span>
-                                                    <span className={styles.metricValue} style={{ fontWeight: '700' }}>{product.suggestedPriceCod}</span>
-                                                </div>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Ganancia COD:</span>
-                                                    <span className={`${styles.metricValue} ${styles.textSuccess}`} style={{ fontWeight: '700' }}>{product.unitProfitCod}</span>
-                                                </div>
-                                                <div className={styles.metricGroup} style={{ marginTop: '0.35rem' }}>
-                                                    <span className={styles.metricLabel} style={{ color: '#38bdf8', fontWeight: '600' }}>💳 Sug. Anticipado:</span>
-                                                    <span className={styles.metricValue} style={{ fontWeight: '700' }}>{product.suggestedPricePrepaid}</span>
-                                                </div>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Ganancia Anticipado:</span>
-                                                    <span className={`${styles.metricValue} ${styles.textSuccess}`} style={{ fontWeight: '700' }}>{product.unitProfitPrepaid}</span>
-                                                </div>
-                                            </td>
-                                            <td className={styles.salesCell}>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Ventas:</span>
-                                                    <span className={styles.salesBadge}>{product.totalQuantitySold?.toLocaleString() || 0}</span>
-                                                </div>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Ingresos:</span>
-                                                    <span className={styles.metricValue}>{product.totalRevenue?.toLocaleString() || 0}</span>
-                                                </div>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Ganancia Total:</span>
-                                                    <span className={`${styles.metricValue} ${styles.textSuccess}`}>{product.totalProfit?.toLocaleString() || 0}</span>
-                                                </div>
-                                            </td>
-                                            <td className={styles.trendCell}>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Crecimiento:</span>
-                                                    <span className={`${styles.metricValue} ${(product.trendGrowth || 0) >= 0 ? styles.textSuccess : styles.textDanger}`}>
-                                                        {(product.trendGrowth || 0) > 0 ? '+' : ''}{(product.trendGrowth || 0).toFixed(2)}%
-                                                    </span>
-                                                </div>
-                                                <div className={styles.metricGroup}>
-                                                    <span className={styles.metricLabel}>Rendimiento:</span>
-                                                    <span className={styles.metricValue}>{(product.performanceRate || 0).toFixed(2)}%</span>
-                                                </div>
-                                                {product.breakoutScore > 0 && (
-                                                    <div className={styles.metricGroup}>
-                                                        <span className={styles.metricLabel}>Breakout Score:</span>
-                                                        <span className={styles.breakoutText}>🔥 {product.breakoutScore.toFixed(2)}</span>
-                                                    </div>
-                                                )}
-                                                <div style={{ marginTop: '0.5rem' }}>
-                                                    <SimpleLineChart
-                                                        data={product.dailySales && product.dailySales.length > 0 ? product.dailySales : [0, 0, 0]}
-                                                        color={product.isBreakout ? "#f97316" : ((product.trendGrowth || 0) >= 0 ? "var(--accent-primary)" : "#ef4444")}
-                                                        height={40}
-                                                    />
-                                                </div>
-                                            </td>
-                                            <td className={styles.scoreCell}>
-                                                <div className={styles.scoreWrapper}>
-                                                    <div className={`${styles.scoreBadge} ${
-                                                        (product.dropScore || 0) >= 80 ? styles.scoreHigh :
-                                                        (product.dropScore || 0) >= 50 ? styles.scoreMedium :
-                                                        styles.scoreLow
-                                                    }`}>
-                                                        {product.dropScore || 0}
-                                                    </div>
-                                                    {(product.dropScore || 0) >= 85 && (
-                                                        <span className={styles.winnerBadge}>🔥 GANADOR</span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className={styles.actionCell}>
-                                                {product.productId ? (
-                                                    <Link to={`/product/${product.productId}`} className={styles.actionBtn} title="Ver Detalles">
-                                                        <FiEye />
-                                                    </Link>
-                                                ) : (
-                                                    <a href={product.url} target="_blank" rel="noopener noreferrer" className={styles.actionBtn} title="Ver en Dropi">
-                                                        <FiArrowRight />
-                                                    </a>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    {trendingProducts.length === 0 && (
-                                        <tr>
-                                            <td colSpan="6" className={styles.emptyText}>No hay productos en tendencia actualmente.</td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
+                    <a
+                        href={product.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.actionBtn}
+                        aria-label="Ver en Dropi"
+                        title="Ver en Dropi"
+                    >
+                        <FiArrowRight aria-hidden="true" />
+                    </a>
+                )
+        }
+    ];
 
-                        {/* Pagination Controls */}
-                        <div className={styles.paginationContainer}>
-                            <button
-                                className={styles.pageBtn}
-                                onClick={handlePrevPage}
-                                disabled={!pagination.prevCursor && cursor === null}
-                            >
-                                Anterior
-                            </button>
-                            <button
-                                className={styles.pageBtn}
-                                onClick={handleNextPage}
-                                disabled={!pagination.nextCursor}
-                            >
-                                Siguiente
-                            </button>
-                        </div>
-                    </>
-                )}
-            </section>
-        </main>
+    const tableControls = (
+        <div className={styles.controlsRow}>
+            <CustomSelect
+                aria-label="Periodo de tendencia"
+                value={days}
+                onChange={handleDaysChange}
+                options={DAYS_OPTIONS}
+                className={styles.controlSelect}
+            />
+            <CustomSelect
+                aria-label="Ordenar por criterio"
+                value={sortBy}
+                onChange={handleSortChange}
+                options={SORT_OPTIONS}
+                className={styles.controlSelect}
+            />
+        </div>
     );
-};
+
+    return (
+        <>
+            <title>TrendFinder — Panel de Tendencias</title>
+            <meta
+                name="description"
+                content="Descubre los productos ganadores con mejor DropScore, rentabilidad COD/Prepago y aceleración de ventas en el catálogo Dropi."
+            />
+
+            <div className={styles.pageContent}>
+                <header className={styles.hero}>
+                    <div className={styles.heroCopy}>
+                        <h1 className={styles.heroTitle}>TrendFinder Dashboard</h1>
+                        <p className={styles.heroSubtitle}>
+                            Descubre los productos con mejor rendimiento en tiempo real.
+                        </p>
+                    </div>
+                    <StatusBadge
+                        status="info"
+                        icon={<FiTrendingUp aria-hidden="true" />}
+                        label="DropScore Activo"
+                    />
+                </header>
+
+                {/* Buscador principal del catálogo */}
+                <section id="search" className={styles.section}>
+                    <ProductSearch financialParams={financialParams} />
+                </section>
+
+                {/* Carrusel horizontal de últimos ingresos */}
+                <section id="latest" className={styles.section} aria-label="Últimos productos">
+                    <div className={styles.sectionHeader}>
+                        <span className={styles.sectionIconCircle} aria-hidden="true">
+                            <FiClock />
+                        </span>
+                        <div>
+                            <h2 className={styles.sectionTitle}>Últimos Productos</h2>
+                            <p className={styles.sectionSubtitle}>
+                                Incorporaciones recientes al catálogo listas para validación.
+                            </p>
+                        </div>
+                    </div>
+
+                    {loadingLatest ? (
+                        <SkeletonLoader variant="card" count={4} ariaLabel="Cargando últimos productos..." />
+                    ) : (
+                        <div className={styles.carouselContainer}>
+                            <div className={styles.carouselTrack}>
+                                {latestProducts.map((product, index) => (
+                                    <Link
+                                        to={`/product/${product.productId}`}
+                                        key={product.productId || index}
+                                        className={styles.card}
+                                    >
+                                        <div className={styles.cardImageWrapper}>
+                                            <img
+                                                src={product.image || FALLBACK_IMAGE_SRC}
+                                                alt={product.name || 'Producto'}
+                                                loading="lazy"
+                                            />
+                                        </div>
+                                        <div className={styles.cardContent}>
+                                            <div className={styles.cardHeader}>
+                                                <h3 className={styles.cardTitle}>
+                                                    {product.name || 'Producto Sin Nombre'}
+                                                </h3>
+                                                {product.country && (
+                                                    <StatusBadge
+                                                        status="neutral"
+                                                        label={product.country}
+                                                        className={styles.cardCountryBadge}
+                                                    />
+                                                )}
+                                            </div>
+                                            <div className={styles.cardFooter}>
+                                                <p className={styles.cardPrice}>
+                                                    {formatProductPrice(product.price)}
+                                                </p>
+                                                {product.stock > 0 && (
+                                                    <StatusBadge
+                                                        status="success"
+                                                        label={`Stock: ${product.stock}`}
+                                                    />
+                                                )}
+                                            </div>
+                                        </div>
+                                    </Link>
+                                ))}
+                                {latestProducts.length === 0 && (
+                                    <p className={styles.emptyText}>No hay productos recientes.</p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </section>
+
+                {/* Simulador financiero y tabla universal de tendencias */}
+                <section id="trending" className={styles.section} aria-label="Productos en tendencia">
+                    <FinancialInputsPanel onApplyParams={handleApplyFinancialParams} />
+
+                    <DataTable
+                        title="Productos en Tendencia"
+                        subtitle="Métricas de volumen, márgenes COD y Pago Anticipado junto al puntaje DropScore."
+                        actions={tableControls}
+                        columns={trendingColumns}
+                        data={trendingProducts}
+                        getRowKey={(product, index) => product.productId || product.dropiId || index}
+                        loading={loadingTrending}
+                        emptyMessage="No hay productos en tendencia actualmente."
+                        pagination={{
+                            prevDisabled: !pagination.prevCursor && cursor === null,
+                            nextDisabled: !pagination.nextCursor,
+                            onPrev: handlePrevPage,
+                            onNext: handleNextPage,
+                            info: `${trendingProducts.length} ${
+                                trendingProducts.length === 1 ? 'producto' : 'productos'
+                            } en vista`
+                        }}
+                    />
+                </section>
+            </div>
+        </>
+    );
+}
 
 export default Home;

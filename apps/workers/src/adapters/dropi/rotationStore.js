@@ -66,9 +66,7 @@ const readNonEmptyLines = (filePath, label) => {
         .filter((line) => line.length > 0 && !line.startsWith('#'));
 
     if (lines.length === 0) {
-        throw new Error(
-            `${label} file at "${filePath}" is empty. At least one valid entry is required.`
-        );
+        throw new Error(`${label} file at "${filePath}" is empty. At least one valid entry is required.`);
     }
 
     return lines;

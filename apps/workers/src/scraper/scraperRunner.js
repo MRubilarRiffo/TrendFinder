@@ -144,7 +144,9 @@ export const runScraperForCountry = async ({
     const summary = createEmptySummary();
 
     while (hasMoreResults) {
-        logger.info?.(`[SCRAPER] Fetching pages ${currentPage}-${currentPage + pagesPerBatch - 1} for ${country}`);
+        logger.info?.(
+            `[SCRAPER] Fetching pages ${currentPage}-${currentPage + pagesPerBatch - 1} for ${country}`
+        );
 
         const batch = await fetchBatchPages({
             apiProductsUrl,
@@ -160,11 +162,12 @@ export const runScraperForCountry = async ({
         hasMoreResults = batch.hasMoreResults;
 
         if (batch.batchObjects.length > 0) {
-            const { uniqueCount, existingProductsWithStock, nonexistentProducts } = await partitionUniqueBatch({
-                batchObjects: batch.batchObjects,
-                country,
-                inventoryRepository: repositories.inventoryRepository
-            });
+            const { uniqueCount, existingProductsWithStock, nonexistentProducts } =
+                await partitionUniqueBatch({
+                    batchObjects: batch.batchObjects,
+                    country,
+                    inventoryRepository: repositories.inventoryRepository
+                });
 
             const batchSummary = await syncInventoryBatch(
                 {
@@ -229,13 +232,15 @@ export const runScraper = async ({
     logger = console
 } = {}) => {
     const workerConfig = injectedWorkerConfig ?? loadWorkerEnv(env);
-    const dropiClient = injectedDropiClient ?? createDropiClient({
-        rotationStore: createRotationStore({
-            proxiesPath: workerConfig.proxiesPath,
-            tokensPath: workerConfig.tokensPath
-        }),
-        logger
-    });
+    const dropiClient =
+        injectedDropiClient ??
+        createDropiClient({
+            rotationStore: createRotationStore({
+                proxiesPath: workerConfig.proxiesPath,
+                tokensPath: workerConfig.tokensPath
+            }),
+            logger
+        });
 
     return executeTrackedWorker({
         env,

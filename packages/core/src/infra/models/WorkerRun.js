@@ -37,8 +37,6 @@ export const defineWorkerRun = (sequelize) =>
         },
         {
             timestamps: true,
-            indexes: [
-                { fields: ['workerName', 'status', 'finishedAt'] }
-            ]
+            indexes: [{ fields: ['workerName', 'status', 'finishedAt'] }]
         }
     );

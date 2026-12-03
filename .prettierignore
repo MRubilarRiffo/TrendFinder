@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+build
+coverage
+playwright-report
+test-results
+graphify-out
+logs
+web-legacy
+*.lock
+package-lock.json
+.env
+.env.*

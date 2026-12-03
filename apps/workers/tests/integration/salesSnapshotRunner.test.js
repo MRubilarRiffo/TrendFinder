@@ -69,14 +69,18 @@ describe('salesSnapshotRunner (Integration with PostgreSQL 19)', () => {
     it('marks WorkerRun failed and closes db.conn.close() in finally when snapshot computation fails', async () => {
         const isolatedDb = createDatabase(process.env);
         const closeSpy = vi.spyOn(isolatedDb.conn, 'close');
-        vi.spyOn(isolatedDb.ProductSale, 'findAll').mockRejectedValueOnce(new Error('Forced Postgres failure'));
+        vi.spyOn(isolatedDb.ProductSale, 'findAll').mockRejectedValueOnce(
+            new Error('Forced Postgres failure')
+        );
 
-        await expect(runSnapshots({
-            createDb: () => isolatedDb,
-            closeDb: true,
-            now: new Date('2026-06-10T04:30:00Z'),
-            logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-        })).rejects.toThrow('Forced Postgres failure');
+        await expect(
+            runSnapshots({
+                createDb: () => isolatedDb,
+                closeDb: true,
+                now: new Date('2026-06-10T04:30:00Z'),
+                logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+            })
+        ).rejects.toThrow('Forced Postgres failure');
 
         expect(closeSpy).toHaveBeenCalledTimes(1);
 

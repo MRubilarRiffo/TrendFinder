@@ -82,8 +82,12 @@ describe('queryValidators', () => {
             expect(() => validateDateRange('2026-02-30', '2026-03-02')).toThrow(ValidationError);
             expect(() => validateDateRange('01-06-2026', '02-06-2026')).toThrow(ValidationError);
             expect(() => validateDateRange('2026-06-10', '2026-06-01')).toThrow(ValidationError);
-            expect(() => validateDateRange('2026-06-01', undefined, { requireBoth: true })).toThrow(ValidationError);
-            expect(() => validateDateRange(undefined, '2026-06-10', { requireBoth: true })).toThrow(ValidationError);
+            expect(() => validateDateRange('2026-06-01', undefined, { requireBoth: true })).toThrow(
+                ValidationError
+            );
+            expect(() => validateDateRange(undefined, '2026-06-10', { requireBoth: true })).toThrow(
+                ValidationError
+            );
         });
     });
 

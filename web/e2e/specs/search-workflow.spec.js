@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { HomePage } from '../pages/HomePage';
-import { setupMockApi } from '../fixtures/mockApi';
+import { HomePage } from '../pages/HomePage.js';
+import { setupMockApi } from '../fixtures/mockApi.js';
 
 test.describe('E2E: Flujo de Búsqueda y Filtros de Catálogo', () => {
     test.beforeEach(async ({ page }) => {
@@ -18,9 +18,10 @@ test.describe('E2E: Flujo de Búsqueda y Filtros de Catálogo', () => {
         await expect(page.getByText('Resultados para “auriculares”')).toBeVisible();
         await expect(page.getByText('Producto E2E auriculares')).toBeVisible();
 
-        // 3. Filtrar por Chile
+        // 3. Filtrar por Chile dentro del buscador
         await homePage.filterByCountry('Chile');
-        await expect(page.getByText('📍 Chile')).toBeVisible();
+        const resultCard = page.getByRole('link', { name: /Producto E2E auriculares/i });
+        await expect(resultCard.getByText('Chile', { exact: true })).toBeVisible();
 
         // 4. Cerrar el panel de resultados
         await homePage.closeSearchResultsBtn.click();

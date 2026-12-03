@@ -118,7 +118,9 @@ const parseCountryConfigs = (rawCountries, env) => {
     }
 
     if (missingPerCountry.length > 0) {
-        throw new Error(`Missing required per-country Dropi environment variables: ${missingPerCountry.join(', ')}`);
+        throw new Error(
+            `Missing required per-country Dropi environment variables: ${missingPerCountry.join(', ')}`
+        );
     }
 
     return countries;

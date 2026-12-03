@@ -30,14 +30,35 @@ const DEFAULT_CATEGORIES = [
 ];
 
 const PRODUCT_ADJECTIVES = [
-    'Pro', 'Ultra', 'Smart', 'Compact', 'Plus', 'Turbo', 'Ergo', 'Eco', 'Max', 'Lite'
+    'Pro',
+    'Ultra',
+    'Smart',
+    'Compact',
+    'Plus',
+    'Turbo',
+    'Ergo',
+    'Eco',
+    'Max',
+    'Lite'
 ];
 
 const PRODUCT_NOUNS = [
-    'Masajeador Cervical', 'Lámpara Solar LED', 'Cepillo Alisador', 'Aspiradora Portátil',
-    'Audífonos ANC', 'Dispensador Automático', 'Corrector Postural', 'Reloj Deportivo',
-    'Proyector Galaxia', 'Mini Licuadora USB', 'Organizador Modular', 'Cámara WiFi 360',
-    'Humidificador Ultrasónico', 'Kit Banda Elástica', 'Cortadora Precisión', 'Cargador MagSafe'
+    'Masajeador Cervical',
+    'Lámpara Solar LED',
+    'Cepillo Alisador',
+    'Aspiradora Portátil',
+    'Audífonos ANC',
+    'Dispensador Automático',
+    'Corrector Postural',
+    'Reloj Deportivo',
+    'Proyector Galaxia',
+    'Mini Licuadora USB',
+    'Organizador Modular',
+    'Cámara WiFi 360',
+    'Humidificador Ultrasónico',
+    'Kit Banda Elástica',
+    'Cortadora Precisión',
+    'Cargador MagSafe'
 ];
 
 /**
@@ -46,7 +67,7 @@ const PRODUCT_NOUNS = [
 const createPrng = (seed = 42) => {
     let state = seed >>> 0;
     return () => {
-        state = (state + 0x6D2B79F5) >>> 0;
+        state = (state + 0x6d2b79f5) >>> 0;
         let t = Math.imul(state ^ (state >>> 15), 1 | state);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -113,9 +134,10 @@ const buildSnapshotsForProduct = ({ productId, salePrice, suggestedPrice, dailyQ
     return SNAPSHOT_PERIODS.map((period) => {
         const sliceStart = Math.max(0, totalDays - period);
         const rawSlice = dailyQuantities.slice(sliceStart);
-        const paddedSlice = rawSlice.length < period
-            ? [...new Array(period - rawSlice.length).fill(0), ...rawSlice]
-            : rawSlice;
+        const paddedSlice =
+            rawSlice.length < period
+                ? [...new Array(period - rawSlice.length).fill(0), ...rawSlice]
+                : rawSlice;
 
         const half = Math.floor(period / 2);
         let oldSales = 0;
@@ -171,7 +193,8 @@ const buildProductPayloads = (productCount, rand) => {
         const dropiId = 100000 + i + 1;
 
         const roll = rand();
-        profiles[i] = roll < 0.12 ? 'breakout' : roll < 0.35 ? 'winner' : roll < 0.55 ? 'declining' : 'steady';
+        profiles[i] =
+            roll < 0.12 ? 'breakout' : roll < 0.35 ? 'winner' : roll < 0.55 ? 'declining' : 'steady';
 
         productPayloads[i] = {
             dropiId,
@@ -243,13 +266,15 @@ const buildDerivedRows = ({
             }
         }
 
-        snapshotRows.push(...buildSnapshotsForProduct({
-            productId: product.id,
-            salePrice,
-            suggestedPrice,
-            dailyQuantities,
-            endDate
-        }));
+        snapshotRows.push(
+            ...buildSnapshotsForProduct({
+                productId: product.id,
+                salePrice,
+                suggestedPrice,
+                dailyQuantities,
+                endDate
+            })
+        );
     }
 
     return { stockRows, productCategoryRows, saleRows, snapshotRows };
@@ -295,13 +320,10 @@ const insertDerivedTables = async ({
  * @param {number} [options.seed=42] Semilla determinista para el PRNG.
  * @returns {Promise<{ categories: number, products: number, stocks: number, productCategories: number, productSales: number, salesSnapshots: number, workerRuns: number, durationMs: number }>}
  */
-export const seedDatabase = async (db, {
-    productCount = 2000,
-    days = 30,
-    batchSize = 5000,
-    reset = false,
-    seed = 42
-} = {}) => {
+export const seedDatabase = async (
+    db,
+    { productCount = 2000, days = 30, batchSize = 5000, reset = false, seed = 42 } = {}
+) => {
     validateSeedOptions({ productCount, days, batchSize });
 
     const startedMs = performance.now();

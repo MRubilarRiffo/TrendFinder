@@ -82,7 +82,9 @@ export const validateDecodedCursor = (cursor) => {
         cursor.value === '' ||
         typeof cursor.value === 'boolean'
     ) {
-        throw new ValidationError('Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"');
+        throw new ValidationError(
+            'Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"'
+        );
     }
 
     const value = Number(cursor.value);
@@ -90,7 +92,9 @@ export const validateDecodedCursor = (cursor) => {
     const { dir } = cursor;
 
     if (!Number.isFinite(value) || !Number.isInteger(id) || id <= 0 || (dir !== 'next' && dir !== 'prev')) {
-        throw new ValidationError('Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"');
+        throw new ValidationError(
+            'Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"'
+        );
     }
 
     return { value, id, dir };

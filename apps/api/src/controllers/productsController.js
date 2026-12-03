@@ -1,6 +1,9 @@
 import { getLatestProducts } from '@trendfinder/core/domain/useCases/getLatestProducts.js';
 import { getProductPerformance } from '@trendfinder/core/domain/useCases/getProductPerformance.js';
-import { searchProducts, PRODUCT_SEARCH_SORT_KEYS } from '@trendfinder/core/domain/useCases/searchProducts.js';
+import {
+    searchProducts,
+    PRODUCT_SEARCH_SORT_KEYS
+} from '@trendfinder/core/domain/useCases/searchProducts.js';
 import {
     validateCountry,
     validateDateRange,

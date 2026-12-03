@@ -4,14 +4,14 @@ import { parseIsoDateUtc } from '@trendfinder/core/domain/useCases/shared/valida
 export const CANONICAL_COUNTRIES = {
     COLOMBIA: 'Colombia',
     CHILE: 'Chile',
-    'MÉXICO': 'México',
+    MÉXICO: 'México',
     MEXICO: 'México',
-    'PANAMÁ': 'Panamá',
+    PANAMÁ: 'Panamá',
     PANAMA: 'Panamá',
     ECUADOR: 'Ecuador',
-    'PERÚ': 'Perú',
+    PERÚ: 'Perú',
     PERU: 'Perú',
-    'ESPAÑA': 'España',
+    ESPAÑA: 'España',
     ESPANA: 'España'
 };
 
@@ -95,7 +95,7 @@ export const validateDateRange = (startDate, endDate, { requireBoth = false } = 
     const hasStart = startDate !== undefined && startDate !== null && startDate !== '';
     const hasEnd = endDate !== undefined && endDate !== null && endDate !== '';
 
-    if (requireBoth && (hasStart !== hasEnd)) {
+    if (requireBoth && hasStart !== hasEnd) {
         throw new ValidationError('Se requieren tanto startDate como endDate para un rango personalizado.');
     }
 
@@ -144,7 +144,9 @@ export const validateSortKey = (sortBy, allowedKeys, defaultKey) => {
         return defaultKey;
     }
     if (!allowedKeys.includes(sortBy)) {
-        throw new ValidationError(`Criterio de ordenamiento inválido. Valores permitidos: ${allowedKeys.join(', ')}`);
+        throw new ValidationError(
+            `Criterio de ordenamiento inválido. Valores permitidos: ${allowedKeys.join(', ')}`
+        );
     }
     return sortBy;
 };

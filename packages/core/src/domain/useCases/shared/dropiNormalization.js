@@ -5,13 +5,27 @@ export const DEFAULT_DROPI_IMG_URL = 'https://d39ru7awumhhs2.cloudfront.net/';
 const CATEGORY_KEYWORDS = {
     moda: ['bolsos', 'ropa', 'accesorios moda', 'moda', 'ropa deportiva', 'bisuteria'],
     'salud y belleza': [
-        'tobilleras', 'salud y belleza', 'corporal', 'capilar',
-        'belleza y cuidado personal', 'cuidado personal', 'belleza',
-        'bienestar', 'salud', 'salud y bienestar', 'cuidado personal y salud'
+        'tobilleras',
+        'salud y belleza',
+        'corporal',
+        'capilar',
+        'belleza y cuidado personal',
+        'cuidado personal',
+        'belleza',
+        'bienestar',
+        'salud',
+        'salud y bienestar',
+        'cuidado personal y salud'
     ],
     hogar: [
-        'hogar y accesorios', 'aseo', 'hogar', 'cocina', 'natural home',
-        'electrodomestico', 'electrodomesticos', 'limpieza y aseo'
+        'hogar y accesorios',
+        'aseo',
+        'hogar',
+        'cocina',
+        'natural home',
+        'electrodomestico',
+        'electrodomesticos',
+        'limpieza y aseo'
     ],
     'deportes y fitness': ['deportes', 'deporte', 'fitness', 'deportes y fitness'],
     juguetes: ['jugueteria', 'juguetes', 'pinateria'],
@@ -21,8 +35,13 @@ const CATEGORY_KEYWORDS = {
     tecnologia: ['tecnologia', 'vaporizadores', 'gadgets', 'electronica'],
     otros: ['casual', 'otro', 'combo', 'otra', 'mad', 'novedades'],
     'entretenimiento adulto': [
-        'sex shop', 'lubricantes', 'cosmetologia erotica', 'dildos',
-        'vibradores', 'aceites para masajes', 'bienestar sexual'
+        'sex shop',
+        'lubricantes',
+        'cosmetologia erotica',
+        'dildos',
+        'vibradores',
+        'aceites para masajes',
+        'bienestar sexual'
     ],
     'audio y video': ['audio y video'],
     'smartphones y celulares': ['smartphone y celulares'],
@@ -45,11 +64,17 @@ export const buildGalleryImageList = (gallery, imgBaseUrl = DEFAULT_DROPI_IMG_UR
 
 export const slugifyProductName = (inputString) => {
     if (typeof inputString !== 'string') return '';
-    return inputString.toLowerCase().replace(/ /g, '-').replace(/[^a-zA-Z0-9-]/g, '');
+    return inputString
+        .toLowerCase()
+        .replace(/ /g, '-')
+        .replace(/[^a-zA-Z0-9-]/g, '');
 };
 
 const normalizeText = (str) =>
-    String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
 
 export const compareCategories = (cat1, cat2) => {
     const normalizedTarget = normalizeText(cat1);
@@ -114,9 +139,10 @@ const sumVariationStock = (variations) => {
     let totalVariationsStock = 0;
 
     for (const variation of variations) {
-        const directStock = variation?.stock !== null && variation?.stock !== undefined
-            ? parseInt(variation.stock, 10)
-            : Number.NaN;
+        const directStock =
+            variation?.stock !== null && variation?.stock !== undefined
+                ? parseInt(variation.stock, 10)
+                : Number.NaN;
 
         if (!Number.isNaN(directStock)) {
             totalVariationsStock += directStock;

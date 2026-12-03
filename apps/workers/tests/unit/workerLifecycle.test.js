@@ -2,12 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import {
-    executeTrackedWorker,
-    isMainModule,
-    runCliMain,
-    sleep
-} from '../../src/shared/workerLifecycle.js';
+import { executeTrackedWorker, isMainModule, runCliMain, sleep } from '../../src/shared/workerLifecycle.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,11 +16,7 @@ const listFilesRecursively = (dirPath) => {
     });
 };
 
-const createMockDb = ({
-    runId = 42,
-    createImpl,
-    updateImpl
-} = {}) => ({
+const createMockDb = ({ runId = 42, createImpl, updateImpl } = {}) => ({
     conn: {
         close: vi.fn().mockResolvedValue()
     },
@@ -63,12 +54,14 @@ describe('workerLifecycle (WorkerRuns lifecycle, CLI helpers y guardrails)', () 
             status: 'running',
             startedAt: now
         });
-        expect(task).toHaveBeenCalledWith(expect.objectContaining({
-            db: mockDb,
-            repositories: expect.objectContaining({
-                workerRunRepository: expect.any(Object)
+        expect(task).toHaveBeenCalledWith(
+            expect.objectContaining({
+                db: mockDb,
+                repositories: expect.objectContaining({
+                    workerRunRepository: expect.any(Object)
+                })
             })
-        }));
+        );
         expect(mockDb.WorkerRun.update).toHaveBeenCalledWith(
             { status: 'finished', finishedAt: expect.any(Date), errorMessage: null },
             { where: { id: 101 } }
@@ -98,15 +91,17 @@ describe('workerLifecycle (WorkerRuns lifecycle, CLI helpers y guardrails)', () 
         const mockDb = createMockDb({ runId: 77 });
         const createDb = vi.fn(() => mockDb);
 
-        await expect(executeTrackedWorker({
-            createDb,
-            workerName: 'scraper',
-            tag: 'SCRAPER',
-            logger: { info: vi.fn(), error: vi.fn() },
-            task: async () => {
-                throw new Error('Dropi network timeout');
-            }
-        })).rejects.toThrow('Dropi network timeout');
+        await expect(
+            executeTrackedWorker({
+                createDb,
+                workerName: 'scraper',
+                tag: 'SCRAPER',
+                logger: { info: vi.fn(), error: vi.fn() },
+                task: async () => {
+                    throw new Error('Dropi network timeout');
+                }
+            })
+        ).rejects.toThrow('Dropi network timeout');
 
         expect(mockDb.WorkerRun.update).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -126,16 +121,18 @@ describe('workerLifecycle (WorkerRuns lifecycle, CLI helpers y guardrails)', () 
         });
         const logger = { info: vi.fn(), error: vi.fn() };
 
-        await expect(executeTrackedWorker({
-            injectedDb: mockDb,
-            closeDb: true,
-            workerName: 'scraper',
-            tag: 'SCRAPER',
-            logger,
-            task: async () => {
-                throw new Error('Primary task failure');
-            }
-        })).rejects.toThrow('Primary task failure');
+        await expect(
+            executeTrackedWorker({
+                injectedDb: mockDb,
+                closeDb: true,
+                workerName: 'scraper',
+                tag: 'SCRAPER',
+                logger,
+                task: async () => {
+                    throw new Error('Primary task failure');
+                }
+            })
+        ).rejects.toThrow('Primary task failure');
 
         expect(logger.error).toHaveBeenCalledWith(
             '[SCRAPER] Unable to persist WorkerRun failure: DB connection lost'
@@ -198,12 +195,7 @@ describe('workerLifecycle (WorkerRuns lifecycle, CLI helpers y guardrails)', () 
         const indexFiles = srcFiles.filter((filePath) => path.basename(filePath) === 'index.js');
         expect(indexFiles).toEqual([]);
 
-        const forbiddenPatterns = [
-            /\bdotenv\b/i,
-            /\blockManager\b/i,
-            /\bbot_state\b/i,
-            /\.lock\b/i
-        ];
+        const forbiddenPatterns = [/\bdotenv\b/i, /\blockManager\b/i, /\bbot_state\b/i, /\.lock\b/i];
 
         for (const filePath of srcFiles) {
             if (!filePath.endsWith('.js')) continue;

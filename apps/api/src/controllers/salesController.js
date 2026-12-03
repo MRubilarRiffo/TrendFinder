@@ -31,9 +31,7 @@ const parseSalesPeriodQuery = ({ days, startDate, endDate }) => {
 
     const periodDays = validatePositiveInt(days, 'days');
     if (!VALID_SALES_PERIODS.includes(periodDays)) {
-        throw new ValidationError(
-            `Periodo inválido. Valores permitidos: ${VALID_SALES_PERIODS.join(', ')}`
-        );
+        throw new ValidationError(`Periodo inválido. Valores permitidos: ${VALID_SALES_PERIODS.join(', ')}`);
     }
 
     return {

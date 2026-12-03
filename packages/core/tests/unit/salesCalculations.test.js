@@ -113,23 +113,27 @@ describe('Sales Calculations', () => {
 
     describe('calculateDropScore', () => {
         it('bounds score strictly between 0 and 100', () => {
-            expect(calculateDropScore({
-                salePrice: 100000,
-                suggestedPriceCod: 100000,
-                trendGrowth: -100,
-                totalQuantitySold: 0,
-                periodDays: 7,
-                isBreakout: false
-            })).toBe(0);
+            expect(
+                calculateDropScore({
+                    salePrice: 100000,
+                    suggestedPriceCod: 100000,
+                    trendGrowth: -100,
+                    totalQuantitySold: 0,
+                    periodDays: 7,
+                    isBreakout: false
+                })
+            ).toBe(0);
 
-            expect(calculateDropScore({
-                salePrice: 10000,
-                suggestedPriceCod: 50000,
-                trendGrowth: 500,
-                totalQuantitySold: 500,
-                periodDays: 7,
-                isBreakout: true
-            })).toBe(100);
+            expect(
+                calculateDropScore({
+                    salePrice: 10000,
+                    suggestedPriceCod: 50000,
+                    trendGrowth: 500,
+                    totalQuantitySold: 500,
+                    periodDays: 7,
+                    isBreakout: true
+                })
+            ).toBe(100);
         });
 
         it('adds 15 points breakout bonus', () => {

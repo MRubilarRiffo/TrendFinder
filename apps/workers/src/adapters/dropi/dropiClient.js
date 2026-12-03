@@ -8,7 +8,9 @@ const DEFAULT_RETRY_DELAY_MS = 30000;
 const DEFAULT_MAX_RETRIES = 5;
 
 const isColombiaCountry = (country) => {
-    const normalized = String(country || '').trim().toLowerCase();
+    const normalized = String(country || '')
+        .trim()
+        .toLowerCase();
     return normalized === 'colombia' || normalized === 'co';
 };
 
@@ -47,9 +49,9 @@ const buildRequestHeaders = (token, hostHeader) => {
         'dropi-integration-key': token,
         'Content-Type': 'application/json;charset=UTF-8',
         'User-Agent': 'PostmanRuntime/7.36.0',
-        'Accept': '*/*, application/json',
+        Accept: '*/*, application/json',
         'Accept-Encoding': 'gzip, deflate, br',
-        'Connection': 'keep-alive'
+        Connection: 'keep-alive'
     };
     if (hostHeader) {
         headers.Host = hostHeader;
@@ -57,11 +59,10 @@ const buildRequestHeaders = (token, hostHeader) => {
     return headers;
 };
 
-const formatHttpError = (error) => (
+const formatHttpError = (error) =>
     error?.response
         ? `HTTP ${error.response.status} - ${JSON.stringify(error.response.data)}`
-        : error?.message || String(error)
-);
+        : error?.message || String(error);
 
 /**
  * Crea el adaptador HTTP de Dropi usando Axios + HttpsProxyAgent con `proxy: false`
@@ -88,7 +89,11 @@ export const createDropiClient = ({
     timeoutMs = DEFAULT_TIMEOUT_MS,
     logger = console
 } = {}) => {
-    if (!rotationStore || typeof rotationStore.getRandomProxy !== 'function' || typeof rotationStore.getSequentialToken !== 'function') {
+    if (
+        !rotationStore ||
+        typeof rotationStore.getRandomProxy !== 'function' ||
+        typeof rotationStore.getSequentialToken !== 'function'
+    ) {
         throw new Error('createDropiClient requires a valid rotationStore.');
     }
 
@@ -126,7 +131,9 @@ export const createDropiClient = ({
                 throw new Error('rotationStore returned an empty proxy URL. Fail-fast: proxy is mandatory.');
             }
             if (!currentToken) {
-                throw new Error('rotationStore returned an empty Dropi token. Fail-fast: token is mandatory.');
+                throw new Error(
+                    'rotationStore returned an empty Dropi token. Fail-fast: token is mandatory.'
+                );
             }
 
             const headers = buildRequestHeaders(currentToken, hostHeader);
@@ -166,9 +173,7 @@ export const createDropiClient = ({
                 );
 
                 if (attempt >= retries) {
-                    logger.error?.(
-                        `[DROPI ABORTED] Max retries (${retries}) exceeded for ${country}.`
-                    );
+                    logger.error?.(`[DROPI ABORTED] Max retries (${retries}) exceeded for ${country}.`);
                     return { success: false, data: [], count: 0 };
                 }
 

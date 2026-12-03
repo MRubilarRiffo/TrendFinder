@@ -1,0 +1,135 @@
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    border-radius: var(--border-radius-full);
+    font-weight: var(--font-weight-medium);
+    font-size: var(--font-size-sm);
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    user-select: none;
+    transition:
+        background-color var(--transition-fast) var(--transition-easing),
+        border-color var(--transition-fast) var(--transition-easing),
+        color var(--transition-fast) var(--transition-easing),
+        transform var(--transition-fast) var(--transition-easing),
+        box-shadow var(--transition-fast) var(--transition-easing);
+}
+
+.button:not(:disabled):active {
+    transform: scale(0.98);
+}
+
+.button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* Tamaños estándar */
+.size-sm {
+    min-height: 40px;
+    padding: 0 var(--space-md);
+    font-size: var(--font-size-xs);
+}
+
+.size-md {
+    min-height: 42px;
+    padding: 0 var(--space-lg);
+}
+
+.size-lg {
+    min-height: 48px;
+    padding: 0 var(--space-xl);
+    font-size: var(--font-size-md);
+}
+
+/* Variantes */
+.variant-primary {
+    background-color: var(--color-primary);
+    color: var(--color-primary-contrast);
+    box-shadow: var(--shadow-1);
+}
+
+.variant-primary:not(:disabled):hover {
+    background-color: var(--color-primary-light);
+}
+
+.variant-secondary {
+    background-color: var(--surface-3);
+    color: var(--color-text-high);
+}
+
+.variant-secondary:not(:disabled):hover {
+    background-color: var(--surface-4);
+}
+
+.variant-outlined {
+    background-color: transparent;
+    border-color: var(--color-border);
+    color: var(--color-text-high);
+}
+
+.variant-outlined:not(:disabled):hover {
+    background-color: var(--surface-2);
+    border-color: var(--surface-8);
+}
+
+/* Variantes circulares de icono */
+.iconButton {
+    padding: 0;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+}
+
+.iconButton.size-lg {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+}
+
+.variant-icon {
+    background-color: transparent;
+    color: var(--color-text-medium);
+}
+
+.variant-icon:not(:disabled):hover {
+    background-color: var(--surface-3);
+    color: var(--color-text-high);
+}
+
+.variant-icon-light {
+    background-color: var(--surface-3);
+    color: var(--color-text-high);
+}
+
+.variant-icon-light:not(:disabled):hover {
+    background-color: var(--surface-4);
+}
+
+.variant-icon-error {
+    background-color: transparent;
+    color: var(--color-text-medium);
+}
+
+.variant-icon-error:not(:disabled):hover {
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+}
+
+.spinner {
+    animation: trendfinder-btn-spin 0.8s linear infinite;
+    flex-shrink: 0;
+}
+
+@keyframes trendfinder-btn-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}

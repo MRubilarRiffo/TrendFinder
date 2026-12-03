@@ -2,16 +2,28 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeAll, afterAll } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import axios from 'axios';
-import { server } from './server';
+import { server } from './server.js';
 
-// Ensure Axios uses fetch in tests so MSW intercepts it cleanly in jsdom
+// Garantizar que Axios use fetch en pruebas para que MSW intercepte limpiamente en jsdom
 axios.defaults.adapter = 'fetch';
 
-// Stub scroll methods not implemented in jsdom
+// Simular APIs del navegador no implementadas en jsdom
 if (typeof window !== 'undefined') {
     window.scrollTo = () => {};
     if (window.HTMLElement) {
-        window.HTMLElement.prototype.scrollIntoView = function() {};
+        window.HTMLElement.prototype.scrollIntoView = function () {};
+    }
+    if (!window.matchMedia) {
+        window.matchMedia = (query) => ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addListener: () => {},
+            removeListener: () => {},
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            dispatchEvent: () => false
+        });
     }
 }
 

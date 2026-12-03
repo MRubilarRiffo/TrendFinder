@@ -22,11 +22,16 @@ export class ProductCatalogueRepository {
 
         return this.Product.findAll({
             where: whereClause,
-            include: [{
-                model: this.Stock,
-                attributes: ['quantity']
-            }],
-            order: [['createdAt', 'DESC'], ['id', 'DESC']],
+            include: [
+                {
+                    model: this.Stock,
+                    attributes: ['quantity']
+                }
+            ],
+            order: [
+                ['createdAt', 'DESC'],
+                ['id', 'DESC']
+            ],
             limit: limitInt
         });
     }

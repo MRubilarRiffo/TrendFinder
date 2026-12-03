@@ -1,119 +1,115 @@
-# Guía del Agente — Frontend SPA (TrendFinder Web)
+# Guía del Agente — Frontend SPA (`web/`)
 
-Este archivo define las directrices arquitectónicas, de diseño de componentes, consumo de servicios y calidad de código para la interfaz SPA ubicada en `web/`.
-
----
-
-## 📌 Visión General del Frontend
-
-El frontend de **TrendFinder** es una Single Page Application (SPA) moderna desarrollada con:
-- **React 19** y **Vite**.
-- **React Router v7** para enrutamiento del lado del cliente.
-- **Axios** centralizado como cliente HTTP.
-- **React Icons** para iconografía.
-- **CSS Modules** (`*.module.css`) para encapsulamiento y modularidad de estilos.
-- **ESLint** configurado para React 19 y Fast Refresh.
+Este archivo define las directrices arquitectónicas, patrones modernos de **React 19.3.1**, reglas de diseño **Soft-UI v2.0** (`DESIGN.md`), consumo de servicios y verificación automatizada para la aplicación web ubicada en `web/`.
 
 ---
 
-## 🏛️ Estructura y Arquitectura del Frontend (`src/`)
+## 📌 Visión General del Stack
 
-```
+`web/` es una Single Page Application (SPA) desarrollada con:
+- **React 19.3.1** con **React Compiler** (`babel-plugin-react-compiler` activo en Vite).
+- **Vite 8** (`vite@^8.0.12`) y **React Router v7** (`react-router-dom@^7.15.1`).
+- **CSS Modules** (`*.module.css`) + tokens en `src/styles/tokens.css` y `src/styles/globals.css`.
+- **Iconografía exclusiva**: `react-icons/fi` (estilo lineal Feather).
+- **Cliente HTTP**: `axios` centralizado únicamente en `src/services/trendFinder.js`.
+- **Calidad y Testing**: Prettier (raíz del monorepo), ESLint flat config (0 errores, 0 advertencias), Vitest + React Testing Library + MSW v3 y Playwright E2E.
+
+---
+
+## 🏛️ Estructura del Frontend (`web/`)
+
+```text
 web/
-├── e2e/                       # Pruebas End-to-End con Playwright
-│   ├── fixtures/              # Mocking hermético a nivel de red (mockApi.js)
-│   ├── pages/                 # Page Object Models (HomePage.js, ProductPage.js)
-│   └── specs/                 # Especificaciones de flujos críticos de usuario
-├── src/
-│   ├── components/            # Componentes reutilizables con CSS Modules y __tests__/
-│   │   ├── DualLineChart/     # Gráfica comparativa de ventas temporales
-│   │   ├── FinancialInputsPanel/ # Calculadora interactiva de márgenes COD y prepago
-│   │   ├── ProductSearch/     # Buscador responsivo con filtros y desglose financiero
-│   │   ├── SimpleLineChart/   # Gráfica lineal de evolución temporal (sparklines)
-│   │   └── SmartBadges/       # Insignias visuales de DropScore y estados de tendencia
-│   ├── pages/                 # Vistas principales de la aplicación y __tests__/
-│   │   ├── home/              # Dashboard, catálogo con filtros, sorting y paginación
-│   │   └── product/           # Ficha técnica, simulación financiera y métricas históricas
-│   ├── services/              # Cliente HTTP Axios centralizado y __tests__/
-│   │   └── trendFinder.js     # Funciones de consulta a la API REST (/api/*)
-│   ├── test/                  # Infraestructura de pruebas unitarias/integración
-│   │   ├── handlers.js        # Handlers de intercepción MSW (/api/*)
-│   │   ├── server.js          # Servidor MSW Node.js
-│   │   └── setup.js           # Setup global de Vitest, jest-dom y ciclo MSW
-│   ├── App.jsx                # Router y layout general de la aplicación
-│   ├── main.jsx               # Punto de entrada de React 19
-│   └── index.css              # Variables de tema, reset y tipografía global
-├── playwright.config.js       # Configuración de Playwright (Chromium headless)
-└── vite.config.js             # Configuración Vite y Vitest (jsdom)
+├── DESIGN.md                       # Especificación oficial Soft-UI v2.0
+├── AGENTS.md                       # Reglas del agente para web/ (este archivo)
+├── index.html                      # Fuente Inter y raíz DOM
+├── vite.config.js                  # @vitejs/plugin-react + babel-plugin-react-compiler + Vitest
+├── eslint.config.js                # Flat config (react-hooks, react-refresh, prettier)
+├── playwright.config.js            # E2E Chromium headless
+├── e2e/
+│   ├── fixtures/mockApi.js         # Interceptación hermética con page.route()
+│   ├── pages/                      # Page Object Models (HomePage.js, ProductPage.js)
+│   └── specs/                      # Especificaciones E2E
+└── src/
+    ├── styles/
+    │   ├── tokens.css              # Únicas custom properties Soft-UI v2.0
+    │   └── globals.css             # Reset base, focus-visible, prefers-reduced-motion, ::view-transition
+    ├── services/
+    │   └── trendFinder.js          # Único punto permitido para llamadas HTTP (/api/*)
+    ├── components/
+    │   ├── layout/AppShell/        # Marco administrativo: AppShell, Sidebar (260px) y Header (64px)
+    │   ├── ui/                     # Primitivas: CustomButton, CustomInput, CustomSelect, StatusBadge, StatCard, SkeletonLoader, DataTable
+    │   └── domain/                 # Dominio: ProductSearch, FinancialInputsPanel (<Activity>), SmartBadges, LineChart
+    ├── pages/
+    │   ├── home/                   # Home.jsx (Catálogo, tendencias, búsqueda y tabla)
+    │   └── product/                # ProductDetails.jsx (Ficha técnica, DropScore y simulador)
+    ├── test/
+    │   ├── handlers.js             # Handlers MSW v3 (/api/*)
+    │   ├── server.js               # Servidor Node MSW
+    │   └── setup.js                # Jest-DOM, axios.defaults.adapter = 'fetch', ciclo MSW
+    ├── App.jsx                     # BrowserRouter, <ViewTransition>, <AppShell>, Routes
+    └── main.jsx                    # createRoot React 19.3.1 + globals.css
 ```
 
 ---
 
-## ⚙️ Reglas de Desarrollo en Frontend
+## ⚛️ Reglas de React 19.3.1 y React Compiler
 
-### 1. Desacoplamiento de Servicios y API
-- **Cliente Centralizado (`src/services/trendFinder.js`)**:
-  - **PROHIBIDO** realizar llamadas directas `axios.get()` o `fetch()` dentro de componentes JSX o vistas.
-  - Todas las peticiones HTTP a la API deben añadirse como funciones exportadas en `trendFinder.js`.
-  - Los componentes y páginas invocan los métodos del servicio y manejan estados de carga (`loading`), error y datos (`data`).
-
-### 2. Componentes de Visualización y CSS Modules
-- Cada componente reusable en `src/components/` debe tener su propia carpeta con su archivo JSX y su hoja de estilos encapsulada `[NombreComponente].module.css`.
-- Los componentes de visualización (`SmartBadges`, `DualLineChart`) deben centrarse en renderizar la UI a partir de props; no deben acoplarse a la lógica de red ni a transformaciones de base de datos.
-- **Insignias y Estados Visuales de DropScore**:
-  - `85 - 100`: **GANADOR** (Verde `#10b981`, pulso animado).
-  - `80 - 84`: **Alto** (Verde `#10b981`).
-  - `50 - 79`: **Medio** (Ámbar/Naranja `#f59e0b`).
-  - `0 - 49`: **Bajo** (Rojo `#ef4444`).
-
-### 3. Buenas Prácticas React 19 y Calidad de Código
-- **Sin Imports Innecesarios**:
-  - En React 19 no se requiere `import React from 'react'`. Solo importar hooks específicos (`useState`, `useEffect`, `useMemo`, etc.).
-- **Compatibilidad con Fast Refresh**:
-  - Respetar la regla `react-refresh/only-export-components`: constantes de configuración o funciones auxiliares no deben exportarse desde el mismo archivo que define el componente React si interfieren con el hot-reloading.
-- **ESLint Estricto**:
-  - No dejar variables o parámetros declarados sin usar para mantener `npm run lint` con 0 errores y 0 advertencias.
-
-### 4. Experiencia de Usuario y Diseño Responsivo
-- Mantener navegación fluida, estados de carga accesibles (`skeletons` o spinners no invasivos) y manejo amigable de errores de conexión.
-- Respetar el formateo de monedas por país (`COP`, `CLP`, `MXN`, `USD`) en precios sugeridos y costos.
-
-### 5. Arquitectura y Reglas de Testing Frontend
-- **Pruebas de Componentes e Integración (Vitest + RTL + MSW)**:
-  - Diseñar tests en las costuras públicas (*seams*) verificando comportamiento visible mediante selectores accesibles (`getByRole`, `getByLabelText`), nunca acoplados a clases CSS ni estados internos.
-  - Intercepción real del ciclo de red de Axios mediante **MSW (Mock Service Worker v3)** con `axios.defaults.adapter = 'fetch'`.
-  - Espiar con `vi.spyOn(console, 'error')` en pruebas que deliberadamente induzcan errores 404/500 para mantener limpia la consola.
-- **Pruebas End-to-End (Playwright)**:
-  - Herméticas e independientes: mockear llamadas de red en `e2e/fixtures/mockApi.js` con `page.route()`.
-  - Arquitectura **Page Object Model (POM)** en `e2e/pages/` para desacoplar selectores de los casos de prueba.
-  - Cero esperas fijas (`waitForTimeout` prohibido); utilizar los auto-waits y aserciones reactivas de Playwright.
+1. **Prop `ref` Nativa (PROHIBIDO `forwardRef`)**:
+   - Todo componente que reenvíe referencias DOM (`CustomButton`, `CustomInput`, `CustomSelect`, etc.) recibe `ref` directamente como prop estándar (`function CustomInput({ ref, ...props })`). Nunca importar ni usar `React.forwardRef`.
+2. **Contexto Moderno (`<Context value={...}>`)**:
+   - Proveer contextos renderizando directamente `<MyContext value={...}>` en lugar de `<MyContext.Provider value={...}>`.
+3. **Preservación de Estado con `<Activity>`**:
+   - Para UI colapsable o paneles cuya entrada de usuario deba conservarse al ocultarse (como `FinancialInputsPanel`), usar `<Activity mode={isOpen ? 'visible' : 'hidden'}>` de `react` en lugar de desmontar condicionalmente el subárbol.
+4. **Transiciones Declarativas con `<ViewTransition>`**:
+   - Usar `<ViewTransition>` de `react` únicamente en elementos discretos que no estén dentro de contenedores con scroll sobre cabeceras fijas (`AppShell` mantiene `<Outlet />` dentro de `<main>` aislado para que la capa `::view-transition` nunca se superponga al `Header`), respetando `@media (prefers-reduced-motion: reduce)`.
+5. **Formularios y Acciones con `useActionState`**:
+   - Priorizar `useActionState` para manejar envíos, estados pendientes (`isPending`) y errores de formularios interactivos (`ProductSearch`, `FinancialInputsPanel`).
+6. **IDs Accesibles con `useId`**:
+   - Usar `useId()` para asociar `<label htmlFor={id}>`, `<input id={id}>`, `<select id={id}>` y `aria-describedby` sin colisiones entre instancias.
+7. **Metadatos Nativos de Documento**:
+   - Declarar `<title>` y `<meta name="description" ... />` nativamente dentro de las páginas (`Home.jsx`, `ProductDetails.jsx`) aprovechando el hoisting nativo de React 19.
+8. **React Compiler Activo**:
+   - `babel-plugin-react-compiler` optimiza automáticamente componentes y hooks. Escribir renderizados puros, sin mutar props/objetos en render ni depender de `useMemo`/`useCallback` salvo cuando una identidad referencial explícita sea necesaria para APIs externas.
+   - Sin `import React from 'react'`. Importar únicamente APIs/hooks concretos de `'react'`.
 
 ---
 
-## 🛠️ Comandos de Desarrollo y Testing
+## 🎨 Reglas de Estilo, Soft-UI v2.0 y Módulos
 
-```bash
-# Iniciar servidor de desarrollo con Vite
-npm run dev
+1. **Cumplimiento Estricto de [`DESIGN.md`](./DESIGN.md)**:
+   - Paleta clara Soft-UI (`#EFF2F6`, `#FFFFFF`, `#111111` y estados pastel semánticos). Prohibido reintroducir temas oscuros o glassmorphism.
+2. **CSS Modules Estrictos**:
+   - **PROHIBIDO** crear archivos CSS globales o estilos sueltos fuera de `src/styles/tokens.css` y `src/styles/globals.css`.
+   - Todo componente o página estiliza exclusivamente mediante `[Nombre].module.css`.
+3. **Tabla Universal Obligatoria (`DataTable`)**:
+   - **PROHIBIDO** escribir etiquetas `<table>` nativas directamente en páginas o vistas de negocio. Usar siempre `src/components/ui/DataTable/DataTable.jsx`.
+4. **Iconografía Exclusiva (`react-icons/fi`)**:
+   - Importar todos los iconos exclusivamente desde `react-icons/fi`. No mezclar packs ni instalar nuevas librerías de iconos.
+5. **Cero Barrels `index.js` / `index.jsx`**:
+   - **PROHIBIDO** crear archivos `index.js` o `index.jsx` de re-exportación en `web/src/`. Todo `import` debe apuntar al archivo exacto (ej. `../../components/ui/CustomButton/CustomButton`).
+6. **Desacoplamiento de Red (`src/services/trendFinder.js`)**:
+   - **PROHIBIDO** importar `axios` o invocar `fetch()` en páginas o componentes. Toda comunicación HTTP reside en `src/services/trendFinder.js`.
+7. **Compatible con Fast Refresh e Idioma**:
+   - Respetar `react-refresh/only-export-components` (mantener constantes compartidas como `DEFAULT_FINANCIAL_INPUTS` en archivos dedicados como `constants.js`).
+   - Código, nombres de archivos e identificadores en inglés; textos de UI, comentarios inline y descripciones JSDoc (`@param`, `@returns`) obligatoriamente en español.
 
-# Compilar para producción en dist/
-npm run build
+---
 
-# Validar calidad y reglas de linter
-npm run lint
+## 🛠️ Verificación y Comandos (Windows PowerShell / Linux)
 
-# Ejecutar pruebas unitarias y de integración (Vitest)
-npm test
+En **Windows PowerShell** usar `npm.cmd`; en **Linux/macOS** usar `npm`:
 
-# Ejecutar pruebas en modo observador (TDD)
-npm run test:watch
+```powershell
+# Desde la raíz del monorepo: formato Prettier
+npm.cmd run format:check
+npm.cmd run format
 
-# Ejecutar pruebas End-to-End (Playwright)
-npm run test:e2e
-
-# Abrir el visor interactivo de Playwright
-npx playwright test --ui
-
-# Ejecutar Playwright en vivo con ventana de Chrome visible
-npx playwright test --headed
+# Desde web/: desarrollo, build y calidad
+cd web
+npm.cmd run dev            # Servidor Vite HMR (http://localhost:5173)
+npm.cmd run build          # Compilación de producción en dist/
+npm.cmd run lint           # ESLint (debe finalizar con 0 errores y 0 advertencias)
+npm.cmd test               # Vitest + React Testing Library + MSW v3
+npm.cmd run test:e2e       # Playwright E2E herméticos (Chromium headless)
 ```

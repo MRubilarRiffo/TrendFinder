@@ -39,15 +39,28 @@ export class SalesRepository {
                     [Op.lte]: endDate
                 }
             },
-            include: [{
-                model: this.Product,
-                attributes: ['id', 'dropiId', 'name', 'country', 'image', 'sale_price', 'suggested_price', 'url'],
-                where: whereProduct,
-                include: [{
-                    model: this.Stock,
-                    attributes: ['quantity']
-                }]
-            }],
+            include: [
+                {
+                    model: this.Product,
+                    attributes: [
+                        'id',
+                        'dropiId',
+                        'name',
+                        'country',
+                        'image',
+                        'sale_price',
+                        'suggested_price',
+                        'url'
+                    ],
+                    where: whereProduct,
+                    include: [
+                        {
+                            model: this.Stock,
+                            attributes: ['quantity']
+                        }
+                    ]
+                }
+            ],
             order: [['saleDate', 'ASC']]
         });
     }
@@ -69,12 +82,24 @@ export class SalesRepository {
                 'ProductId',
                 [fn('SUM', col('quantitySold')), 'totalQuantitySold'],
                 [
-                    literal('SUM("ProductSale"."quantitySold" * (CASE WHEN ("Product"."suggested_price" - "Product"."sale_price") > 0 THEN ("Product"."suggested_price" - "Product"."sale_price") ELSE 0 END))'),
+                    literal(
+                        'SUM("ProductSale"."quantitySold" * (CASE WHEN ("Product"."suggested_price" - "Product"."sale_price") > 0 THEN ("Product"."suggested_price" - "Product"."sale_price") ELSE 0 END))'
+                    ),
                     'totalProfit'
                 ],
                 [literal('SUM("ProductSale"."quantitySold" * "Product"."sale_price")'), 'totalRevenue'],
-                [literal('SUM(CASE WHEN "ProductSale"."saleDate" >= :midDateStr THEN "ProductSale"."quantitySold" ELSE 0 END)'), 'recentSales'],
-                [literal('SUM(CASE WHEN "ProductSale"."saleDate" < :midDateStr THEN "ProductSale"."quantitySold" ELSE 0 END)'), 'oldSales']
+                [
+                    literal(
+                        'SUM(CASE WHEN "ProductSale"."saleDate" >= :midDateStr THEN "ProductSale"."quantitySold" ELSE 0 END)'
+                    ),
+                    'recentSales'
+                ],
+                [
+                    literal(
+                        'SUM(CASE WHEN "ProductSale"."saleDate" < :midDateStr THEN "ProductSale"."quantitySold" ELSE 0 END)'
+                    ),
+                    'oldSales'
+                ]
             ],
             replacements: { midDateStr },
             where: {
@@ -83,10 +108,12 @@ export class SalesRepository {
                     [Op.lt]: endDate
                 }
             },
-            include: [{
-                model: this.Product,
-                attributes: ['id', 'sale_price', 'suggested_price']
-            }],
+            include: [
+                {
+                    model: this.Product,
+                    attributes: ['id', 'sale_price', 'suggested_price']
+                }
+            ],
             group: ['ProductId', 'Product.id', 'Product.sale_price', 'Product.suggested_price'],
             raw: true,
             nest: true

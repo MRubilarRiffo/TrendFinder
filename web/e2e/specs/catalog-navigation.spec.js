@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { HomePage } from '../pages/HomePage';
-import { ProductPage } from '../pages/ProductPage';
-import { setupMockApi } from '../fixtures/mockApi';
+import { HomePage } from '../pages/HomePage.js';
+import { ProductPage } from '../pages/ProductPage.js';
+import { setupMockApi } from '../fixtures/mockApi.js';
 
 test.describe('E2E: Exploración de Catálogo y Navegación a Detalle', () => {
     test.beforeEach(async ({ page }) => {
@@ -15,7 +15,7 @@ test.describe('E2E: Exploración de Catálogo y Navegación a Detalle', () => {
         // 1. Cargar la Home
         await homePage.goto();
 
-        // 2. Verificar que se renderiza el producto en tendencia
+        // 2. Verificar que se renderiza el producto en tendencia en DataTable
         await expect(page.getByText('Depiladora Láser E2E').first()).toBeVisible();
         await expect(page.getByText('🔥 GANADOR')).toBeVisible();
 

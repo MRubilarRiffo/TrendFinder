@@ -13,12 +13,30 @@ export const extractSearchTokens = (str) => {
 };
 
 export const ORDER_MAP = {
-    recent: [['createdAt', 'DESC'], ['id', 'DESC']],
-    oldest: [['createdAt', 'ASC'], ['id', 'ASC']],
-    price_asc: [['sale_price', 'ASC'], ['id', 'ASC']],
-    price_desc: [['sale_price', 'DESC'], ['id', 'ASC']],
-    name_asc: [['name', 'ASC'], ['id', 'ASC']],
-    name_desc: [['name', 'DESC'], ['id', 'ASC']]
+    recent: [
+        ['createdAt', 'DESC'],
+        ['id', 'DESC']
+    ],
+    oldest: [
+        ['createdAt', 'ASC'],
+        ['id', 'ASC']
+    ],
+    price_asc: [
+        ['sale_price', 'ASC'],
+        ['id', 'ASC']
+    ],
+    price_desc: [
+        ['sale_price', 'DESC'],
+        ['id', 'ASC']
+    ],
+    name_asc: [
+        ['name', 'ASC'],
+        ['id', 'ASC']
+    ],
+    name_desc: [
+        ['name', 'DESC'],
+        ['id', 'ASC']
+    ]
 };
 
 const buildSearchWhereClause = ({ searchTerm, country }) => {
@@ -38,11 +56,7 @@ const buildSearchWhereClause = ({ searchTerm, country }) => {
         if (/^\d+$/.test(trimmed)) {
             const numericId = parseInt(trimmed, 10);
             whereConditions.push({
-                [Op.or]: [
-                    { dropiId: numericId },
-                    { id: numericId },
-                    { [Op.and]: textMatchConditions }
-                ]
+                [Op.or]: [{ dropiId: numericId }, { id: numericId }, { [Op.and]: textMatchConditions }]
             });
         } else {
             whereConditions.push({ [Op.and]: textMatchConditions });
@@ -71,13 +85,7 @@ export class ProductSearchRepository {
      * @param {string} [params.sortBy='recent'] Clave de ordenamiento de ORDER_MAP.
      * @returns {Promise<{ products: object[], totalMatches: number, totalPages: number, page: number, limit: number, hasNextPage: boolean, hasPrevPage: boolean }>}
      */
-    async searchProducts({
-        searchTerm,
-        country = null,
-        limit = 10,
-        page = 1,
-        sortBy = 'recent'
-    }) {
+    async searchProducts({ searchTerm, country = null, limit = 10, page = 1, sortBy = 'recent' }) {
         const limitInt = clampLimit(limit, 10, 50);
         const pageInt = Math.max(parseInt(page, 10) || 1, 1);
         const offset = (pageInt - 1) * limitInt;
@@ -87,10 +95,12 @@ export class ProductSearchRepository {
 
         const { count, rows } = await this.Product.findAndCountAll({
             where: whereClause,
-            include: [{
-                model: this.Stock,
-                attributes: ['quantity']
-            }],
+            include: [
+                {
+                    model: this.Stock,
+                    attributes: ['quantity']
+                }
+            ],
             order,
             limit: limitInt,
             offset,

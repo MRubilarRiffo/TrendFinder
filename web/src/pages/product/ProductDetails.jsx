@@ -1,252 +1,364 @@
+import { startTransition, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+    FiActivity,
+    FiArrowLeft,
+    FiCreditCard,
+    FiDollarSign,
+    FiExternalLink,
+    FiShoppingCart,
+    FiTrendingUp,
+    FiTruck
+} from 'react-icons/fi';
+import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
+import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
+import SkeletonLoader from '../../components/ui/SkeletonLoader/SkeletonLoader.jsx';
+import StatCard from '../../components/ui/StatCard/StatCard.jsx';
+import StatusBadge from '../../components/ui/StatusBadge/StatusBadge.jsx';
+import FinancialInputsPanel from '../../components/domain/FinancialInputsPanel/FinancialInputsPanel.jsx';
+import LineChart from '../../components/domain/LineChart/LineChart.jsx';
+import SmartBadges from '../../components/domain/SmartBadges/SmartBadges.jsx';
+import { getProductStats } from '../../services/trendFinder.js';
 import styles from './ProductDetails.module.css';
-import { useEffect, useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { getProductStats } from '../../services/trendFinder';
-import { FiArrowLeft, FiTrendingUp, FiDollarSign, FiActivity, FiShoppingCart, FiTruck, FiCreditCard } from 'react-icons/fi';
-import SimpleLineChart from '../../components/SimpleLineChart/SimpleLineChart';
-import FinancialInputsPanel from '../../components/FinancialInputsPanel/FinancialInputsPanel';
-import SmartBadges from '../../components/SmartBadges/SmartBadges';
 
-const ProductDetails = () => {
+const PERIOD_OPTIONS = [
+    { value: 7, label: '7 Días' },
+    { value: 15, label: '15 Días' },
+    { value: 30, label: '30 Días' }
+];
+
+const FALLBACK_IMAGE_SRC =
+    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="%23F1F4F9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2371717A" font-family="sans-serif" font-size="16">TrendFinder</text></svg>';
+
+const formatLocalDate = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const resolveScoreCircleClass = (score) => {
+    if (score >= 80) return styles.scoreHigh;
+    if (score >= 50) return styles.scoreMedium;
+    return styles.scoreLow;
+};
+
+/**
+ * Ficha técnica detallada del producto con simulador financiero, KPIs y serie histórica diaria.
+ */
+function ProductDetails() {
     const { id } = useParams();
+    const { scrollMainToTop } = useAppShell();
     const [productData, setProductData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [days, setDays] = useState(30); // Default to 30 days history
+    const [days, setDays] = useState(30);
     const [financialParams, setFinancialParams] = useState(null);
 
+    const headerTitle = productData?.name || 'Ficha de Producto';
+    const headerSubtitle = loading
+        ? 'Cargando métricas históricas y rentabilidad...'
+        : error || !productData
+          ? 'Producto no disponible'
+          : `Dropi ID: ${productData.dropiId} · ${productData.country || 'Global'}`;
+
+    useAppShellHeader({ title: headerTitle, subtitle: headerSubtitle });
+
     useEffect(() => {
+        scrollMainToTop();
+    }, [id, scrollMainToTop]);
+
+    useEffect(() => {
+        if (!id) return undefined;
+
+        const controller = new AbortController();
+
         const fetchProduct = async () => {
             setLoading(true);
+            setError(null);
             try {
-                // Formatear fechas locales YYYY-MM-DD
                 const end = new Date();
                 const start = new Date();
                 start.setDate(end.getDate() - days);
 
-                const formatDate = (d) => {
-                    const year = d.getFullYear();
-                    const month = String(d.getMonth() + 1).padStart(2, '0');
-                    const day = String(d.getDate()).padStart(2, '0');
-                    return `${year}-${month}-${day}`;
-                };
+                const res = await getProductStats(
+                    id,
+                    formatLocalDate(start),
+                    formatLocalDate(end),
+                    null,
+                    financialParams,
+                    { signal: controller.signal }
+                );
 
-                const startStr = formatDate(start);
-                const endStr = formatDate(end);
-
-                const res = await getProductStats(id, startStr, endStr, null, financialParams);
+                if (controller.signal.aborted) {
+                    return;
+                }
 
                 if (res && res.success && res.data) {
                     setProductData(res.data);
                 } else {
+                    setProductData(null);
                     setError('No se encontraron datos para este producto.');
                 }
             } catch (err) {
-                console.error(err);
-                setError('Error al obtener los detalles del producto.');
+                if (!controller.signal.aborted) {
+                    console.error('Error al obtener estadísticas del producto:', err);
+                    setProductData(null);
+                    setError('Error al obtener los detalles del producto.');
+                }
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
             }
         };
 
-        if (id) fetchProduct();
+        fetchProduct();
+        return () => controller.abort();
     }, [id, days, financialParams]);
 
     const handleApplyFinancialParams = (newParams) => {
-        setFinancialParams(newParams);
+        startTransition(() => {
+            setFinancialParams(newParams);
+        });
     };
 
-    // Prepare chart data using useMemo to avoid recalculating on every render
-    const chartData = useMemo(() => {
-        if (!productData || !productData.salesHistory) return { values: [], labels: [] };
+    const handleDaysChange = (event) => {
+        const nextDays = Number(event.target.value);
+        startTransition(() => {
+            setDays(nextDays);
+        });
+    };
 
-        const history = productData.salesHistory;
-        const values = history.map(item => item.quantity);
-        const labels = history.map(item => item.date);
-
-        return { values, labels };
-    }, [productData]);
+    const pageTitle = productData?.name
+        ? `${productData.name} — TrendFinder`
+        : 'Detalle de Producto — TrendFinder';
 
     if (loading) {
         return (
-            <div className={styles.container}>
-                <div className={styles.loader}>Cargando estadísticas del producto...</div>
-            </div>
+            <>
+                <title>{pageTitle}</title>
+                <meta
+                    name="description"
+                    content="Consulta métricas de ventas, rentabilidad COD y Pago Anticipado y DropScore del producto."
+                />
+                <div className={styles.pageContent}>
+                    <SkeletonLoader
+                        variant="card"
+                        count={3}
+                        ariaLabel="Cargando estadísticas del producto..."
+                    />
+                </div>
+            </>
         );
     }
 
     if (error || !productData) {
         return (
-            <div className={styles.container}>
+            <>
+                <title>Producto no encontrado — TrendFinder</title>
+                <meta name="description" content="No se encontraron datos disponibles para este producto." />
                 <div className={styles.errorContainer}>
                     <h2>Error</h2>
-                    <p>{error}</p>
-                    <Link to="/" className={styles.backBtn}><FiArrowLeft /> Volver al Inicio</Link>
+                    <p>{error || 'No se encontraron datos para este producto.'}</p>
+                    <Link to="/" className={styles.backBtn}>
+                        <FiArrowLeft aria-hidden="true" /> Volver al Inicio
+                    </Link>
                 </div>
-            </div>
+            </>
         );
     }
 
     const { salesInfo } = productData;
-    const isTrendingPositive = (salesInfo?.trendGrowthPercentage || 0) >= 0;
+    const growthValue = salesInfo?.trendGrowthPercentage || 0;
+    const isTrendingPositive = growthValue >= 0;
+    const history = productData.salesHistory || [];
+    const chartValues = history.map((item) => item.quantity);
+    const chartLabels = history.map((item) => item.date);
 
     return (
-        <main className={styles.container}>
-            {/* Header & Navigation */}
-            <header className={styles.header}>
-                <Link to="/" className={styles.backBtn}>
-                    <FiArrowLeft /> Inicio
-                </Link>
-                <div className={styles.periodFilter}>
-                    <label>Periodo (Días):</label>
-                    <select className={styles.selectInput} value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                        <option value={7}>7 Días</option>
-                        <option value={15}>15 Días</option>
-                        <option value={30}>30 Días</option>
-                    </select>
-                </div>
-            </header>
+        <>
+            <title>{pageTitle}</title>
+            <meta
+                name="description"
+                content={`Análisis comercial, precios sugeridos COD/Prepago y evolución de ventas de ${productData.name}.`}
+            />
 
-            {/* Componente de Inputs Financieros Variables */}
-            <FinancialInputsPanel onApplyParams={handleApplyFinancialParams} />
-
-            {/* Product Profile */}
-            <section className={`${styles.profileSection} glass-panel`}>
-                <div className={styles.productIdentity}>
-                    <div className={styles.imageWrapper}>
-                        <img src={productData.image || `https://via.placeholder.com/200/1e293b/FFFFFF?text=Product`} alt={productData.name} />
+            <div className={styles.pageContent}>
+                {/* Barra superior de navegación y selector de periodo */}
+                <div className={styles.topBar}>
+                    <Link to="/" className={styles.backBtn}>
+                        <FiArrowLeft aria-hidden="true" /> Inicio
+                    </Link>
+                    <div className={styles.periodFilter}>
+                        <CustomSelect
+                            label="Periodo (Días):"
+                            value={days}
+                            onChange={handleDaysChange}
+                            options={PERIOD_OPTIONS}
+                            className={styles.periodSelect}
+                        />
                     </div>
-                    <div className={styles.productDetails}>
-                        <div className={styles.badges}>
-                            <span className={styles.badgeCountry}>{productData.country || 'Global'}</span>
-                            <span className={styles.badgeId}>Dropi ID: {productData.dropiId}</span>
+                </div>
+
+                {/* Simulador financiero para recalcular precios del producto */}
+                <FinancialInputsPanel onApplyParams={handleApplyFinancialParams} />
+
+                {/* Tarjeta principal de perfil del producto */}
+                <section className={styles.profileSection} aria-label="Perfil del producto">
+                    <div className={styles.productIdentity}>
+                        <div className={styles.imageWrapper}>
+                            <img src={productData.image || FALLBACK_IMAGE_SRC} alt={productData.name} />
                         </div>
-                        <div className={styles.titleRow}>
-                            <h1 className={styles.productName}>{productData.name}</h1>
-                            {productData.dropScore !== undefined && (
-                                <div className={styles.scoreCircle}>
-                                    {productData.dropScore}
-                                </div>
+
+                        <div className={styles.productDetails}>
+                            <div className={styles.badges}>
+                                <StatusBadge status="info" label={productData.country || 'Global'} />
+                                <StatusBadge status="neutral" label={`Dropi ID: ${productData.dropiId}`} />
+                            </div>
+
+                            <div className={styles.titleRow}>
+                                <h1 className={styles.productName}>{productData.name}</h1>
+                                {productData.dropScore !== undefined && (
+                                    <div
+                                        className={`${styles.scoreCircle} ${resolveScoreCircleClass(
+                                            productData.dropScore
+                                        )}`}
+                                        aria-label={`DropScore ${productData.dropScore}`}
+                                    >
+                                        {productData.dropScore}
+                                    </div>
+                                )}
+                            </div>
+
+                            {productData.url && (
+                                <a
+                                    href={productData.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={styles.providerBtn}
+                                >
+                                    <FiExternalLink aria-hidden="true" /> Ver en Proveedor
+                                </a>
                             )}
-                        </div>
-                        {productData.url && (
-                            <a href={productData.url} target="_blank" rel="noopener noreferrer" className={styles.providerBtn}>
-                                🔗 Ver en Proveedor
-                            </a>
-                        )}
-                        <SmartBadges 
-                            isBreakout={salesInfo?.isBreakout}
-                            isHighTicket={productData.isHighTicket}
-                            isDeclining={productData.isDeclining}
-                            hasLowStock={productData.hasLowStock}
-                        />
 
-                        <div className={styles.priceRow} style={{ flexWrap: 'wrap', gap: '1.5rem', marginTop: '1rem' }}>
-                            <div className={styles.priceItem}>
-                                <span className={styles.priceLabel}>Costo Producto Base</span>
-                                <span className={styles.priceValue}>{productData.price}</span>
-                                <div style={{ marginTop: '0.3rem' }}>
-                                    <span className={styles.priceLabel}>Stock Bodega:</span>
-                                    <span className={styles.priceValue} style={{ fontSize: '1rem', color: '#10b981' }}>{productData.stock || 0} uds.</span>
+                            <SmartBadges
+                                isBreakout={salesInfo?.isBreakout}
+                                isHighTicket={productData.isHighTicket}
+                                isDeclining={productData.isDeclining}
+                                hasLowStock={productData.hasLowStock}
+                            />
+
+                            <div className={styles.priceGrid}>
+                                <div className={styles.priceCard}>
+                                    <span className={styles.priceLabel}>Costo Producto Base</span>
+                                    <span className={styles.priceValue}>{productData.price}</span>
+                                    <div className={styles.subMetric}>
+                                        <span className={styles.subMetricLabel}>Stock Bodega:</span>
+                                        <span className={styles.stockValue}>
+                                            {productData.stock || 0} uds.
+                                        </span>
+                                    </div>
                                 </div>
-                            </div>
 
-                            {/* Bloque Contra Entrega */}
-                            <div className={styles.priceItem} style={{ borderLeft: '2px solid rgba(99, 102, 241, 0.4)', paddingLeft: '1rem' }}>
-                                <span className={styles.priceLabel} style={{ color: '#818cf8', fontWeight: '600' }}>
-                                    <FiTruck style={{ verticalAlign: 'middle', marginRight: '4px' }} /> Sugerido Contra Entrega
-                                </span>
-                                <span className={styles.priceValue} style={{ fontSize: '1.4rem' }}>{productData.suggestedPriceCod}</span>
-
-                                <div style={{ marginTop: '0.3rem' }}>
-                                    <span className={styles.priceLabel}>Ganancia Real Limpia COD:</span>
-                                    <span className={`${styles.priceValue} ${styles.textSuccess}`} style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>
-                                        {productData.unitProfitCod}
+                                <div className={`${styles.priceCard} ${styles.priceCardCod}`}>
+                                    <span className={`${styles.priceLabel} ${styles.codHeader}`}>
+                                        <FiTruck aria-hidden="true" /> Sugerido Contra Entrega
                                     </span>
+                                    <span className={styles.priceValue}>{productData.suggestedPriceCod}</span>
+                                    <div className={styles.subMetric}>
+                                        <span className={styles.subMetricLabel}>
+                                            Ganancia Real Limpia COD:
+                                        </span>
+                                        <span className={`${styles.subMetricValue} ${styles.textSuccess}`}>
+                                            {productData.unitProfitCod}
+                                        </span>
+                                    </div>
                                 </div>
-                            </div>
 
-                            {/* Bloque Pago Anticipado */}
-                            <div className={styles.priceItem} style={{ borderLeft: '2px solid rgba(56, 189, 248, 0.4)', paddingLeft: '1rem' }}>
-                                <span className={styles.priceLabel} style={{ color: '#38bdf8', fontWeight: '600' }}>
-                                    <FiCreditCard style={{ verticalAlign: 'middle', marginRight: '4px' }} /> Sugerido Pago Anticipado
-                                </span>
-                                <span className={styles.priceValue} style={{ fontSize: '1.4rem' }}>{productData.suggestedPricePrepaid}</span>
-                                <div style={{ marginTop: '0.3rem' }}>
-                                    <span className={styles.priceLabel}>Ganancia Neta Pago Anticipado:</span>
-                                    <span className={`${styles.priceValue} ${styles.textSuccess}`} style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>
-                                        {productData.unitProfitPrepaid}
+                                <div className={`${styles.priceCard} ${styles.priceCardPrepaid}`}>
+                                    <span className={`${styles.priceLabel} ${styles.prepaidHeader}`}>
+                                        <FiCreditCard aria-hidden="true" /> Sugerido Pago Anticipado
                                     </span>
+                                    <span className={styles.priceValue}>
+                                        {productData.suggestedPricePrepaid}
+                                    </span>
+                                    <div className={styles.subMetric}>
+                                        <span className={styles.subMetricLabel}>
+                                            Ganancia Neta Pago Anticipado:
+                                        </span>
+                                        <span className={`${styles.subMetricValue} ${styles.textSuccess}`}>
+                                            {productData.unitProfitPrepaid}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {/* KPIs Grid */}
-            <section className={styles.kpiGrid}>
-                <div className={`${styles.kpiCard} glass-panel`}>
-                    <div className={styles.kpiHeader}>
-                        <FiShoppingCart className={styles.kpiIcon} />
-                        <h3>Total Ventas</h3>
-                    </div>
-                    <div className={styles.kpiValue}>{salesInfo?.totalQuantitySold?.toLocaleString() || 0} <small>uds</small></div>
-                </div>
+                {/* Grilla de 4 tarjetas StatCard KPI */}
+                <section className={styles.kpiGrid} aria-label="Indicadores clave de rendimiento">
+                    <StatCard
+                        title="Total Ventas"
+                        value={salesInfo?.totalQuantitySold?.toLocaleString() || 0}
+                        unit="uds"
+                        icon={<FiShoppingCart />}
+                        tone="info"
+                    />
+                    <StatCard
+                        title="Ingresos Totales"
+                        value={salesInfo?.totalRevenue || '$0'}
+                        icon={<FiDollarSign />}
+                        tone="neutral"
+                    />
+                    <StatCard
+                        title="Stock Actual"
+                        value={productData.stock || 0}
+                        unit="uds"
+                        icon={<FiActivity />}
+                        tone="success"
+                    />
+                    <StatCard
+                        title="Crecimiento"
+                        value={`${isTrendingPositive ? '+' : ''}${growthValue}%`}
+                        icon={<FiTrendingUp />}
+                        tone={isTrendingPositive ? 'success' : 'danger'}
+                    />
+                </section>
 
-                <div className={`${styles.kpiCard} glass-panel`}>
-                    <div className={styles.kpiHeader}>
-                        <FiDollarSign className={styles.kpiIcon} />
-                        <h3>Ingresos Totales</h3>
-                    </div>
-                    <div className={styles.kpiValue}>{salesInfo?.totalRevenue || '$0'}</div>
-                </div>
-                
-                <div className={`${styles.kpiCard} glass-panel`}>
-                    <div className={styles.kpiHeader}>
-                        <FiActivity className={styles.kpiIcon} />
-                        <h3>Stock Actual</h3>
-                    </div>
-                    <div className={styles.kpiValue} style={{ color: '#10b981' }}>{productData.stock || 0} <small>uds</small></div>
-                </div>
-
-                <div className={`${styles.kpiCard} glass-panel`}>
-                    <div className={styles.kpiHeader}>
-                        <FiTrendingUp className={styles.kpiIcon} style={{ color: isTrendingPositive ? '#10b981' : '#ef4444' }} />
-                        <h3>Crecimiento</h3>
-                    </div>
-                    <div className={`${styles.kpiValue} ${isTrendingPositive ? styles.textSuccess : styles.textDanger}`}>
-                        {isTrendingPositive ? '+' : ''}{salesInfo?.trendGrowthPercentage || 0}%
-                    </div>
-                </div>
-            </section>
-
-            {/* Sales Chart */}
-            <section className={`${styles.chartSection} glass-panel`}>
-                <div className={styles.sectionHeader}>
-                    <h2>Historial de Ventas ({days} Días)</h2>
-                    <span className={styles.maxSalesBadge}>
-                        Día Récord: {salesInfo?.maxDailySales || 0} uds.
-                    </span>
-                </div>
-
-                {chartData.values.length > 0 ? (
-                    <div className={styles.chartWrapper}>
-                        {/* We use DualLineChart purely for its design here, only passing 1 dataset, 
-                            or we can use SimpleLineChart. We will use SimpleLineChart for consistency with the area fill. */}
-                        <SimpleLineChart
-                            data={chartData.values}
-                            labels={chartData.labels}
-                            color="var(--accent-primary)"
-                            height={300}
+                {/* Gráfica de historial diario */}
+                <section className={styles.chartSection} aria-label="Historial diario de ventas">
+                    <div className={styles.sectionHeader}>
+                        <h2>Historial de Ventas ({days} Días)</h2>
+                        <StatusBadge
+                            status="info"
+                            label={`Día Récord: ${salesInfo?.maxDailySales || 0} uds.`}
                         />
                     </div>
-                ) : (
-                    <div className={styles.emptyChart}>No hay historial de ventas en este periodo.</div>
-                )}
-            </section>
-        </main>
+
+                    {chartValues.length > 0 ? (
+                        <div className={styles.chartWrapper}>
+                            <LineChart
+                                series={[
+                                    {
+                                        name: 'Unidades vendidas',
+                                        data: chartValues,
+                                        color: 'var(--color-primary)'
+                                    }
+                                ]}
+                                labels={chartLabels}
+                                height={280}
+                                ariaLabel="Gráfica de tendencia de ventas"
+                            />
+                        </div>
+                    ) : (
+                        <div className={styles.emptyChart}>No hay historial de ventas en este periodo.</div>
+                    )}
+                </section>
+            </div>
+        </>
     );
-};
+}
 
 export default ProductDetails;

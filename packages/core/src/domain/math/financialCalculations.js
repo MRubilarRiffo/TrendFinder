@@ -10,7 +10,7 @@ export const DEFAULT_FINANCIAL_PARAMS = {
     shippingCostCod: 8000,
     cpaCod: 4000,
     desiredProfitCod: 8000,
-    deliveryRatePctCod: 0.70,
+    deliveryRatePctCod: 0.7,
     failedShippingCostCod: 8000
 };
 
@@ -63,10 +63,7 @@ export const parseFinancialParams = (query = {}) => {
             pickNumericParam(query.commissionPct, DEFAULT_FINANCIAL_PARAMS.commissionPctPrepaid)
         ),
 
-        shippingCostCod: pickNumericParam(
-            query.shippingCostCod,
-            DEFAULT_FINANCIAL_PARAMS.shippingCostCod
-        ),
+        shippingCostCod: pickNumericParam(query.shippingCostCod, DEFAULT_FINANCIAL_PARAMS.shippingCostCod),
         cpaCod: pickNumericParam(
             query.cpaCod,
             genericCpa !== null ? genericCpa : DEFAULT_FINANCIAL_PARAMS.cpaCod
@@ -94,20 +91,15 @@ export const parseFinancialParams = (query = {}) => {
  * @returns {{ suggestedPrice: number, commissionAmount: number, netProfit: number }} Desglose Prepago.
  */
 export const calculatePrepaidPricing = (costPrice, params) => {
-    const {
-        shippingCostPrepaid,
-        cpaPrepaid,
-        desiredProfitPrepaid,
-        commissionPctPrepaid
-    } = params;
+    const { shippingCostPrepaid, cpaPrepaid, desiredProfitPrepaid, commissionPctPrepaid } = params;
 
     const subtotalPrepaid = costPrice + shippingCostPrepaid + cpaPrepaid + desiredProfitPrepaid;
     const commissionDenominator = 1 - commissionPctPrepaid;
-    const suggestedPricePrepaid = commissionDenominator > 0
-        ? subtotalPrepaid / commissionDenominator
-        : subtotalPrepaid;
+    const suggestedPricePrepaid =
+        commissionDenominator > 0 ? subtotalPrepaid / commissionDenominator : subtotalPrepaid;
     const commissionAmount = suggestedPricePrepaid * commissionPctPrepaid;
-    const netProfitPrepaid = suggestedPricePrepaid - costPrice - shippingCostPrepaid - cpaPrepaid - commissionAmount;
+    const netProfitPrepaid =
+        suggestedPricePrepaid - costPrice - shippingCostPrepaid - cpaPrepaid - commissionAmount;
 
     return {
         suggestedPrice: round2(suggestedPricePrepaid),
@@ -124,25 +116,18 @@ export const calculatePrepaidPricing = (costPrice, params) => {
  * @returns {{ suggestedPrice: number, deliveredProfit: number, weightedProfit: number }} Desglose COD.
  */
 export const calculateCodPricing = (costPrice, params) => {
-    const {
-        shippingCostCod,
-        cpaCod,
-        desiredProfitCod,
-        deliveryRatePctCod,
-        failedShippingCostCod
-    } = params;
+    const { shippingCostCod, cpaCod, desiredProfitCod, deliveryRatePctCod, failedShippingCostCod } = params;
 
     const failRatePct = 1 - deliveryRatePctCod;
     const lossPerFailed = failedShippingCostCod + cpaCod;
     const weightedLoss = lossPerFailed * failRatePct;
 
-    const requiredDeliveredProfitCod = deliveryRatePctCod > 0
-        ? (desiredProfitCod + weightedLoss) / deliveryRatePctCod
-        : desiredProfitCod;
+    const requiredDeliveredProfitCod =
+        deliveryRatePctCod > 0 ? (desiredProfitCod + weightedLoss) / deliveryRatePctCod : desiredProfitCod;
 
     const suggestedPriceCod = costPrice + shippingCostCod + cpaCod + requiredDeliveredProfitCod;
     const deliveredProfitCod = suggestedPriceCod - costPrice - shippingCostCod - cpaCod;
-    const weightedProfitCod = (deliveredProfitCod * deliveryRatePctCod) - weightedLoss;
+    const weightedProfitCod = deliveredProfitCod * deliveryRatePctCod - weightedLoss;
 
     return {
         suggestedPrice: round2(suggestedPriceCod),

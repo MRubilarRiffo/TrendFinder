@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const devCommand = process.platform === 'win32' ? 'npm.cmd run dev' : 'npm run dev';
+
 export default defineConfig({
     testDir: './e2e/specs',
     timeout: 30000,
@@ -23,9 +25,12 @@ export default defineConfig({
         }
     ],
     webServer: {
-        command: 'npm run dev',
+        command: devCommand,
         url: 'http://localhost:5173',
         reuseExistingServer: !process.env.CI,
-        timeout: 120000
+        timeout: 120000,
+        env: {
+            VITE_API_URL: 'http://localhost:3005/api/'
+        }
     }
 });
