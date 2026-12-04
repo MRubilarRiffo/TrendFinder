@@ -1,5 +1,6 @@
-import { Activity, useActionState, useId, useState } from 'react';
+import { Activity, useActionState, useEffect, useId, useState } from 'react';
 import {
+    FiAlertCircle,
     FiChevronDown,
     FiChevronUp,
     FiCreditCard,
@@ -11,7 +12,9 @@ import {
     FiTarget,
     FiTruck
 } from 'react-icons/fi';
-import { COD_FIELD_CONFIGS, DEFAULT_FINANCIAL_INPUTS, PREPAID_FIELD_CONFIGS } from './constants.js';
+import { getFinancialDefaults } from '../../../services/trendFinder.js';
+import SkeletonLoader from '../../ui/SkeletonLoader/SkeletonLoader.jsx';
+import { COD_FIELD_CONFIGS, PREPAID_FIELD_CONFIGS } from './constants.js';
 import styles from './FinancialInputsPanel.module.css';
 
 const FIELD_ICONS = {
@@ -20,6 +23,28 @@ const FIELD_ICONS = {
     dollar: FiDollarSign,
     percent: FiPercent
 };
+
+const toUiPercentage = (decimalValue) => Math.round(Number(decimalValue) * 10000) / 100;
+
+const toApiDecimal = (val) => Number(((Number(val) || 0) / 100).toFixed(6));
+
+/**
+ * Convierte los parámetros decimales de la API al formato editable del formulario UI.
+ * @param {Object} apiDefaults - Defaults canónicos entregados por `/api/config/financial-defaults`.
+ * @returns {Object} Valores iniciales para los 9 campos del simulador.
+ */
+const mapApiDefaultsToInputs = (apiDefaults) => ({
+    shippingCostPrepaid: Number(apiDefaults.shippingCostPrepaid),
+    cpaPrepaid: Number(apiDefaults.cpaPrepaid),
+    desiredProfitPrepaid: Number(apiDefaults.desiredProfitPrepaid),
+    commissionPctPrepaid: toUiPercentage(apiDefaults.commissionPctPrepaid),
+
+    shippingCostCod: Number(apiDefaults.shippingCostCod),
+    cpaCod: Number(apiDefaults.cpaCod),
+    desiredProfitCod: Number(apiDefaults.desiredProfitCod),
+    deliveryRatePctCod: toUiPercentage(apiDefaults.deliveryRatePctCod),
+    failedShippingCostCod: Number(apiDefaults.failedShippingCostCod)
+});
 
 /**
  * Convierte los valores ingresados en el formulario al formato normalizado que espera la API.
@@ -30,27 +55,68 @@ const formatFinancialParams = (rawValues) => ({
     shippingCostPrepaid: Number(rawValues.shippingCostPrepaid) || 0,
     cpaPrepaid: Number(rawValues.cpaPrepaid) || 0,
     desiredProfitPrepaid: Number(rawValues.desiredProfitPrepaid) || 0,
-    commissionPctPrepaid: (Number(rawValues.commissionPctPrepaid) || 0) / 100,
+    commissionPctPrepaid: toApiDecimal(rawValues.commissionPctPrepaid),
 
     shippingCostCod: Number(rawValues.shippingCostCod) || 0,
     cpaCod: Number(rawValues.cpaCod) || 0,
     desiredProfitCod: Number(rawValues.desiredProfitCod) || 0,
-    deliveryRatePctCod: (Number(rawValues.deliveryRatePctCod) || 0) / 100,
+    deliveryRatePctCod: toApiDecimal(rawValues.deliveryRatePctCod),
     failedShippingCostCod: Number(rawValues.failedShippingCostCod) || 0
 });
 
 /**
  * Panel simulador de parámetros financieros independientes para Prepago y Contra Entrega (COD).
- * Utiliza `<Activity>` de React 19 para preservar el estado de los inputs al colapsar.
+ * Carga los valores por defecto desde la API y usa `<Activity>` de React 19 para preservar los inputs al colapsar.
  * @param {Object} props - Propiedades del componente.
  * @param {Function} [props.onApplyParams] - Callback invocado con los parámetros normalizados.
- * @param {Object} [props.initialValues] - Valores iniciales opcionales para sobreescribir los defaults.
  */
-const FinancialInputsPanel = ({ onApplyParams, initialValues = DEFAULT_FINANCIAL_INPUTS }) => {
-    const [inputs, setInputs] = useState({ ...DEFAULT_FINANCIAL_INPUTS, ...initialValues });
+const FinancialInputsPanel = ({ onApplyParams }) => {
+    const [apiDefaults, setApiDefaults] = useState(null);
+    const [inputs, setInputs] = useState(null);
+    const [loadingDefaults, setLoadingDefaults] = useState(true);
+    const [defaultsError, setDefaultsError] = useState(null);
+    const [retryTick, setRetryTick] = useState(0);
     const [isOpen, setIsOpen] = useState(true);
+
     const baseId = useId();
     const panelContentId = `${baseId}-panel-content`;
+
+    useEffect(() => {
+        const controller = new AbortController();
+
+        const fetchDefaults = async () => {
+            setLoadingDefaults(true);
+            setDefaultsError(null);
+            try {
+                const res = await getFinancialDefaults({ signal: controller.signal });
+                if (controller.signal.aborted) {
+                    return;
+                }
+
+                if (res && res.success && res.data) {
+                    setApiDefaults(res.data);
+                    setInputs(mapApiDefaultsToInputs(res.data));
+                } else {
+                    setApiDefaults(null);
+                    setInputs(null);
+                    setDefaultsError('No se pudieron cargar los parámetros financieros por defecto.');
+                }
+            } catch {
+                if (!controller.signal.aborted) {
+                    setApiDefaults(null);
+                    setInputs(null);
+                    setDefaultsError('Error al cargar los parámetros financieros por defecto.');
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoadingDefaults(false);
+                }
+            }
+        };
+
+        fetchDefaults();
+        return () => controller.abort();
+    }, [retryTick]);
 
     const [, formAction, isPending] = useActionState(async (_prevState, formData) => {
         const submittedValues = {};
@@ -74,10 +140,10 @@ const FinancialInputsPanel = ({ onApplyParams, initialValues = DEFAULT_FINANCIAL
     };
 
     const handleReset = () => {
-        setInputs({ ...DEFAULT_FINANCIAL_INPUTS });
-        const formattedDefaults = formatFinancialParams(DEFAULT_FINANCIAL_INPUTS);
+        if (!apiDefaults) return;
+        setInputs(mapApiDefaultsToInputs(apiDefaults));
         if (onApplyParams) {
-            onApplyParams(formattedDefaults);
+            onApplyParams({ ...apiDefaults });
         }
     };
 
@@ -94,7 +160,10 @@ const FinancialInputsPanel = ({ onApplyParams, initialValues = DEFAULT_FINANCIAL
                     <input
                         id={inputId}
                         type="number"
+                        min={field.min}
+                        max={field.max}
                         step={field.step}
+                        required={Boolean(field.required)}
                         name={field.name}
                         className={styles.input}
                         value={inputs[field.name]}
@@ -141,40 +210,69 @@ const FinancialInputsPanel = ({ onApplyParams, initialValues = DEFAULT_FINANCIAL
             {/* Mantiene los inputs montados y su estado preservado cuando el panel se oculta */}
             <Activity mode={isOpen ? 'visible' : 'hidden'}>
                 <div id={panelContentId}>
-                    <form action={formAction} className={styles.formContainer}>
-                        <div className={styles.modelsGrid}>
-                            {/* Modelo Pago Anticipado */}
-                            <div className={styles.modelCard}>
-                                <div className={`${styles.modelHeader} ${styles.modelHeaderPrepaid}`}>
-                                    <FiCreditCard className={styles.modelIcon} aria-hidden="true" />
-                                    <h4>Pago Anticipado (E-commerce Tradicional)</h4>
+                    {loadingDefaults ? (
+                        <div className={styles.statusContainer}>
+                            <SkeletonLoader
+                                variant="card"
+                                count={2}
+                                ariaLabel="Cargando parámetros financieros..."
+                            />
+                        </div>
+                    ) : defaultsError || !inputs ? (
+                        <div className={styles.statusContainer}>
+                            <div className={styles.errorBox} role="alert">
+                                <span className={styles.errorContent}>
+                                    <FiAlertCircle aria-hidden="true" />
+                                    {defaultsError ||
+                                        'No se pudieron cargar los parámetros financieros por defecto.'}
+                                </span>
+                                <button
+                                    type="button"
+                                    className={styles.retryBtn}
+                                    onClick={() => setRetryTick((prev) => prev + 1)}
+                                >
+                                    <FiRefreshCw aria-hidden="true" /> Reintentar
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <form action={formAction} className={styles.formContainer}>
+                            <div className={styles.modelsGrid}>
+                                {/* Modelo Pago Anticipado */}
+                                <div className={styles.modelCard}>
+                                    <div className={`${styles.modelHeader} ${styles.modelHeaderPrepaid}`}>
+                                        <FiCreditCard className={styles.modelIcon} aria-hidden="true" />
+                                        <h4>Pago Anticipado (E-commerce Tradicional)</h4>
+                                    </div>
+                                    <div className={styles.fieldGrid}>
+                                        {renderFieldGroup(PREPAID_FIELD_CONFIGS)}
+                                    </div>
                                 </div>
-                                <div className={styles.fieldGrid}>
-                                    {renderFieldGroup(PREPAID_FIELD_CONFIGS)}
+
+                                {/* Modelo Pago Contra Entrega (COD) */}
+                                <div className={styles.modelCard}>
+                                    <div className={`${styles.modelHeader} ${styles.modelHeaderCod}`}>
+                                        <FiTruck className={styles.modelIcon} aria-hidden="true" />
+                                        <h4>Pago Contra Entrega (COD / Dropi)</h4>
+                                    </div>
+                                    <div className={styles.fieldGrid}>
+                                        {renderFieldGroup(COD_FIELD_CONFIGS)}
+                                    </div>
                                 </div>
                             </div>
 
-                            {/* Modelo Pago Contra Entrega (COD) */}
-                            <div className={styles.modelCard}>
-                                <div className={`${styles.modelHeader} ${styles.modelHeaderCod}`}>
-                                    <FiTruck className={styles.modelIcon} aria-hidden="true" />
-                                    <h4>Pago Contra Entrega (COD / Dropi)</h4>
-                                </div>
-                                <div className={styles.fieldGrid}>{renderFieldGroup(COD_FIELD_CONFIGS)}</div>
+                            <div className={styles.actionsRow}>
+                                <button type="button" onClick={handleReset} className={styles.resetBtn}>
+                                    <FiRotateCcw className={styles.btnIcon} aria-hidden="true" /> Restablecer
+                                    Defaults
+                                </button>
+                                <button type="submit" className={styles.submitBtn} disabled={isPending}>
+                                    <FiRefreshCw className={styles.btnIcon} aria-hidden="true" />{' '}
+                                    {isPending ? 'Recalculando...' : 'Recalcular Precios'}
+                                </button>
                             </div>
-                        </div>
-
-                        <div className={styles.actionsRow}>
-                            <button type="button" onClick={handleReset} className={styles.resetBtn}>
-                                <FiRotateCcw className={styles.btnIcon} aria-hidden="true" /> Restablecer
-                                Defaults
-                            </button>
-                            <button type="submit" className={styles.submitBtn} disabled={isPending}>
-                                <FiRefreshCw className={styles.btnIcon} aria-hidden="true" />{' '}
-                                {isPending ? 'Recalculando...' : 'Recalcular Precios'}
-                            </button>
-                        </div>
-                    </form>
+                        </form>
+                    )}
                 </div>
             </Activity>
         </section>

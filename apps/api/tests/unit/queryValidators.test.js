@@ -7,7 +7,8 @@ import {
     validateLimit,
     validateDateRange,
     validateSearchTerm,
-    validateSortKey
+    validateSortKey,
+    validateFinancialParams
 } from '../../src/validators/queryValidators.js';
 
 describe('queryValidators', () => {
@@ -115,6 +116,69 @@ describe('queryValidators', () => {
 
         it('throws ValidationError for unsupported sort keys', () => {
             expect(() => validateSortKey('unknown', allowed, 'profit')).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateFinancialParams', () => {
+        it('returns canonical defaults when omitted or empty and ignores legacy aliases', () => {
+            const defaults = validateFinancialParams();
+            expect(defaults).toEqual({
+                shippingCostPrepaid: 5000,
+                cpaPrepaid: 8000,
+                desiredProfitPrepaid: 8000,
+                commissionPctPrepaid: 0.06,
+                shippingCostCod: 8000,
+                cpaCod: 4000,
+                desiredProfitCod: 8000,
+                deliveryRatePctCod: 0.7,
+                failedShippingCostCod: 8000
+            });
+
+            const withLegacy = validateFinancialParams({
+                cpa: '1234',
+                desiredProfit: '9999',
+                commissionPct: '0.1',
+                deliveryRatePct: '0.8',
+                failedShippingCost: '1500',
+                shippingCostPrepaid: ''
+            });
+            expect(withLegacy).toEqual(defaults);
+        });
+
+        it('parses valid overrides for the 9 canonical financial keys', () => {
+            const parsed = validateFinancialParams({
+                shippingCostPrepaid: '6000',
+                cpaPrepaid: '9500',
+                desiredProfitPrepaid: '10000',
+                commissionPctPrepaid: '0.08',
+                shippingCostCod: '9000',
+                cpaCod: '5500',
+                desiredProfitCod: '12000',
+                deliveryRatePctCod: '0.85',
+                failedShippingCostCod: '9500'
+            });
+
+            expect(parsed).toEqual({
+                shippingCostPrepaid: 6000,
+                cpaPrepaid: 9500,
+                desiredProfitPrepaid: 10000,
+                commissionPctPrepaid: 0.08,
+                shippingCostCod: 9000,
+                cpaCod: 5500,
+                desiredProfitCod: 12000,
+                deliveryRatePctCod: 0.85,
+                failedShippingCostCod: 9500
+            });
+        });
+
+        it('throws ValidationError on non-numeric values, trailing chars, negatives, or out-of-bounds rates', () => {
+            expect(() => validateFinancialParams({ shippingCostPrepaid: 'abc' })).toThrow(ValidationError);
+            expect(() => validateFinancialParams({ cpaCod: '12abc' })).toThrow(ValidationError);
+            expect(() => validateFinancialParams({ desiredProfitPrepaid: '-1' })).toThrow(ValidationError);
+            expect(() => validateFinancialParams({ commissionPctPrepaid: '1' })).toThrow(ValidationError);
+            expect(() => validateFinancialParams({ commissionPctPrepaid: '1.2' })).toThrow(ValidationError);
+            expect(() => validateFinancialParams({ deliveryRatePctCod: '0' })).toThrow(ValidationError);
+            expect(() => validateFinancialParams({ deliveryRatePctCod: '1.1' })).toThrow(ValidationError);
         });
     });
 });

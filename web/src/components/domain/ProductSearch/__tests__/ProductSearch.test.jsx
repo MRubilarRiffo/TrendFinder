@@ -183,4 +183,79 @@ describe('ProductSearch Component (MSW Integration)', () => {
         await user.click(screen.getByRole('button', { name: /Limpiar texto/i }));
         expect(searchInput).toHaveValue('');
     });
+
+    it('recalcula los resultados activos cuando cambian los parámetros financieros sin disparar búsqueda al montar', async () => {
+        const capturedUrls = [];
+        server.use(
+            http.get('*/api/products/search', ({ request }) => {
+                capturedUrls.push(request.url);
+                const url = new URL(request.url);
+                const desiredProfitCod = url.searchParams.get('desiredProfitCod');
+                const isRecalculated = desiredProfitCod === '25000';
+
+                return HttpResponse.json({
+                    success: true,
+                    query: 'reloj',
+                    data: [
+                        {
+                            productId: 'search-1',
+                            name: 'Reloj Deportivo',
+                            country: 'Colombia',
+                            image: 'https://via.placeholder.com/200',
+                            price: '$ 25.000',
+                            suggestedPriceCod: isRecalculated ? '$ 77.857' : '$ 59.900',
+                            unitProfitCod: isRecalculated ? '$ 40.857' : '$ 15.000',
+                            suggestedPricePrepaid: '$ 49.900',
+                            unitProfitPrepaid: '$ 12.000',
+                            stock: 45
+                        }
+                    ],
+                    pagination: {
+                        page: 1,
+                        limit: 12,
+                        totalMatches: 1,
+                        totalPages: 1,
+                        hasNextPage: false,
+                        hasPrevPage: false
+                    }
+                });
+            })
+        );
+
+        const user = userEvent.setup();
+        const { rerender } = render(
+            <MemoryRouter>
+                <ProductSearch financialParams={null} />
+            </MemoryRouter>
+        );
+
+        expect(capturedUrls).toHaveLength(0);
+
+        // Si no hay búsqueda activa, cambiar financialParams no debe disparar búsqueda
+        rerender(
+            <MemoryRouter>
+                <ProductSearch financialParams={{ desiredProfitCod: 15000 }} />
+            </MemoryRouter>
+        );
+        expect(capturedUrls).toHaveLength(0);
+
+        await user.type(screen.getByRole('searchbox', { name: /Término de búsqueda/i }), 'reloj');
+        await user.click(screen.getByRole('button', { name: /Buscar/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText('$ 59.900')).toBeInTheDocument();
+        });
+
+        rerender(
+            <MemoryRouter>
+                <ProductSearch financialParams={{ desiredProfitCod: 25000 }} />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('$ 77.857')).toBeInTheDocument();
+            expect(screen.getByText('+$ 40.857')).toBeInTheDocument();
+        });
+        expect(capturedUrls.some((url) => url.includes('desiredProfitCod=25000'))).toBe(true);
+    });
 });

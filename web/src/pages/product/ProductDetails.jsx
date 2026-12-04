@@ -54,11 +54,16 @@ function ProductDetails() {
     const [financialParams, setFinancialParams] = useState(null);
 
     const headerTitle = productData?.name || 'Ficha de Producto';
-    const headerSubtitle = loading
-        ? 'Cargando métricas históricas y rentabilidad...'
-        : error || !productData
-          ? 'Producto no disponible'
-          : `Dropi ID: ${productData.dropiId} · ${productData.country || 'Global'}`;
+    const headerSubtitle =
+        loading && !productData
+            ? 'Cargando métricas históricas y rentabilidad...'
+            : error && !productData
+              ? 'Producto no disponible'
+              : !productData
+                ? 'Producto no disponible'
+                : loading
+                  ? 'Recalculando métricas históricas y rentabilidad...'
+                  : `Dropi ID: ${productData.dropiId} · ${productData.country || 'Global'}`;
 
     useAppShellHeader({ title: headerTitle, subtitle: headerSubtitle });
 
@@ -132,7 +137,7 @@ function ProductDetails() {
         ? `${productData.name} — TrendFinder`
         : 'Detalle de Producto — TrendFinder';
 
-    if (loading) {
+    if (loading && !productData) {
         return (
             <>
                 <title>{pageTitle}</title>
@@ -151,7 +156,7 @@ function ProductDetails() {
         );
     }
 
-    if (error || !productData) {
+    if ((error || !productData) && !productData) {
         return (
             <>
                 <title>Producto no encontrado — TrendFinder</title>
@@ -199,161 +204,190 @@ function ProductDetails() {
                     </div>
                 </div>
 
-                {/* Simulador financiero para recalcular precios del producto */}
+                {/* Simulador financiero para recalcular precios del producto (siempre montado para preservar inputs) */}
                 <FinancialInputsPanel onApplyParams={handleApplyFinancialParams} />
 
-                {/* Tarjeta principal de perfil del producto */}
-                <section className={styles.profileSection} aria-label="Perfil del producto">
-                    <div className={styles.productIdentity}>
-                        <div className={styles.imageWrapper}>
-                            <ProductImage src={productData.image} alt={productData.name} size="lg" />
-                        </div>
+                {loading ? (
+                    <SkeletonLoader
+                        variant="card"
+                        count={3}
+                        ariaLabel="Recalculando estadísticas del producto..."
+                    />
+                ) : error ? (
+                    <div className={styles.errorContainer}>
+                        <h2>Error</h2>
+                        <p>{error}</p>
+                        <Link to="/" className={styles.backBtn}>
+                            <FiArrowLeft aria-hidden="true" /> Volver al Inicio
+                        </Link>
+                    </div>
+                ) : (
+                    <>
+                        {/* Tarjeta principal de perfil del producto */}
+                        <section className={styles.profileSection} aria-label="Perfil del producto">
+                            <div className={styles.productIdentity}>
+                                <div className={styles.imageWrapper}>
+                                    <ProductImage src={productData.image} alt={productData.name} size="lg" />
+                                </div>
 
-                        <div className={styles.productDetails}>
-                            <div className={styles.badges}>
-                                <StatusBadge status="info" label={productData.country || 'Global'} />
-                                <StatusBadge status="neutral" label={`Dropi ID: ${productData.dropiId}`} />
-                            </div>
-
-                            <div className={styles.titleRow}>
-                                <h1 className={styles.productName}>{productData.name}</h1>
-                                {productData.dropScore !== undefined && (
-                                    <div
-                                        className={`${styles.scoreCircle} ${resolveScoreCircleClass(
-                                            productData.dropScore
-                                        )}`}
-                                        aria-label={`DropScore ${productData.dropScore}`}
-                                    >
-                                        {productData.dropScore}
+                                <div className={styles.productDetails}>
+                                    <div className={styles.badges}>
+                                        <StatusBadge status="info" label={productData.country || 'Global'} />
+                                        <StatusBadge
+                                            status="neutral"
+                                            label={`Dropi ID: ${productData.dropiId}`}
+                                        />
                                     </div>
-                                )}
+
+                                    <div className={styles.titleRow}>
+                                        <h1 className={styles.productName}>{productData.name}</h1>
+                                        {productData.dropScore !== undefined && (
+                                            <div
+                                                className={`${styles.scoreCircle} ${resolveScoreCircleClass(
+                                                    productData.dropScore
+                                                )}`}
+                                                aria-label={`DropScore ${productData.dropScore}`}
+                                            >
+                                                {productData.dropScore}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {productData.url && (
+                                        <a
+                                            href={productData.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={styles.providerBtn}
+                                        >
+                                            <FiExternalLink aria-hidden="true" /> Ver en Proveedor
+                                        </a>
+                                    )}
+
+                                    <SmartBadges
+                                        isBreakout={salesInfo?.isBreakout}
+                                        isHighTicket={productData.isHighTicket}
+                                        isDeclining={productData.isDeclining}
+                                        hasLowStock={productData.hasLowStock}
+                                    />
+
+                                    <div className={styles.priceGrid}>
+                                        <div className={styles.priceCard}>
+                                            <span className={styles.priceLabel}>Costo Producto Base</span>
+                                            <span className={styles.priceValue}>{productData.price}</span>
+                                            <div className={styles.subMetric}>
+                                                <span className={styles.subMetricLabel}>Stock Bodega:</span>
+                                                <span className={styles.stockValue}>
+                                                    {productData.stock || 0} uds.
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div className={`${styles.priceCard} ${styles.priceCardCod}`}>
+                                            <span className={`${styles.priceLabel} ${styles.codHeader}`}>
+                                                <FiTruck aria-hidden="true" /> Sugerido Contra Entrega
+                                            </span>
+                                            <span className={styles.priceValue}>
+                                                {productData.suggestedPriceCod}
+                                            </span>
+                                            <div className={styles.subMetric}>
+                                                <span className={styles.subMetricLabel}>
+                                                    Ganancia Real Limpia COD:
+                                                </span>
+                                                <span
+                                                    className={`${styles.subMetricValue} ${styles.textSuccess}`}
+                                                >
+                                                    {productData.unitProfitCod}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div className={`${styles.priceCard} ${styles.priceCardPrepaid}`}>
+                                            <span className={`${styles.priceLabel} ${styles.prepaidHeader}`}>
+                                                <FiCreditCard aria-hidden="true" /> Sugerido Pago Anticipado
+                                            </span>
+                                            <span className={styles.priceValue}>
+                                                {productData.suggestedPricePrepaid}
+                                            </span>
+                                            <div className={styles.subMetric}>
+                                                <span className={styles.subMetricLabel}>
+                                                    Ganancia Neta Pago Anticipado:
+                                                </span>
+                                                <span
+                                                    className={`${styles.subMetricValue} ${styles.textSuccess}`}
+                                                >
+                                                    {productData.unitProfitPrepaid}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Grilla de 4 tarjetas StatCard KPI */}
+                        <section className={styles.kpiGrid} aria-label="Indicadores clave de rendimiento">
+                            <StatCard
+                                title="Total Ventas"
+                                value={salesInfo?.totalQuantitySold?.toLocaleString() || 0}
+                                unit="uds"
+                                icon={<FiShoppingCart />}
+                                tone="info"
+                            />
+                            <StatCard
+                                title="Ingresos Totales"
+                                value={salesInfo?.totalRevenue || '$0'}
+                                icon={<FiDollarSign />}
+                                tone="neutral"
+                            />
+                            <StatCard
+                                title="Stock Actual"
+                                value={productData.stock || 0}
+                                unit="uds"
+                                icon={<FiActivity />}
+                                tone="success"
+                            />
+                            <StatCard
+                                title="Crecimiento"
+                                value={`${isTrendingPositive ? '+' : ''}${growthValue}%`}
+                                icon={<FiTrendingUp />}
+                                tone={isTrendingPositive ? 'success' : 'danger'}
+                            />
+                        </section>
+
+                        {/* Gráfica de historial diario */}
+                        <section className={styles.chartSection} aria-label="Historial diario de ventas">
+                            <div className={styles.sectionHeader}>
+                                <h2>Historial de Ventas ({days} Días)</h2>
+                                <StatusBadge
+                                    status="info"
+                                    label={`Día Récord: ${salesInfo?.maxDailySales || 0} uds.`}
+                                />
                             </div>
 
-                            {productData.url && (
-                                <a
-                                    href={productData.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className={styles.providerBtn}
-                                >
-                                    <FiExternalLink aria-hidden="true" /> Ver en Proveedor
-                                </a>
+                            {chartValues.length > 0 ? (
+                                <div className={styles.chartWrapper}>
+                                    <LineChart
+                                        series={[
+                                            {
+                                                name: 'Unidades vendidas',
+                                                data: chartValues,
+                                                color: 'var(--color-primary)'
+                                            }
+                                        ]}
+                                        labels={chartLabels}
+                                        height={280}
+                                        ariaLabel="Gráfica de tendencia de ventas"
+                                    />
+                                </div>
+                            ) : (
+                                <div className={styles.emptyChart}>
+                                    No hay historial de ventas en este periodo.
+                                </div>
                             )}
-
-                            <SmartBadges
-                                isBreakout={salesInfo?.isBreakout}
-                                isHighTicket={productData.isHighTicket}
-                                isDeclining={productData.isDeclining}
-                                hasLowStock={productData.hasLowStock}
-                            />
-
-                            <div className={styles.priceGrid}>
-                                <div className={styles.priceCard}>
-                                    <span className={styles.priceLabel}>Costo Producto Base</span>
-                                    <span className={styles.priceValue}>{productData.price}</span>
-                                    <div className={styles.subMetric}>
-                                        <span className={styles.subMetricLabel}>Stock Bodega:</span>
-                                        <span className={styles.stockValue}>
-                                            {productData.stock || 0} uds.
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className={`${styles.priceCard} ${styles.priceCardCod}`}>
-                                    <span className={`${styles.priceLabel} ${styles.codHeader}`}>
-                                        <FiTruck aria-hidden="true" /> Sugerido Contra Entrega
-                                    </span>
-                                    <span className={styles.priceValue}>{productData.suggestedPriceCod}</span>
-                                    <div className={styles.subMetric}>
-                                        <span className={styles.subMetricLabel}>
-                                            Ganancia Real Limpia COD:
-                                        </span>
-                                        <span className={`${styles.subMetricValue} ${styles.textSuccess}`}>
-                                            {productData.unitProfitCod}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className={`${styles.priceCard} ${styles.priceCardPrepaid}`}>
-                                    <span className={`${styles.priceLabel} ${styles.prepaidHeader}`}>
-                                        <FiCreditCard aria-hidden="true" /> Sugerido Pago Anticipado
-                                    </span>
-                                    <span className={styles.priceValue}>
-                                        {productData.suggestedPricePrepaid}
-                                    </span>
-                                    <div className={styles.subMetric}>
-                                        <span className={styles.subMetricLabel}>
-                                            Ganancia Neta Pago Anticipado:
-                                        </span>
-                                        <span className={`${styles.subMetricValue} ${styles.textSuccess}`}>
-                                            {productData.unitProfitPrepaid}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                {/* Grilla de 4 tarjetas StatCard KPI */}
-                <section className={styles.kpiGrid} aria-label="Indicadores clave de rendimiento">
-                    <StatCard
-                        title="Total Ventas"
-                        value={salesInfo?.totalQuantitySold?.toLocaleString() || 0}
-                        unit="uds"
-                        icon={<FiShoppingCart />}
-                        tone="info"
-                    />
-                    <StatCard
-                        title="Ingresos Totales"
-                        value={salesInfo?.totalRevenue || '$0'}
-                        icon={<FiDollarSign />}
-                        tone="neutral"
-                    />
-                    <StatCard
-                        title="Stock Actual"
-                        value={productData.stock || 0}
-                        unit="uds"
-                        icon={<FiActivity />}
-                        tone="success"
-                    />
-                    <StatCard
-                        title="Crecimiento"
-                        value={`${isTrendingPositive ? '+' : ''}${growthValue}%`}
-                        icon={<FiTrendingUp />}
-                        tone={isTrendingPositive ? 'success' : 'danger'}
-                    />
-                </section>
-
-                {/* Gráfica de historial diario */}
-                <section className={styles.chartSection} aria-label="Historial diario de ventas">
-                    <div className={styles.sectionHeader}>
-                        <h2>Historial de Ventas ({days} Días)</h2>
-                        <StatusBadge
-                            status="info"
-                            label={`Día Récord: ${salesInfo?.maxDailySales || 0} uds.`}
-                        />
-                    </div>
-
-                    {chartValues.length > 0 ? (
-                        <div className={styles.chartWrapper}>
-                            <LineChart
-                                series={[
-                                    {
-                                        name: 'Unidades vendidas',
-                                        data: chartValues,
-                                        color: 'var(--color-primary)'
-                                    }
-                                ]}
-                                labels={chartLabels}
-                                height={280}
-                                ariaLabel="Gráfica de tendencia de ventas"
-                            />
-                        </div>
-                    ) : (
-                        <div className={styles.emptyChart}>No hay historial de ventas en este periodo.</div>
-                    )}
-                </section>
+                        </section>
+                    </>
+                )}
             </div>
         </>
     );

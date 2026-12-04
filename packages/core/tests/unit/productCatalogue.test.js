@@ -4,9 +4,9 @@ import { searchProducts } from '../../src/domain/useCases/searchProducts.js';
 import { ValidationError } from '../../src/domain/errors/ValidationError.js';
 
 describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
-    it('getLatestProducts returns products with financialBreakdown and clamped limit', async () => {
+    it('getLatestProducts returns minimal product DTO without financialBreakdown, dropiId, url, or addedAt', async () => {
         const productCatalogueRepository = {
-            findLatestProducts: vi.fn(async ({ limit }) => [
+            findLatestProducts: vi.fn(async () => [
                 {
                     id: 1,
                     dropiId: 500,
@@ -31,14 +31,23 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
             country: 'Colombia'
         });
         expect(result).toHaveLength(1);
-        expect(result[0].rawPrice).toBe(20000);
-        expect(result[0].stock).toBe(30);
-        expect(result[0].financialBreakdown.cod.weightedProfit).toBe(8000);
+        expect(result[0]).toEqual({
+            id: 1,
+            name: 'Masajeador',
+            country: 'Colombia',
+            image: 'img.jpg',
+            rawPrice: 20000,
+            stock: 30
+        });
+        expect(result[0].financialBreakdown).toBeUndefined();
+        expect(result[0].dropiId).toBeUndefined();
+        expect(result[0].url).toBeUndefined();
+        expect(result[0].addedAt).toBeUndefined();
     });
 
-    it('searchProducts validates query & pagination and enriches with financialBreakdown', async () => {
+    it('searchProducts validates financialParams, paginates, and enriches minimal DTO with financialBreakdown', async () => {
         const productSearchRepository = {
-            searchProducts: vi.fn(async ({ searchTerm, limit, page, sortBy }) => ({
+            searchProducts: vi.fn(async ({ limit, page }) => ({
                 products: [
                     {
                         id: 2,
@@ -62,7 +71,14 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
         };
 
         const res = await searchProducts(
-            { searchTerm: '  Cepillo  ', country: 'Chile', limit: 10, page: 1, sortBy: 'recent' },
+            {
+                searchTerm: '  Cepillo  ',
+                country: 'Chile',
+                limit: 10,
+                page: 1,
+                sortBy: 'recent',
+                financialParams: { desiredProfitCod: 12000 }
+            },
             { productSearchRepository }
         );
 
@@ -73,8 +89,31 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
             page: 1,
             sortBy: 'recent'
         });
-        expect(res.products[0].financialBreakdown.cod.suggestedPrice).toBe(38571.43);
+        expect(Object.keys(res.products[0]).sort()).toEqual([
+            'country',
+            'financialBreakdown',
+            'id',
+            'image',
+            'name',
+            'rawPrice',
+            'stock'
+        ]);
+        expect(res.products[0].dropiId).toBeUndefined();
+        expect(res.products[0].url).toBeUndefined();
+        expect(res.products[0].addedAt).toBeUndefined();
+        expect(res.products[0].financialBreakdown.cod.weightedProfit).toBe(12000);
         expect(res.totalMatches).toBe(1);
+    });
+
+    it('searchProducts rejects invalid financialParams before calling repository', async () => {
+        const productSearchRepository = { searchProducts: vi.fn() };
+        await expect(
+            searchProducts(
+                { searchTerm: 'cepillo', financialParams: { deliveryRatePctCod: 0 } },
+                { productSearchRepository }
+            )
+        ).rejects.toBeInstanceOf(ValidationError);
+        expect(productSearchRepository.searchProducts).not.toHaveBeenCalled();
     });
 
     it('searchProducts rejects wildcard-only or too-short terms and invalid sortBy', async () => {

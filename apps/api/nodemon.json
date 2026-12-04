@@ -1,0 +1,6 @@
+{
+    "watch": ["src", "../../packages/core/src"],
+    "ext": "js,json",
+    "ignore": ["tests/**", "**/*.test.js"],
+    "exec": "node --env-file-if-exists=.env src/main.js"
+}

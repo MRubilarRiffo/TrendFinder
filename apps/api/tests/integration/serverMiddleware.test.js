@@ -10,7 +10,7 @@ import { createGracefulShutdown } from '../../src/main.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiRoot = path.resolve(__dirname, '../..');
 
-describe('Server Middleware, 404, 500 Sanitization, and Entrypoint Lifecycle', () => {
+describe('Server Middleware, Config, Swagger, 404, 500 Sanitization, and Entrypoint Lifecycle', () => {
     const createMinimalRepos = (overrides = {}) => ({
         salesSnapshotRepository: {
             findSalesPerformance: vi.fn().mockResolvedValue({ snapshots: [], hasMore: false, isPrev: false })
@@ -40,6 +40,73 @@ describe('Server Middleware, 404, 500 Sanitization, and Entrypoint Lifecycle', (
         expect(res.body).toEqual({ success: false, error: 'Ruta no encontrada' });
         expect(res.headers['access-control-allow-origin']).toBe('*');
         expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+    });
+
+    it('exposes GET /api/config/financial-defaults with canonical defaults', async () => {
+        const app = createServer({ repositories: createMinimalRepos(), nodeEnv: 'test' });
+
+        const res = await request(app).get('/api/config/financial-defaults');
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({
+            success: true,
+            data: {
+                shippingCostPrepaid: 5000,
+                cpaPrepaid: 8000,
+                desiredProfitPrepaid: 8000,
+                commissionPctPrepaid: 0.06,
+                shippingCostCod: 8000,
+                cpaCod: 4000,
+                desiredProfitCod: 8000,
+                deliveryRatePctCod: 0.7,
+                failedShippingCostCod: 8000
+            }
+        });
+    });
+
+    it('serves OpenAPI 3.1 spec at /api/docs.json and Swagger UI at /api/docs/ in non-production without rate-limiting', async () => {
+        const blockingLimiter = (_req, res) =>
+            res.status(429).json({ status: 'failed', message: 'rate limited' });
+        const app = createServer({
+            repositories: createMinimalRepos(),
+            nodeEnv: 'development',
+            limiter: blockingLimiter
+        });
+
+        const specRes = await request(app).get('/api/docs.json');
+        expect(specRes.status).toBe(200);
+        expect(specRes.body.openapi).toBe('3.1.0');
+        expect(specRes.body.info.version).toBe('3.0.0');
+        expect(Object.keys(specRes.body.paths).sort()).toEqual([
+            '/api/config/financial-defaults',
+            '/api/products/latest',
+            '/api/products/search',
+            '/api/products/stats/{id}',
+            '/api/sales'
+        ]);
+
+        const uiRes = await request(app).get('/api/docs/');
+        expect(uiRes.status).toBe(200);
+        expect(uiRes.text).toContain('Swagger UI');
+
+        const apiRes = await request(app).get('/api/config/financial-defaults');
+        expect(apiRes.status).toBe(429);
+    });
+
+    it('disables Swagger in production by default unless enableSwagger is true', async () => {
+        const prodApp = createServer({
+            repositories: createMinimalRepos(),
+            nodeEnv: 'production'
+        });
+        expect((await request(prodApp).get('/api/docs.json')).status).toBe(404);
+        expect((await request(prodApp).get('/api/docs/')).status).toBe(404);
+
+        const prodWithSwagger = createServer({
+            repositories: createMinimalRepos(),
+            nodeEnv: 'production',
+            enableSwagger: true
+        });
+        expect((await request(prodWithSwagger).get('/api/docs.json')).status).toBe(200);
+        expect((await request(prodWithSwagger).get('/api/docs/')).status).toBe(200);
     });
 
     it('sanitizes unexpected 500 database errors in production mode', async () => {

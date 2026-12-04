@@ -75,20 +75,35 @@ describe('ProductDetails Page (MSW Integration)', () => {
         expect(backLink).toHaveAttribute('href', '/');
     });
 
-    it('permite cambiar el periodo histórico de ventas y recalcular parámetros financieros', async () => {
+    it('preserva los inputs del simulador durante la recarga y actualiza los precios recalculados', async () => {
         const user = userEvent.setup();
         const capturedUrls = [];
+        let resolveRecalculation;
+        let callCount = 0;
 
         server.use(
-            http.get('*/api/products/stats/:id', ({ params, request }) => {
+            http.get('*/api/products/stats/:id', async ({ params, request }) => {
+                callCount += 1;
                 capturedUrls.push(request.url);
+                const url = new URL(request.url);
+                const deliveryRate = url.searchParams.get('deliveryRatePctCod');
+
+                if (callCount === 3) {
+                    await new Promise((resolve) => {
+                        resolveRecalculation = resolve;
+                    });
+                }
+
+                const isCustomRate = deliveryRate === '0.8';
                 return HttpResponse.json({
                     success: true,
                     period: { startDate: '2026-03-01', endDate: '2026-03-07' },
                     data: {
                         ...mockProductStats,
                         productId: params.id,
-                        dropiId: params.id
+                        dropiId: params.id,
+                        suggestedPriceCod: isCustomRate ? '$ 70.000' : mockProductStats.suggestedPriceCod,
+                        unitProfitCod: isCustomRate ? '$ 13.000' : mockProductStats.unitProfitCod
                     }
                 });
             })
@@ -110,14 +125,26 @@ describe('ProductDetails Page (MSW Integration)', () => {
             expect(screen.getByText(/Historial de Ventas \(7 Días\)/i)).toBeInTheDocument();
         });
 
-        const deliveryRateInput = screen.getByLabelText(/Efectividad Entrega/i);
+        const deliveryRateInput = await screen.findByLabelText(/Efectividad Entrega/i);
         await user.clear(deliveryRateInput);
         await user.type(deliveryRateInput, '80');
         await user.click(screen.getByRole('button', { name: /Recalcular Precios/i }));
 
         await waitFor(() => {
             expect(capturedUrls.some((url) => url.includes('deliveryRatePctCod=0.8'))).toBe(true);
+            expect(screen.getByLabelText(/Recalculando estadísticas del producto/i)).toBeInTheDocument();
         });
+
+        // El panel financiero permanece montado y preserva el valor editado mientras carga
+        expect(screen.getByLabelText(/Efectividad Entrega/i)).toHaveValue(80);
+
+        resolveRecalculation();
+
+        await waitFor(() => {
+            expect(screen.getByText('$ 70.000')).toBeInTheDocument();
+            expect(screen.getByText('$ 13.000')).toBeInTheDocument();
+        });
+        expect(screen.getByLabelText(/Efectividad Entrega/i)).toHaveValue(80);
     });
 
     it('muestra el estado de error y botón para volver al inicio cuando el producto no existe', async () => {

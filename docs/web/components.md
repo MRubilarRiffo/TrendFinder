@@ -80,18 +80,22 @@ Ubicado en `web/src/components/domain/SmartBadges/`. Renderiza píldoras pastel 
 > [!NOTE]
 > El puntaje numérico de **DropScore** (`0–100`) y su clasificación semántica (`85–100` Ganador, `80–84` Alto, `50–79` Medio, `0–49` Bajo) se muestran en tarjetas `StatCard` / celdas de `DataTable` en `Home.jsx` y en la cabecera de `ProductDetails.jsx` usando la paleta pastel de `StatusBadge`.
 
-### 3.2 `FinancialInputsPanel` (Simulador COD vs Prepago con `<Activity>`)
-Ubicado en `web/src/components/domain/FinancialInputsPanel/`. Permite personalizar costos logísticos y publicitarios en dos modelos independientes:
-1. **Pago Anticipado (Prepago)**: `shippingCostPrepaid` ($5.000), `cpaPrepaid` ($8.000), `desiredProfitPrepaid` ($8.000), `commissionPctPrepaid` (6%).
-2. **Pago Contra Entrega (COD)**: `shippingCostCod` ($8.000), `cpaCod` ($4.000), `desiredProfitCod` ($8.000), `deliveryRatePctCod` (70%), `failedShippingCostCod` ($8.000).
-
-- Utiliza **`<Activity mode={isOpen ? 'visible' : 'hidden'}>`** de React 19.3.1 para contraer o expandir el panel sin desmontar el árbol ni perder los valores editados (`aria-expanded={isOpen}`).
-- Emplea `useId()` en los 9 campos y `useActionState` para emitir parámetros normalizados (`commissionPctPrepaid / 100`, `deliveryRatePctCod / 100`) hacia la vista padre mediante "Recalcular Precios", además de un botón para restablecer valores por defecto.
+### 3.2 `FinancialInputsPanel` (Simulador COD vs Prepago Guiado por API con `<Activity>`)
+Ubicado en `web/src/components/domain/FinancialInputsPanel/` (`FinancialInputsPanel.jsx`, `FinancialInputsPanel.module.css`, `constants.js`). Permite personalizar costos logísticos y publicitarios en dos modelos independientes sin hardcodear valores por defecto en el frontend:
+- **`constants.js`**: Define únicamente los metadatos declarativos de campos (`PREPAID_FIELD_CONFIGS` y `COD_FIELD_CONFIGS`) con placeholders neutros y límites HTML (`min="0"`, `min="0"` / `max="99.9"` en `commissionPctPrepaid`, `min="1"` / `max="100"` en `deliveryRatePctCod`).
+- **Carga desde API (`getFinancialDefaults`)**: Al montar consulta `GET /api/config/financial-defaults` con `AbortController`:
+  - Mientras carga muestra `<SkeletonLoader variant="card" count={2} />`.
+  - Si falla muestra un mensaje de alerta (`role="alert"`) con un botón `Reintentar`.
+  - Al recibir los 9 parámetros canónicos (`shippingCostPrepaid`, `cpaPrepaid`, `desiredProfitPrepaid`, `commissionPctPrepaid`, `shippingCostCod`, `cpaCod`, `desiredProfitCod`, `deliveryRatePctCod`, `failedShippingCostCod`), convierte decimales a porcentajes editables (`Math.round(value * 10000) / 100`).
+- **Preservación de Estado y Envío**:
+  - Utiliza **`<Activity mode={isOpen ? 'visible' : 'hidden'}>`** de React 19.3.1 para contraer o expandir el panel sin desmontar el árbol ni perder los valores editados (`aria-expanded={isOpen}`). En `ProductDetails.jsx`, el panel también permanece montado mientras se recalculan estadísticas o cambia el periodo.
+  - Emplea `useId()` en los 9 campos y `useActionState` para emitir parámetros normalizados (`commissionPctPrepaid / 100`, `deliveryRatePctCod / 100`) hacia la vista padre mediante "Recalcular Precios", además del botón "Restablecer Defaults" que emite `{ ...apiDefaults }`.
 
 ### 3.3 `ProductSearch` (Buscador Reactivo)
 Ubicado en `web/src/components/domain/ProductSearch/`.
 - Formulario `role="search"` con `useActionState`, los 7 países Dropi + `Todos los países`, 6 criterios de ordenamiento y validación mínima de 2 caracteres (`role="alert"`).
-- Presenta los resultados en tarjetas Soft-UI (`Costo`, `Sug. COD`, `Ganancia COD`, `Anticipado`, `Ganancia Ant.`, píldora de stock y enlace `/product/:id`) con paginación por página (`Anterior` / `Siguiente`, `Página X de Y`) llamando exclusivamente a `searchProducts` de `src/services/trendFinder.js`.
+- Observa la prop `financialParams` (omitiendo el montaje inicial mediante ref) para recalcular automáticamente la búsqueda activa (`hasSearched && activeQuery.trim().length >= 2`) usando `startTransition`.
+- Presenta los resultados en tarjetas Soft-UI enlazadas a `/product/${product.productId}` (`Costo`, `Sug. COD`, `Ganancia COD`, `Anticipado`, `Ganancia Ant.` y píldora de stock) con paginación por página (`Anterior` / `Siguiente`, `Página X de Y`) llamando exclusivamente a `searchProducts` de `src/services/trendFinder.js`.
 
 ### 3.4 Gráfica Unificada de Tendencias: `LineChart`
 Ubicada en `web/src/components/domain/LineChart/` (`LineChart.jsx`, `LineChart.module.css`, `chartUtils.js`):

@@ -93,14 +93,22 @@ const api = axios.create({
 ```
 
 ### Funciones Exportadas
-1. **`getTrendingProducts(days, country, sortBy, cursor, financialParams = null, options = {})`**:
+1. **`getFinancialDefaults(options = {})`**:
+   - Consulta `GET /api/config/financial-defaults` (con soporte `AbortSignal`) para obtener los 9 parámetros financieros canónicos por defecto desde `@trendfinder/core` sin duplicarlos ni hardcodearlos en el cliente.
+2. **`getTrendingProducts(days, country, sortBy, cursor, financialParams = null, options = {})`**:
    - Consulta `GET /api/sales` con paginación por cursor (`prevCursor`, `nextCursor`) y ventana `days` (`1`, `7` o `30`).
-2. **`getLatestProducts(financialParams = null, options = {})`**:
-   - Consulta `GET /api/products/latest` para obtener las incorporaciones más recientes del catálogo.
-3. **`getProductStats(productId, startDate, endDate, country, financialParams = null, options = {})`**:
+3. **`getLatestProducts(options = {})`**:
+   - Consulta `GET /api/products/latest` para obtener las incorporaciones más recientes del catálogo (proyección mínima sin parámetros financieros).
+4. **`getProductStats(productId, startDate, endDate, country, financialParams = null, options = {})`**:
    - Consulta `GET /api/products/stats/:id` con historial diario winsorizado, DropScore y desglose COD/Prepago.
-4. **`searchProducts(query, { country, page, limit, sortBy, financialParams, signal } = {})`**:
-   - Consulta `GET /api/products/search` con paginación tradicional por página y soporte de cancelación mediante `AbortSignal`.
+5. **`searchProducts(query, { country, page, limit, sortBy, financialParams, signal } = {})`**:
+   - Consulta `GET /api/products/search` con paginación tradicional por página, recálculo financiero opcional y cancelación mediante `AbortSignal`.
+
+### Flujo de Defaults y Recálculo en Vistas
+- **`FinancialInputsPanel`**: Obtiene los valores iniciales vía `getFinancialDefaults({ signal })` al montar (mostrando `SkeletonLoader` durante la carga y alerta + botón `Reintentar` ante error) y emite parámetros normalizados al usuario al enviar o restablecer (`{ ...apiDefaults }`).
+- **`Home.jsx`**: Carga `getLatestProducts` independientemente de `financialParams` (renderizando `{product.price}` directamente) y sincroniza `financialParams` con `ProductSearch` y `getTrendingProducts` (`DataTable` con clave `product.productId || index`).
+- **`ProductDetails.jsx`**: Mantiene la barra superior y `FinancialInputsPanel` montados durante recálculos y cambios de periodo (`loading && productData`), renderizando `<SkeletonLoader>` debajo para preservar intactas las entradas del usuario.
+- **`ProductSearch.jsx`**: Observa cambios en `financialParams` (omitiendo el montaje inicial mediante ref) para disparar `startTransition(() => dispatchSearch(...))` cuando existe una búsqueda activa (`hasSearched && activeQuery.trim().length >= 2`).
 
 ---
 

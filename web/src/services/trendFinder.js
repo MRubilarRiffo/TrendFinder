@@ -28,6 +28,24 @@ const appendFinancialParams = (params, financialParams) => {
 };
 
 /**
+ * Obtiene los valores financieros por defecto canónicos desde la API.
+ * @param {Object} [options] - Opciones adicionales de la solicitud (signal).
+ * @returns {Promise<Object>} Configuración financiera por defecto o fallback controlado.
+ */
+export const getFinancialDefaults = async (options = {}) => {
+    try {
+        const requestConfig = options.signal ? { signal: options.signal } : undefined;
+        const { data } = await api.get('config/financial-defaults', requestConfig);
+        return data;
+    } catch (error) {
+        if (!axios.isCancel(error)) {
+            console.error('Error al obtener parámetros financieros por defecto:', error);
+        }
+        return { success: false, data: null };
+    }
+};
+
+/**
  * Obtiene la lista paginada de productos en tendencia para una ventana de días.
  * @param {number|string} days - Ventana temporal (1, 7 o 30 días).
  * @param {string|null} country - País de Dropi a filtrar.
@@ -69,16 +87,14 @@ export const getTrendingProducts = async (
 
 /**
  * Obtiene los productos añadidos recientemente al catálogo.
- * @param {Object|null} financialParams - Parámetros financieros para recalcular precios.
  * @param {Object} [options] - Opciones adicionales (limit, country, signal).
  * @returns {Promise<Object>} Respuesta de la API con el listado de últimos productos.
  */
-export const getLatestProducts = async (financialParams = null, options = {}) => {
+export const getLatestProducts = async (options = {}) => {
     try {
         const params = new URLSearchParams();
         params.append('limit', String(options.limit ?? 20));
         if (options.country) params.append('country', options.country);
-        appendFinancialParams(params, financialParams);
 
         const requestConfig = options.signal ? { signal: options.signal } : undefined;
         const { data } = await api.get(`products/latest?${params.toString()}`, requestConfig);

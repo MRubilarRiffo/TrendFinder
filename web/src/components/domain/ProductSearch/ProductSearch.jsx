@@ -1,4 +1,4 @@
-import { startTransition, useActionState, useId, useRef, useState } from 'react';
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
     FiAlertCircle,
@@ -70,6 +70,14 @@ const ProductSearch = ({ financialParams = null }) => {
 
     const resultsRef = useRef(null);
     const abortControllerRef = useRef(null);
+    const isFirstFinancialEffectRef = useRef(true);
+    const latestSearchContextRef = useRef({
+        hasSearched: false,
+        activeQuery: '',
+        country: '',
+        sortBy: 'recent',
+        page: 1
+    });
 
     const [searchState, dispatchSearch, isPending] = useActionState(async (prevState, payload) => {
         if (payload?.type === 'close') {
@@ -148,6 +156,42 @@ const ProductSearch = ({ financialParams = null }) => {
             };
         }
     }, INITIAL_SEARCH_STATE);
+
+    useEffect(() => {
+        latestSearchContextRef.current = {
+            hasSearched: searchState.hasSearched,
+            activeQuery: searchState.activeQuery,
+            country,
+            sortBy,
+            page: searchState.page
+        };
+    });
+
+    useEffect(() => {
+        if (isFirstFinancialEffectRef.current) {
+            isFirstFinancialEffectRef.current = false;
+            return;
+        }
+
+        const {
+            hasSearched: isActiveSearch,
+            activeQuery: currentQuery,
+            country: currentCountry,
+            sortBy: currentSort,
+            page: currentPage
+        } = latestSearchContextRef.current;
+
+        if (isActiveSearch && currentQuery.trim().length >= 2) {
+            startTransition(() => {
+                dispatchSearch({
+                    query: currentQuery,
+                    country: currentCountry,
+                    sortBy: currentSort,
+                    page: currentPage
+                });
+            });
+        }
+    }, [financialParams, dispatchSearch]);
 
     const handleQueryChange = (event) => {
         setQuery(event.target.value);

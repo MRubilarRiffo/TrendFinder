@@ -105,10 +105,88 @@ describe('getSalesPerformance useCase (Unit - In-Memory Repos)', () => {
         expect(result.isPrev).toBe(false);
         expect(result.rows).toHaveLength(1);
         expect(result.rows[0].id).toBe(11);
-        expect(result.rows[0].product.name).toBe('Cepillo Alisador');
+        expect(result.rows[0].product).toEqual({
+            id: 101,
+            name: 'Cepillo Alisador',
+            country: 'Chile',
+            image: 'img.jpg',
+            url: 'https://dropi.cl/101',
+            rawPrice: 15000,
+            stock: 40
+        });
+        expect(result.rows[0].product.dropiId).toBeUndefined();
         expect(result.rows[0].metrics.hasLowStock).toBe(true);
         expect(result.rows[0].metrics.dropScore).toBeGreaterThanOrEqual(0);
         expect(result.rows[0].financialBreakdown.cod.weightedProfit).toBe(8000);
+    });
+
+    it('recalculates financialBreakdown and dropScore with custom financialParams in snapshot & custom range while preserving snapshot sort metrics', async () => {
+        const snapshotProduct = {
+            id: 101,
+            name: 'Cepillo Alisador',
+            country: 'Chile',
+            image: 'img.jpg',
+            sale_price: '15000.00',
+            url: 'https://dropi.cl/101',
+            Stock: { quantity: 40 }
+        };
+        const repos = createInMemoryRepos({
+            snapshots: [
+                {
+                    id: 11,
+                    ProductId: 101,
+                    periodDays: 7,
+                    totalQuantitySold: 20,
+                    totalProfit: 100000,
+                    totalRevenue: 300000,
+                    performanceRate: 33.33,
+                    trendGrowth: 50,
+                    breakoutScore: 0,
+                    isBreakout: false,
+                    dailySales: [2, 3, 2, 3, 4, 3, 3],
+                    calculatedAt: new Date('2026-06-10T00:00:00Z'),
+                    Product: snapshotProduct
+                }
+            ],
+            sales: [
+                {
+                    id: 1,
+                    ProductId: 101,
+                    quantitySold: 20,
+                    saleDate: new Date('2026-06-08T12:00:00Z'),
+                    Product: { ...snapshotProduct, suggested_price: '25000.00' }
+                }
+            ]
+        });
+
+        const customParams = { desiredProfitCod: 30000, cpaCod: 10000, deliveryRatePctCod: 0.5 };
+        const defaultSnap = await getSalesPerformance({ days: 7 }, repos);
+        const customSnap = await getSalesPerformance({ days: 7, financialParams: customParams }, repos);
+
+        expect(customSnap.rows[0].metrics.totalProfit).toBe(100000);
+        expect(customSnap.rows[0].metrics.performanceRate).toBe(33.33);
+        expect(customSnap.rows[0].financialBreakdown.cod.weightedProfit).toBe(30000);
+        expect(customSnap.rows[0].metrics.dropScore).toBeGreaterThan(defaultSnap.rows[0].metrics.dropScore);
+
+        const customRange = await getSalesPerformance(
+            {
+                startDate: '2026-06-07',
+                endDate: '2026-06-09',
+                financialParams: customParams
+            },
+            repos
+        );
+        expect(customRange.rows[0].financialBreakdown.cod.weightedProfit).toBe(30000);
+        expect(customRange.rows[0].product.dropiId).toBeUndefined();
+    });
+
+    it('rejects invalid financialParams before calling any repository', async () => {
+        const repos = createInMemoryRepos();
+        await expect(
+            getSalesPerformance({ days: 7, financialParams: { commissionPctPrepaid: 1 } }, repos)
+        ).rejects.toBeInstanceOf(ValidationError);
+        expect(repos.salesSnapshotRepository.findSalesPerformance).not.toHaveBeenCalled();
+        expect(repos.salesRepository.findSalesByDateRange).not.toHaveBeenCalled();
     });
 
     it('returns empty rows for standard period without falling back to ProductSale repo', async () => {

@@ -1,4 +1,8 @@
 import { ValidationError } from '@trendfinder/core/domain/errors/ValidationError.js';
+import {
+    FINANCIAL_PARAM_KEYS,
+    parseFinancialParams
+} from '@trendfinder/core/domain/math/financialCalculations.js';
 import { parseIsoDateUtc } from '@trendfinder/core/domain/useCases/shared/validators.js';
 
 export const CANONICAL_COUNTRIES = {
@@ -149,4 +153,24 @@ export const validateSortKey = (sortBy, allowedKeys, defaultKey) => {
         );
     }
     return sortBy;
+};
+
+/**
+ * Extrae únicamente las 9 claves financieras canónicas de la query HTTP y delega
+ * la validación estricta de límites al dominio (lanza ValidationError ante valores inválidos).
+ *
+ * @param {object} [query={}] - Objeto req.query recibido por HTTP.
+ * @returns {object} Parámetros financieros normalizados y validados para Prepago y COD.
+ */
+export const validateFinancialParams = (query = {}) => {
+    const source = query && typeof query === 'object' ? query : {};
+    const extracted = {};
+
+    for (const key of FINANCIAL_PARAM_KEYS) {
+        if (Object.hasOwn(source, key)) {
+            extracted[key] = source[key];
+        }
+    }
+
+    return parseFinancialParams(extracted);
 };

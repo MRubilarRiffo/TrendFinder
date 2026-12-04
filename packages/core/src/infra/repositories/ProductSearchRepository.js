@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { clampLimit } from '../../domain/useCases/shared/validators.js';
+import { primaryImageAttribute } from './sqlProjections.js';
 
 /**
  * Divide una cadena de búsqueda en tokens seguros neutralizando comodines SQL LIKE.
@@ -70,9 +71,10 @@ const buildSearchWhereClause = ({ searchTerm, country }) => {
  * Adaptador de persistencia para búsqueda tokenizada y paginada de productos.
  */
 export class ProductSearchRepository {
-    constructor({ Product, Stock }) {
+    constructor({ Product, Stock, sequelize }) {
         this.Product = Product;
         this.Stock = Stock;
+        this.sequelize = sequelize;
     }
 
     /**
@@ -94,6 +96,13 @@ export class ProductSearchRepository {
         const order = ORDER_MAP[sortBy] || ORDER_MAP.recent;
 
         const { count, rows } = await this.Product.findAndCountAll({
+            attributes: [
+                'id',
+                'name',
+                'country',
+                'sale_price',
+                primaryImageAttribute(this.sequelize, 'Product')
+            ],
             where: whereClause,
             include: [
                 {

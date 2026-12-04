@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { clampLimit } from '../../domain/useCases/shared/validators.js';
+import { primaryImageAttribute } from './sqlProjections.js';
 
 const buildCursorWhereClause = (orderColumn, cursorData) => {
     if (!cursorData) return null;
@@ -51,6 +52,18 @@ export class SalesSnapshotRepository {
         }
 
         const snapshots = await this.SalesSnapshot.findAll({
+            attributes: [
+                'id',
+                'totalQuantitySold',
+                'totalRevenue',
+                'totalProfit',
+                'performanceRate',
+                'trendGrowth',
+                'breakoutScore',
+                'isBreakout',
+                'dailySales',
+                'calculatedAt'
+            ],
             where: whereSnapshot,
             include: [
                 {
@@ -59,11 +72,9 @@ export class SalesSnapshotRepository {
                         'id',
                         'name',
                         'country',
-                        'image',
                         'sale_price',
-                        'suggested_price',
                         'url',
-                        'dropiId'
+                        primaryImageAttribute(this.sequelize, 'Product')
                     ],
                     where: whereProduct,
                     include: [{ model: this.Stock, attributes: ['quantity'] }]

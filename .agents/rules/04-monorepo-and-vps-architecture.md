@@ -29,9 +29,12 @@ Esta regla define los límites arquitectónicos obligatorios del monorepo **Tren
 2. **Infraestructura / Driven Adapters (`packages/core/src/infra/`)**:
    - **Única base de datos**: Sequelize v6 + **PostgreSQL 19** (`pg` + `pg-hstore`, puerto `5432`, pool `max: 10, min: 0`, `DB_SSL` opcional) en todos los entornos (producción, desarrollo y tests de integración vía `.env.test` con `trendfinder_test`). Sin SQLite ni dualidad de dialectos.
    - 6 tablas compatibles con Dropi (`Products`, `Stocks`, `Categories`, `ProductCategory`, `ProductSales`, `SalesSnapshots`) + tabla `WorkerRuns` (reemplaza `bot_state.json`).
+   - **Proyección mínima DB/API**: Los 5 repositorios de consulta (`ProductCatalogueRepository`, `ProductSearchRepository`, `ProductPerformanceRepository`, `SalesSnapshotRepository`, `SalesRepository`) seleccionan únicamente las columnas requeridas y extraen la imagen principal única desde SQL mediante `primaryImageAttribute` (`packages/core/src/infra/repositories/sqlProjections.js` usando `NULLIF(BTRIM(SPLIT_PART("<alias>"."image", ',', 1)), '')`).
    - Registro explícito de modelos y relaciones en `database.js` (sin `fs.readdirSync`).
 3. **Driving Adapter HTTP (`apps/api/`)**:
-   - Expone exactamente `GET /api/sales`, `GET /api/products/search`, `GET /api/products/latest` y `GET /api/products/stats/:id`.
+   - Expone exactamente `GET /api/config/financial-defaults`, `GET /api/sales`, `GET /api/products/search`, `GET /api/products/latest` y `GET /api/products/stats/:id`.
+   - **Documentación OpenAPI / Swagger**: `apps/api/src/docs/openApiSpec.js` (OpenAPI `3.1.0`) servido en `/api/docs` (Swagger UI) y `/api/docs.json` (sin rate limiter; habilitado fuera de producción o cuando `ENABLE_SWAGGER=true` / `enableSwagger`).
+   - **Recarga en desarrollo**: `apps/api/nodemon.json` observa `src` y `../../packages/core/src` para `npm --workspace=@trendfinder/api run dev`.
    - **`GET /api/sales` sin fallback silencioso**:
      - Con `days` $\in \{1, 7, 30\}$ lee **estrictamente** de `SalesSnapshots`.
      - Con `startDate` + `endDate` lee **estrictamente** de `ProductSales`.

@@ -1,7 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../test/server.js';
-import { getTrendingProducts, getLatestProducts, getProductStats, searchProducts } from '../trendFinder.js';
+import {
+    getFinancialDefaults,
+    getTrendingProducts,
+    getLatestProducts,
+    getProductStats,
+    searchProducts
+} from '../trendFinder.js';
 
 describe('trendFinder API Service (MSW)', () => {
     it('lanza error explícito si falta la variable obligatoria VITE_API_URL', async () => {
@@ -43,12 +49,76 @@ describe('trendFinder API Service (MSW)', () => {
         consoleSpy.mockRestore();
     });
 
-    it('getLatestProducts obtiene los productos más recientes y soporta filtro opcional de país', async () => {
-        const response = await getLatestProducts(null, { country: 'Colombia', limit: 10 });
+    it('getFinancialDefaults obtiene los parámetros financieros por defecto desde /api/config/financial-defaults', async () => {
+        const response = await getFinancialDefaults();
+
+        expect(response.success).toBe(true);
+        expect(response.data).toEqual({
+            shippingCostPrepaid: 5000,
+            cpaPrepaid: 8000,
+            desiredProfitPrepaid: 8000,
+            commissionPctPrepaid: 0.06,
+            shippingCostCod: 8000,
+            cpaCod: 4000,
+            desiredProfitCod: 8000,
+            deliveryRatePctCod: 0.7,
+            failedShippingCostCod: 8000
+        });
+    });
+
+    it('getFinancialDefaults retorna fallback controlado { success: false, data: null } ante error o cancelación', async () => {
+        server.use(
+            http.get('*/api/config/financial-defaults', () => {
+                return HttpResponse.json({ success: false }, { status: 500 });
+            })
+        );
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const errorResponse = await getFinancialDefaults();
+        expect(errorResponse).toEqual({ success: false, data: null });
+
+        const controller = new AbortController();
+        controller.abort();
+        const abortedResponse = await getFinancialDefaults({ signal: controller.signal });
+        expect(abortedResponse).toEqual({ success: false, data: null });
+
+        consoleSpy.mockRestore();
+    });
+
+    it('getLatestProducts obtiene los productos más recientes y soporta filtro opcional de país sin parámetros financieros', async () => {
+        const capturedUrls = [];
+        server.use(
+            http.get('*/api/products/latest', ({ request }) => {
+                capturedUrls.push(request.url);
+                return HttpResponse.json({
+                    success: true,
+                    totalReturned: 1,
+                    data: [
+                        {
+                            productId: 'prod-201',
+                            name: 'Humidificador Ultrasónico LED',
+                            country: 'Colombia',
+                            price: '$ 32.000',
+                            stock: 80,
+                            image: 'https://via.placeholder.com/200'
+                        }
+                    ]
+                });
+            })
+        );
+
+        const response = await getLatestProducts({
+            country: 'Colombia',
+            limit: 10,
+            financialParams: { deliveryRatePctCod: 0.9 }
+        });
 
         expect(response.success).toBe(true);
         expect(Array.isArray(response.data)).toBe(true);
         expect(response.data[0].name).toBe('Humidificador Ultrasónico LED');
+        expect(capturedUrls[0]).toContain('country=Colombia');
+        expect(capturedUrls[0]).toContain('limit=10');
+        expect(capturedUrls[0]).not.toContain('deliveryRatePctCod');
     });
 
     it('getLatestProducts retorna fallback controlado { success: false, data: [] } ante error', async () => {

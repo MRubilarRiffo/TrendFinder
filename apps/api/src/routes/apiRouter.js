@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createConfigRouter } from './configRoute.js';
 import { createSalesRouter } from './salesRoute.js';
 import { createProductsRouter } from './productsRoute.js';
 
@@ -13,6 +14,7 @@ import { createProductsRouter } from './productsRoute.js';
 export const createApiRouter = ({ repositories, limiter }) => {
     const router = Router();
 
+    router.use('/config', createConfigRouter({ limiter }));
     router.use('/sales', createSalesRouter({ repositories, limiter }));
     router.use('/products', createProductsRouter({ repositories, limiter }));
 

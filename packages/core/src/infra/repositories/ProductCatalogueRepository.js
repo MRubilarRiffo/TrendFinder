@@ -1,12 +1,14 @@
 import { clampLimit } from '../../domain/useCases/shared/validators.js';
+import { primaryImageAttribute } from './sqlProjections.js';
 
 /**
  * Adaptador de persistencia para consultar los productos más recientes del catálogo.
  */
 export class ProductCatalogueRepository {
-    constructor({ Product, Stock }) {
+    constructor({ Product, Stock, sequelize }) {
         this.Product = Product;
         this.Stock = Stock;
+        this.sequelize = sequelize;
     }
 
     /**
@@ -21,6 +23,13 @@ export class ProductCatalogueRepository {
         const whereClause = country ? { country } : {};
 
         return this.Product.findAll({
+            attributes: [
+                'id',
+                'name',
+                'country',
+                'sale_price',
+                primaryImageAttribute(this.sequelize, 'Product')
+            ],
             where: whereClause,
             include: [
                 {

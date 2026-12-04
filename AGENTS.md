@@ -17,7 +17,8 @@ TrendFinder/
 │       ├── 01-dropscore-and-financial-domain.md # Especificación matemática de DropScore y finanzas
 │       ├── 02-security-and-environment.md       # Secretos, --env-file nativo y exclusiones Git
 │       ├── 03-git-workflow.md                   # Verificación monorepo, SemVer y commits
-│       └── 04-monorepo-and-vps-architecture.md  # Fronteras hexagonales y despliegue VPS
+│       ├── 04-monorepo-and-vps-architecture.md  # Fronteras hexagonales y despliegue VPS
+│       └── 05-web-frontend.md                   # Frontend SPA, React 19.3.1 y Soft-UI v2.0
 ├── AGENTS.md                                    # Guía maestra del monorepo (este archivo)
 ├── package.json                                 # Workspaces (packages/*, apps/*) y scripts test:*
 ├── packages/
@@ -27,7 +28,8 @@ TrendFinder/
 ├── apps/
 │   ├── api/                                     # @trendfinder/api (Express 5 HTTP Driving Adapter)
 │   │   ├── AGENTS.md                            # 📖 Reglas específicas de la API REST
-│   │   └── README.md                            # Endpoints, desarrollo y despliegue PM2/systemd
+│   │   ├── README.md                            # Endpoints, Swagger, nodemon y despliegue PM2/systemd
+│   │   └── nodemon.json                         # Recarga local observando apps/api/src y packages/core/src
 │   └── workers/                                 # @trendfinder/workers (VPS Cron Driving Adapters)
 │       ├── AGENTS.md                            # 📖 Reglas específicas de scrapers/snapshots
 │       ├── README.md                            # Configuración fail-fast y ejecución manual/cron
@@ -50,12 +52,12 @@ TrendFinder/
 ## 🏛️ Jerarquía de Agentes y Reglas
 
 1. **Nivel Raíz (Global)**:
-   - Este archivo (`AGENTS.md`) y `.agents/rules/01`..`04` definen el dominio de negocio, arquitectura hexagonal, seguridad, Git y despliegue VPS en todo el repositorio.
+   - Este archivo (`AGENTS.md`) y `.agents/rules/01`..`05` definen el dominio de negocio, arquitectura hexagonal, seguridad, Git, despliegue VPS y frontend SPA en todo el repositorio.
 2. **Por Paquete / Aplicación**:
-   - [`packages/core/AGENTS.md`](packages/core/AGENTS.md): Pureza de `src/domain/`, modelos Sequelize v6 para PostgreSQL 19 (6 tablas Dropi + `WorkerRuns`) y repositorios.
-   - [`apps/api/AGENTS.md`](apps/api/AGENTS.md): Express 5, validadores, cursores Base64 en capa HTTP, separación estricta `SalesSnapshots` vs `ProductSales` en `GET /api/sales`.
+   - [`packages/core/AGENTS.md`](packages/core/AGENTS.md): Pureza de `src/domain/`, parámetros financieros canónicos (`DEFAULT_FINANCIAL_PARAMS` + validación estricta sin alias), proyección mínima SQL con `primaryImageAttribute` (`SPLIT_PART`), modelos Sequelize v6 para PostgreSQL 19 (6 tablas Dropi + `WorkerRuns`) y repositorios.
+   - [`apps/api/AGENTS.md`](apps/api/AGENTS.md): Express 5, validadores estrictos (`validateFinancialParams`), `GET /api/config/financial-defaults`, OpenAPI/Swagger (`/api/docs`, `/api/docs.json`), `nodemon.json`, cursores Base64 en capa HTTP, separación estricta `SalesSnapshots` vs `ProductSales` en `GET /api/sales`.
    - [`apps/workers/AGENTS.md`](apps/workers/AGENTS.md): Concurrencia por Linux `flock` (cero `lockManager.js`, cero `*.lock` en JS, cero `bot_state.json`), fail-fast en `proxies.txt`/`tokens.txt` y túneles `HttpsProxyAgent`.
-   - [`web/AGENTS.md`](web/AGENTS.md): React 19 SPA, Vite, CSS Modules, Axios (`trendFinder.js`), Vitest + MSW y Playwright E2E.
+   - [`web/AGENTS.md`](web/AGENTS.md): React 19.3.1 SPA, Vite, CSS Modules, Axios (`trendFinder.js`), defaults guiados por API (`GET /api/config/financial-defaults`), Vitest + MSW y Playwright E2E.
 
 ---
 

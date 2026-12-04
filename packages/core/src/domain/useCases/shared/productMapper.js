@@ -4,6 +4,8 @@ import { calculateDropScore } from '../../math/salesCalculations.js';
 export const DECLINING_TREND_THRESHOLD = -50;
 export const LOW_STOCK_THRESHOLD = 50;
 
+const resolveStockQuantity = (product) => (product.Stock ? product.Stock.quantity : (product.stock ?? 0));
+
 /**
  * Calcula las banderas booleanas de estado comercial e inventario para un producto.
  *
@@ -27,31 +29,45 @@ export const buildProductStatusFlags = ({ trendGrowth, salePrice, country, stock
 };
 
 /**
- * Mapea un registro de producto a un elemento de catálogo con desglose financiero COD y Prepago.
+ * Mapea un producto de catálogo reciente con la proyección mínima sin cálculo financiero.
+ *
+ * @param {object} product - Entidad o registro de producto.
+ * @returns {{ id: number, name: string, country: string, image: string|null, rawPrice: number, stock: number }} Producto mínimo.
  */
-export const mapCatalogueProduct = (product) => {
-    const currentStock = product.Stock ? product.Stock.quantity : (product.stock ?? 0);
+export const mapLatestProduct = (product) => ({
+    id: product.id,
+    name: product.name,
+    country: product.country,
+    image: product.image,
+    rawPrice: parseFloat(product.sale_price) || 0,
+    stock: resolveStockQuantity(product)
+});
+
+/**
+ * Mapea un producto encontrado en búsqueda con su desglose financiero COD y Prepago.
+ *
+ * @param {object} product - Entidad o registro de producto.
+ * @param {object} [financialParams={}] - Parámetros financieros validados o sobrescrituras.
+ * @returns {object} Producto mínimo enriquecido con desglose financiero.
+ */
+export const mapSearchProduct = (product, financialParams = {}) => {
     const salePrice = parseFloat(product.sale_price) || 0;
-    const financial = calculateSuggestedPrices(salePrice, { country: product.country });
 
     return {
         id: product.id,
-        dropiId: product.dropiId,
         name: product.name,
         country: product.country,
         image: product.image,
         rawPrice: salePrice,
-        stock: currentStock,
-        url: product.url,
-        addedAt: product.createdAt,
-        financialBreakdown: financial
+        stock: resolveStockQuantity(product),
+        financialBreakdown: calculateSuggestedPrices(salePrice, financialParams)
     };
 };
 
 /**
  * Construye un objeto uniforme de desempeño de ventas a partir de métricas agregadas.
  *
- * @param {object} params - Métricas agregadas y entidad de producto.
+ * @param {object} params - Métricas agregadas, entidad de producto y parámetros financieros.
  * @returns {object} Fila de dominio con producto, métricas y desglose financiero.
  */
 export const buildSalesPerformanceRow = ({
@@ -66,10 +82,11 @@ export const buildSalesPerformanceRow = ({
     isBreakout,
     dailySales,
     calculatedAt,
-    periodDays
+    periodDays,
+    financialParams = {}
 }) => {
     const salePrice = parseFloat(product.sale_price) || 0;
-    const financial = calculateSuggestedPrices(salePrice, { country: product.country });
+    const financial = calculateSuggestedPrices(salePrice, financialParams);
     const dropScore = calculateDropScore({
         salePrice,
         suggestedPriceCod: financial.cod.suggestedPrice,
@@ -80,7 +97,7 @@ export const buildSalesPerformanceRow = ({
     });
 
     const trendGrowthVal = parseFloat(trendGrowth) || 0;
-    const stockQty = product.Stock ? product.Stock.quantity : 0;
+    const stockQty = resolveStockQuantity(product);
     const statusFlags = buildProductStatusFlags({
         trendGrowth: trendGrowthVal,
         salePrice,
@@ -92,7 +109,6 @@ export const buildSalesPerformanceRow = ({
         id: cursorId,
         product: {
             id: product.id,
-            dropiId: product.dropiId,
             name: product.name,
             country: product.country,
             image: product.image,

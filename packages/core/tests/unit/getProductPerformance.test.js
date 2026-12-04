@@ -56,6 +56,62 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         expect(result.metrics.maxDailySales).toBeLessThanOrEqual(15);
         expect(result.metrics.hasLowStock).toBe(true);
         expect(result.metrics.isHighTicket).toBe(true); // 25000 >= 20000 for Chile
+        expect(result.metrics.totalProfit).toBeUndefined();
+        expect(result.metrics.salesAverage).toBeUndefined();
+        expect(result.metrics.breakoutScore).toBeUndefined();
+        expect(Object.keys(result.metrics).sort()).toEqual([
+            'dropScore',
+            'hasLowStock',
+            'isBreakout',
+            'isDeclining',
+            'isHighTicket',
+            'maxDailySales',
+            'totalQuantitySold',
+            'totalRevenue',
+            'trendGrowthPercentage'
+        ]);
+    });
+
+    it('recalculates financialBreakdown and dropScore using custom financialParams and rejects invalid params up front', async () => {
+        const mockProduct = {
+            id: 1,
+            dropiId: 1001,
+            name: 'Silla Gamer',
+            country: 'Chile',
+            image: 'silla.jpg',
+            url: 'https://dropi.cl/1',
+            sale_price: 25000,
+            Stock: { quantity: 15 },
+            ProductSales: [{ quantitySold: 10, saleDate: new Date('2026-06-05T10:00:00Z') }]
+        };
+        const productPerformanceRepository = {
+            findProductPerformance: vi.fn(async () => [mockProduct])
+        };
+
+        const defaultRes = await getProductPerformance(
+            { productId: 1, startDate: '2026-06-01', endDate: '2026-06-05' },
+            { productPerformanceRepository }
+        );
+        const customRes = await getProductPerformance(
+            {
+                productId: 1,
+                startDate: '2026-06-01',
+                endDate: '2026-06-05',
+                financialParams: { desiredProfitCod: 35000, cpaCod: 10000, deliveryRatePctCod: 0.5 }
+            },
+            { productPerformanceRepository }
+        );
+
+        expect(customRes.financialBreakdown.cod.weightedProfit).toBe(35000);
+        expect(customRes.metrics.dropScore).toBeGreaterThan(defaultRes.metrics.dropScore);
+
+        await expect(
+            getProductPerformance(
+                { productId: 1, financialParams: { deliveryRatePctCod: 0 } },
+                { productPerformanceRepository }
+            )
+        ).rejects.toBeInstanceOf(ValidationError);
+        expect(productPerformanceRepository.findProductPerformance).toHaveBeenCalledTimes(2);
     });
 
     it('throws NotFoundError (404) when product does not exist', async () => {

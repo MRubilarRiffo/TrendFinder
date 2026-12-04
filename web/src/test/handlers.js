@@ -1,25 +1,85 @@
 import { http, HttpResponse } from 'msw';
 
+export const mockFinancialDefaults = {
+    shippingCostPrepaid: 5000,
+    cpaPrepaid: 8000,
+    desiredProfitPrepaid: 8000,
+    commissionPctPrepaid: 0.06,
+    shippingCostCod: 8000,
+    cpaCod: 4000,
+    desiredProfitCod: 8000,
+    deliveryRatePctCod: 0.7,
+    failedShippingCostCod: 8000
+};
+
+const formatMockCurrency = (amount) => {
+    const rounded = Math.round(Number(amount) || 0);
+    return `$ ${rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+};
+
+const parseQueryFinancialOverrides = (searchParams) => {
+    const overrides = {};
+    let hasCustomOverride = false;
+
+    for (const [key, defaultValue] of Object.entries(mockFinancialDefaults)) {
+        const raw = searchParams.get(key);
+        if (raw !== null && raw !== '') {
+            const parsed = Number(raw);
+            if (!Number.isNaN(parsed)) {
+                overrides[key] = parsed;
+                if (parsed !== defaultValue) {
+                    hasCustomOverride = true;
+                }
+                continue;
+            }
+        }
+        overrides[key] = defaultValue;
+    }
+
+    return { params: overrides, hasCustomOverride };
+};
+
+const computeDynamicPricing = (costPrice, searchParams, baseline) => {
+    const { params, hasCustomOverride } = parseQueryFinancialOverrides(searchParams);
+    if (!hasCustomOverride) {
+        return baseline;
+    }
+
+    const subtotalPrepaid =
+        costPrice + params.shippingCostPrepaid + params.cpaPrepaid + params.desiredProfitPrepaid;
+    const suggestedPrepaid = subtotalPrepaid / (1 - params.commissionPctPrepaid);
+    const profitPrepaid =
+        suggestedPrepaid -
+        costPrice -
+        params.shippingCostPrepaid -
+        params.cpaPrepaid -
+        suggestedPrepaid * params.commissionPctPrepaid;
+
+    const failRateCod = 1 - params.deliveryRatePctCod;
+    const weightedLossCod = (params.failedShippingCostCod + params.cpaCod) * failRateCod;
+    const deliveredProfitCod = (params.desiredProfitCod + weightedLossCod) / params.deliveryRatePctCod;
+    const suggestedCod = costPrice + params.shippingCostCod + params.cpaCod + deliveredProfitCod;
+
+    return {
+        suggestedPriceCod: formatMockCurrency(suggestedCod),
+        unitProfitCod: formatMockCurrency(deliveredProfitCod),
+        suggestedPricePrepaid: formatMockCurrency(suggestedPrepaid),
+        unitProfitPrepaid: formatMockCurrency(profitPrepaid)
+    };
+};
+
 export const mockTrendingProducts = [
     {
         productId: 'prod-101',
-        dropiId: 'dropi-101',
         name: 'Depiladora Láser IPL',
         country: 'Colombia',
         image: 'https://via.placeholder.com/200',
         url: 'https://dropi.co/products/101',
         price: '$ 45.000',
-        rawPrice: 45000,
         suggestedPriceCod: '$ 89.900',
-        rawSuggestedPriceCod: 89900,
         unitProfitCod: '$ 24.500',
-        rawUnitProfitCod: 24500,
         suggestedPricePrepaid: '$ 79.900',
-        rawSuggestedPricePrepaid: 79900,
         unitProfitPrepaid: '$ 21.000',
-        rawUnitProfitPrepaid: 21000,
-        suggestedPrice: '$ 89.900',
-        unitProfit: '$ 24.500',
         totalQuantitySold: 120,
         totalRevenue: '$ 10.788.000',
         totalProfit: '$ 2.940.000',
@@ -31,29 +91,20 @@ export const mockTrendingProducts = [
         isHighTicket: false,
         isDeclining: false,
         hasLowStock: false,
-        stock: 150,
         calculatedAt: '2026-03-07T12:00:00.000Z',
         dailySales: [10, 15, 20, 18, 25, 22, 30]
     },
     {
         productId: 'prod-102',
-        dropiId: 'dropi-102',
         name: 'Reloj Smartwatch Ultra',
         country: 'Chile',
         image: 'https://via.placeholder.com/200',
         url: 'https://dropi.co/products/102',
         price: '$ 12.000',
-        rawPrice: 12000,
         suggestedPriceCod: '$ 29.990',
-        rawSuggestedPriceCod: 29990,
         unitProfitCod: '$ 9.500',
-        rawUnitProfitCod: 9500,
         suggestedPricePrepaid: '$ 26.990',
-        rawSuggestedPricePrepaid: 26990,
         unitProfitPrepaid: '$ 8.000',
-        rawUnitProfitPrepaid: 8000,
-        suggestedPrice: '$ 29.990',
-        unitProfit: '$ 9.500',
         totalQuantitySold: 45,
         totalRevenue: '$ 1.349.550',
         totalProfit: '$ 427.500',
@@ -65,30 +116,24 @@ export const mockTrendingProducts = [
         isHighTicket: true,
         isDeclining: false,
         hasLowStock: true,
-        stock: 12,
         calculatedAt: '2026-03-07T12:00:00.000Z',
         dailySales: [2, 5, 8, 12, 10, 9, 8]
     }
 ];
 
+const TRENDING_COST_PRICES = {
+    'prod-101': 45000,
+    'prod-102': 12000
+};
+
 export const mockLatestProducts = [
     {
         productId: 'prod-201',
-        dropiId: 'dropi-201',
         name: 'Humidificador Ultrasónico LED',
         country: 'Colombia',
         price: '$ 32.000',
-        rawPrice: 32000,
-        suggestedPriceCod: '$ 74.900',
-        unitProfitCod: '$ 20.000',
-        suggestedPricePrepaid: '$ 64.900',
-        unitProfitPrepaid: '$ 18.500',
-        suggestedPrice: '$ 74.900',
-        unitProfit: '$ 20.000',
         stock: 80,
-        image: 'https://via.placeholder.com/200',
-        url: 'https://dropi.co/products/201',
-        addedAt: '2026-03-07T10:00:00.000Z'
+        image: 'https://via.placeholder.com/200'
     }
 ];
 
@@ -99,32 +144,22 @@ export const mockProductStats = {
     country: 'Colombia',
     image: 'https://via.placeholder.com/200',
     price: '$ 45.000',
-    rawPrice: 45000,
     stock: 150,
     dropScore: 88,
     isHighTicket: false,
     isDeclining: false,
     hasLowStock: false,
     suggestedPriceCod: '$ 89.900',
-    rawSuggestedPriceCod: 89900,
     unitProfitCod: '$ 24.500',
-    rawUnitProfitCod: 24500,
     suggestedPricePrepaid: '$ 79.900',
-    rawSuggestedPricePrepaid: 79900,
     unitProfitPrepaid: '$ 21.000',
-    rawUnitProfitPrepaid: 21000,
-    suggestedPrice: '$ 89.900',
-    unitProfit: '$ 24.500',
     url: 'https://dropi.co/products/999',
     salesInfo: {
         totalQuantitySold: 120,
         totalRevenue: '$ 10.788.000',
-        totalProfit: '$ 2.940.000',
-        salesAverage: 17.14,
         trendGrowthPercentage: 45.5,
         maxDailySales: 30,
-        isBreakout: false,
-        breakoutScore: 0
+        isBreakout: false
     },
     salesHistory: [
         { date: '2026-03-01', quantity: 10 },
@@ -138,6 +173,14 @@ export const mockProductStats = {
 };
 
 export const handlers = [
+    // GET /api/config/financial-defaults
+    http.get('*/api/config/financial-defaults', () => {
+        return HttpResponse.json({
+            success: true,
+            data: { ...mockFinancialDefaults }
+        });
+    }),
+
     // GET /api/sales
     http.get('*/api/sales', ({ request }) => {
         const url = new URL(request.url);
@@ -145,9 +188,21 @@ export const handlers = [
         const days = Number(url.searchParams.get('days')) || 7;
         const country = url.searchParams.get('country');
 
-        const filteredData = country
-            ? mockTrendingProducts.filter((item) => item.country === country)
-            : mockTrendingProducts;
+        const filteredData = (
+            country ? mockTrendingProducts.filter((item) => item.country === country) : mockTrendingProducts
+        ).map((item) => {
+            const pricing = computeDynamicPricing(
+                TRENDING_COST_PRICES[item.productId] ?? 45000,
+                url.searchParams,
+                {
+                    suggestedPriceCod: item.suggestedPriceCod,
+                    unitProfitCod: item.unitProfitCod,
+                    suggestedPricePrepaid: item.suggestedPricePrepaid,
+                    unitProfitPrepaid: item.unitProfitPrepaid
+                }
+            );
+            return { ...item, ...pricing };
+        });
 
         return HttpResponse.json({
             success: true,
@@ -178,11 +233,19 @@ export const handlers = [
     }),
 
     // GET /api/products/stats/:id
-    http.get('*/api/products/stats/:id', ({ params }) => {
+    http.get('*/api/products/stats/:id', ({ params, request }) => {
         const { id } = params;
         if (id === 'error-id') {
             return HttpResponse.json({ success: false, data: null }, { status: 404 });
         }
+
+        const url = new URL(request.url);
+        const pricing = computeDynamicPricing(45000, url.searchParams, {
+            suggestedPriceCod: mockProductStats.suggestedPriceCod,
+            unitProfitCod: mockProductStats.unitProfitCod,
+            suggestedPricePrepaid: mockProductStats.suggestedPricePrepaid,
+            unitProfitPrepaid: mockProductStats.unitProfitPrepaid
+        });
 
         return HttpResponse.json({
             success: true,
@@ -192,6 +255,7 @@ export const handlers = [
             },
             data: {
                 ...mockProductStats,
+                ...pricing,
                 productId: id,
                 dropiId: id
             }
@@ -222,27 +286,25 @@ export const handlers = [
             });
         }
 
+        const pricing = computeDynamicPricing(25000, url.searchParams, {
+            suggestedPriceCod: '$ 59.900',
+            unitProfitCod: '$ 15.000',
+            suggestedPricePrepaid: '$ 49.900',
+            unitProfitPrepaid: '$ 12.000'
+        });
+
         return HttpResponse.json({
             success: true,
             query,
             data: [
                 {
                     productId: 'search-1',
-                    dropiId: 'dropi-search-1',
                     name: `Producto con término ${query}`,
                     country: country || 'Colombia',
                     image: 'https://via.placeholder.com/200',
-                    url: 'https://dropi.co/products/search-1',
                     price: '$ 25.000',
-                    rawPrice: 25000,
-                    suggestedPriceCod: '$ 59.900',
-                    unitProfitCod: '$ 15.000',
-                    suggestedPricePrepaid: '$ 49.900',
-                    unitProfitPrepaid: '$ 12.000',
-                    suggestedPrice: '$ 59.900',
-                    unitProfit: '$ 15.000',
                     stock: 45,
-                    addedAt: '2026-03-07T09:00:00.000Z'
+                    ...pricing
                 }
             ],
             pagination: {

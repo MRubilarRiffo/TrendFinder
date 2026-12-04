@@ -30,7 +30,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
                 dropiId: 1001,
                 name: 'Masajeador Cervical Pro',
                 country: 'Colombia',
-                image: 'https://img.test/1001.jpg',
+                image: ' https://img.test/1001.jpg , https://img.test/1001-alt.jpg ',
                 sale_price: 45000,
                 suggested_price: 89900,
                 url: 'https://dropi.co/1001'
@@ -134,8 +134,8 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         return products;
     };
 
-    it('reads standard period (days=7) strictly from SalesSnapshots with full presenter fields', async () => {
-        await seedCatalogWithSnapshotsAndSales();
+    it('reads standard period (days=7) strictly from SalesSnapshots with exact minimal presenter fields and primary image', async () => {
+        const products = await seedCatalogWithSnapshotsAndSales();
 
         const res = await request(app).get('/api/sales?days=7&sortBy=profit');
 
@@ -146,35 +146,47 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         expect(res.body.data).toHaveLength(3);
 
         // Ordered by totalProfit DESC: prod[0] (2M), prod[2] (1.2M), prod[1] (600k)
-        expect(res.body.data.map((d) => d.dropiId)).toEqual([1001, 1003, 1002]);
+        expect(res.body.data.map((d) => d.productId)).toEqual([
+            products[0].id,
+            products[2].id,
+            products[1].id
+        ]);
 
         const first = res.body.data[0];
-        expect(first).toHaveProperty('productId');
-        expect(first).toHaveProperty('dropiId', 1001);
-        expect(first).toHaveProperty('price');
-        expect(first).toHaveProperty('rawPrice', 45000);
-        expect(first).toHaveProperty('suggestedPriceCod');
-        expect(first).toHaveProperty('unitProfitCod');
-        expect(first).toHaveProperty('rawSuggestedPriceCod');
-        expect(first).toHaveProperty('rawUnitProfitCod');
-        expect(first).toHaveProperty('suggestedPricePrepaid');
-        expect(first).toHaveProperty('unitProfitPrepaid');
-        expect(first).toHaveProperty('rawSuggestedPricePrepaid');
-        expect(first).toHaveProperty('rawUnitProfitPrepaid');
-        expect(first.suggestedPrice).toBe(first.suggestedPriceCod);
-        expect(first.unitProfit).toBe(first.unitProfitCod);
-        expect(first).toHaveProperty('totalQuantitySold', 100);
-        expect(first).toHaveProperty('totalRevenue');
-        expect(first).toHaveProperty('totalProfit');
-        expect(first).toHaveProperty('performanceRate', 80);
-        expect(first).toHaveProperty('trendGrowth', 40);
-        expect(first).toHaveProperty('breakoutScore', 10);
-        expect(first).toHaveProperty('dailySales');
-        expect(first).toHaveProperty('dropScore');
-        expect(first).toHaveProperty('isHighTicket', false);
-        expect(first).toHaveProperty('hasLowStock', false);
-        expect(first).toHaveProperty('isDeclining', false);
-        expect(first).toHaveProperty('isBreakout', false);
+        expect(Object.keys(first).sort()).toEqual([
+            'breakoutScore',
+            'calculatedAt',
+            'country',
+            'dailySales',
+            'dropScore',
+            'hasLowStock',
+            'image',
+            'isBreakout',
+            'isDeclining',
+            'isHighTicket',
+            'name',
+            'performanceRate',
+            'price',
+            'productId',
+            'suggestedPriceCod',
+            'suggestedPricePrepaid',
+            'totalProfit',
+            'totalQuantitySold',
+            'totalRevenue',
+            'trendGrowth',
+            'unitProfitCod',
+            'unitProfitPrepaid',
+            'url'
+        ]);
+        expect(first.image).toBe('https://img.test/1001.jpg');
+        expect(first.totalQuantitySold).toBe(100);
+        expect(first.performanceRate).toBe(80);
+        expect(first.trendGrowth).toBe(40);
+        expect(first.breakoutScore).toBe(10);
+        expect(first.isHighTicket).toBe(false);
+        expect(first.hasLowStock).toBe(false);
+        expect(first.isDeclining).toBe(false);
+        expect(first.isBreakout).toBe(false);
     });
 
     it('enforces zero silent fallback: empty SalesSnapshot (days=1) returns [] even when ProductSales exist', async () => {
@@ -191,7 +203,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
     });
 
     it('reads custom date range (startDate+endDate) strictly from ProductSales', async () => {
-        await seedCatalogWithSnapshotsAndSales();
+        const products = await seedCatalogWithSnapshotsAndSales();
 
         const res = await request(app).get('/api/sales?startDate=2026-06-08&endDate=2026-06-09&sortBy=sales');
 
@@ -201,14 +213,149 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         expect(res.body.startDate).toBe('2026-06-08');
         expect(res.body.endDate).toBe('2026-06-09');
         expect(res.body.data).toHaveLength(2);
-        expect(res.body.data[0].dropiId).toBe(1002);
+        expect(res.body.data[0].productId).toBe(products[1].id);
         expect(res.body.data[0].totalQuantitySold).toBe(999);
-        expect(res.body.data[1].dropiId).toBe(1003);
+        expect(res.body.data[1].productId).toBe(products[2].id);
         expect(res.body.data[1].totalQuantitySold).toBe(5);
     });
 
-    it('filters by normalized country and supports sortBy=breakout / trend / revenue', async () => {
+    it('recalculates suggested prices in both snapshot and custom range modes when financial params are provided', async () => {
         await seedCatalogWithSnapshotsAndSales();
+
+        const defaultSnap = await request(app).get('/api/sales?days=7&sortBy=profit');
+        const customSnap = await request(app).get(
+            '/api/sales?days=7&sortBy=profit&desiredProfitCod=22000&desiredProfitPrepaid=22000'
+        );
+
+        expect(customSnap.status).toBe(200);
+        expect(customSnap.body.data[0].suggestedPriceCod).not.toBe(
+            defaultSnap.body.data[0].suggestedPriceCod
+        );
+        expect(customSnap.body.data[0].unitProfitCod).not.toBe(defaultSnap.body.data[0].unitProfitCod);
+        expect(customSnap.body.data[0].suggestedPricePrepaid).not.toBe(
+            defaultSnap.body.data[0].suggestedPricePrepaid
+        );
+
+        const defaultCustomRange = await request(app).get(
+            '/api/sales?startDate=2026-06-08&endDate=2026-06-09&sortBy=sales'
+        );
+        const customRangeWithParams = await request(app).get(
+            '/api/sales?startDate=2026-06-08&endDate=2026-06-09&sortBy=sales&desiredProfitCod=22000&desiredProfitPrepaid=22000'
+        );
+
+        expect(customRangeWithParams.status).toBe(200);
+        expect(customRangeWithParams.body.data[0].suggestedPriceCod).not.toBe(
+            defaultCustomRange.body.data[0].suggestedPriceCod
+        );
+        expect(customRangeWithParams.body.data[0].unitProfitPrepaid).not.toBe(
+            defaultCustomRange.body.data[0].unitProfitPrepaid
+        );
+    });
+
+    it.each([
+        [
+            'shippingCostPrepaid',
+            10000,
+            {
+                suggestedPricePrepaid: '$\u00a075.532',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a073.571',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ],
+        [
+            'cpaPrepaid',
+            12000,
+            {
+                suggestedPricePrepaid: '$\u00a074.468',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a073.571',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ],
+        [
+            'desiredProfitPrepaid',
+            18000,
+            {
+                suggestedPricePrepaid: '$\u00a080.851',
+                unitProfitPrepaid: '$\u00a018.000',
+                suggestedPriceCod: '$\u00a073.571',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ],
+        [
+            'commissionPctPrepaid',
+            0.12,
+            {
+                suggestedPricePrepaid: '$\u00a075.000',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a073.571',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ],
+        [
+            'shippingCostCod',
+            15000,
+            {
+                suggestedPricePrepaid: '$\u00a070.213',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a080.571',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ],
+        [
+            'cpaCod',
+            11000,
+            {
+                suggestedPricePrepaid: '$\u00a070.213',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a083.571',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ],
+        [
+            'desiredProfitCod',
+            22000,
+            {
+                suggestedPricePrepaid: '$\u00a070.213',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a093.571',
+                unitProfitCod: '$\u00a022.000'
+            }
+        ],
+        [
+            'deliveryRatePctCod',
+            0.5,
+            {
+                suggestedPricePrepaid: '$\u00a070.213',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a085.000',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ],
+        [
+            'failedShippingCostCod',
+            18000,
+            {
+                suggestedPricePrepaid: '$\u00a070.213',
+                unitProfitPrepaid: '$\u00a08.000',
+                suggestedPriceCod: '$\u00a077.857',
+                unitProfitCod: '$\u00a08.000'
+            }
+        ]
+    ])(
+        'recalculates exact formatted prices on GET /api/sales when %s=%s',
+        async (paramKey, paramValue, expectedPricing) => {
+            await seedCatalogWithSnapshotsAndSales();
+
+            const res = await request(app).get(`/api/sales?days=7&sortBy=profit&${paramKey}=${paramValue}`);
+            expect(res.status).toBe(200);
+            expect(res.body.data[0]).toMatchObject(expectedPricing);
+        }
+    );
+
+    it('filters by normalized country and supports sortBy=breakout / trend / revenue', async () => {
+        const products = await seedCatalogWithSnapshotsAndSales();
 
         const byCountry = await request(app).get('/api/sales?days=7&country=chile');
         expect(byCountry.status).toBe(200);
@@ -220,25 +367,25 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
 
         const byBreakout = await request(app).get('/api/sales?days=7&sortBy=breakout');
         expect(byBreakout.status).toBe(200);
-        expect(byBreakout.body.data[0].dropiId).toBe(1002);
+        expect(byBreakout.body.data[0].productId).toBe(products[1].id);
     });
 
     it('supports Base64 cursor pagination forward and backward', async () => {
-        await seedCatalogWithSnapshotsAndSales();
+        const products = await seedCatalogWithSnapshotsAndSales();
 
-        // Page 1 (limit 2): [1001, 1003]
+        // Page 1 (limit 2): [products[0], products[2]]
         const page1 = await request(app).get('/api/sales?days=7&limit=2&sortBy=profit');
         expect(page1.status).toBe(200);
-        expect(page1.body.data.map((d) => d.dropiId)).toEqual([1001, 1003]);
+        expect(page1.body.data.map((d) => d.productId)).toEqual([products[0].id, products[2].id]);
         expect(page1.body.pagination.prevCursor).toBeNull();
         expect(page1.body.pagination.nextCursor).toEqual(expect.any(String));
 
-        // Page 2 (nextCursor): [1002]
+        // Page 2 (nextCursor): [products[1]]
         const page2 = await request(app).get(
             `/api/sales?days=7&limit=2&sortBy=profit&cursor=${encodeURIComponent(page1.body.pagination.nextCursor)}`
         );
         expect(page2.status).toBe(200);
-        expect(page2.body.data.map((d) => d.dropiId)).toEqual([1002]);
+        expect(page2.body.data.map((d) => d.productId)).toEqual([products[1].id]);
         expect(page2.body.pagination.nextCursor).toBeNull();
         expect(page2.body.pagination.prevCursor).toEqual(expect.any(String));
 
@@ -247,12 +394,12 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
             `/api/sales?days=7&limit=2&sortBy=profit&cursor=${encodeURIComponent(page2.body.pagination.prevCursor)}`
         );
         expect(backToPage1.status).toBe(200);
-        expect(backToPage1.body.data.map((d) => d.dropiId)).toEqual([1001, 1003]);
+        expect(backToPage1.body.data.map((d) => d.productId)).toEqual([products[0].id, products[2].id]);
         expect(backToPage1.body.pagination.prevCursor).toBeNull();
         expect(backToPage1.body.pagination.nextCursor).toEqual(expect.any(String));
     });
 
-    it('returns 400 ValidationError for invalid days, sortBy, country, limit, cursor, or date ranges', async () => {
+    it('returns 400 ValidationError for invalid days, sortBy, country, limit, cursor, date ranges, or financial params', async () => {
         const cases = [
             '/api/sales?days=15',
             '/api/sales?days=abc',
@@ -264,7 +411,11 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
             '/api/sales?startDate=2026-06-01',
             '/api/sales?endDate=2026-06-10',
             '/api/sales?startDate=2026-06-10&endDate=2026-06-01',
-            '/api/sales?startDate=2026-02-30&endDate=2026-03-01'
+            '/api/sales?startDate=2026-02-30&endDate=2026-03-01',
+            '/api/sales?days=7&shippingCostCod=-1',
+            '/api/sales?days=7&cpaPrepaid=10px',
+            '/api/sales?days=7&commissionPctPrepaid=1',
+            '/api/sales?days=7&deliveryRatePctCod=0'
         ];
 
         for (const url of cases) {

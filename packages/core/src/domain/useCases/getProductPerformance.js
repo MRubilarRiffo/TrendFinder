@@ -1,12 +1,11 @@
 import { NotFoundError } from '../errors/NotFoundError.js';
 import {
-    calculateSalesAverage,
     calculateTrendGrowth,
     calculateBreakoutMetrics,
     calculateDropScore,
     winsorizeDailySales
 } from '../math/salesCalculations.js';
-import { calculateSuggestedPrices } from '../math/financialCalculations.js';
+import { calculateSuggestedPrices, parseFinancialParams } from '../math/financialCalculations.js';
 import { buildProductStatusFlags } from './shared/productMapper.js';
 import {
     MS_PER_DAY,
@@ -103,22 +102,31 @@ const buildWinsorizedSalesHistory = (start, end, salesHistoryMap) => {
 /**
  * Calcula métricas integrales de desempeño e historial diario winsorizado para un producto.
  *
- * @param {object} [params={}] - Identificador del producto, rango de fechas y país opcional.
+ * @param {object} [params={}] - Identificador del producto, rango de fechas, país y parámetros financieros.
  * @param {object} deps - Repositorios inyectados.
  * @returns {Promise<object>} Detalle de producto, periodo, métricas, finanzas e historial diario.
  */
 export const getProductPerformance = async (
-    { productId, startDate = undefined, endDate = undefined, country = null, now = new Date() } = {},
+    {
+        productId,
+        startDate = undefined,
+        endDate = undefined,
+        country = null,
+        now = new Date(),
+        financialParams = {}
+    } = {},
     { productPerformanceRepository } = {}
 ) => {
     const validId = validatePositiveInteger(productId, 'productId');
+    const validatedFinancialParams = parseFinancialParams(financialParams);
+    const { start, end, daysEvaluated, midDateLimit } = resolveEvaluationPeriod(startDate, endDate, now);
+
     assertDependencyMethod(
         productPerformanceRepository,
         'findProductPerformance',
         'productPerformanceRepository'
     );
 
-    const { start, end, daysEvaluated, midDateLimit } = resolveEvaluationPeriod(startDate, endDate, now);
     const products = await productPerformanceRepository.findProductPerformance(validId, start, end, country);
 
     if (!products || products.length === 0) {
@@ -128,30 +136,20 @@ export const getProductPerformance = async (
     const product = products[0];
     const price = parseFloat(product.sale_price) || 0;
     const effectiveCountry = product.country || country;
-    const financial = calculateSuggestedPrices(price, { country: effectiveCountry });
+    const financial = calculateSuggestedPrices(price, validatedFinancialParams);
 
     const { totalQuantitySold, totalRevenue, recentSalesCount, oldSalesCount, salesHistoryMap } =
         aggregateProductSales(product.ProductSales, price, midDateLimit);
 
     const { salesHistory, maxDailySales } = buildWinsorizedSalesHistory(start, end, salesHistoryMap);
 
-    const salesAverage = calculateSalesAverage({
-        totalQuantitySold,
-        daysEvaluated,
-        productSales: product.ProductSales,
-        start,
-        end,
-        createdAt: product.createdAt
-    });
-
     const trendGrowth = calculateTrendGrowth(recentSalesCount, oldSalesCount);
-    const { isBreakout, breakoutScore } = calculateBreakoutMetrics(
+    const { isBreakout } = calculateBreakoutMetrics(
         recentSalesCount,
         oldSalesCount,
         Math.floor(daysEvaluated / 2)
     );
 
-    const totalProfitCod = totalQuantitySold * financial.cod.weightedProfit;
     const currentStock = product.Stock ? product.Stock.quantity : 0;
     const dropScore = calculateDropScore({
         salePrice: price,
@@ -189,11 +187,8 @@ export const getProductPerformance = async (
             ...statusFlags,
             trendGrowthPercentage: Math.round(trendGrowth),
             isBreakout,
-            breakoutScore,
             totalQuantitySold,
             totalRevenue,
-            totalProfit: totalProfitCod,
-            salesAverage,
             maxDailySales
         },
         financialBreakdown: financial,

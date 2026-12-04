@@ -1,4 +1,5 @@
 import { Op } from 'sequelize';
+import { primaryImageAttribute } from './sqlProjections.js';
 
 /**
  * Adaptador de persistencia para ingesta y analítica de ventas sobre ProductSales.
@@ -33,6 +34,7 @@ export class SalesRepository {
     async findSalesByDateRange({ startDate, endDate, country = null }) {
         const whereProduct = country ? { country } : undefined;
         return this.ProductSale.findAll({
+            attributes: ['ProductId', 'quantitySold', 'saleDate'],
             where: {
                 saleDate: {
                     [Op.gte]: startDate,
@@ -44,13 +46,12 @@ export class SalesRepository {
                     model: this.Product,
                     attributes: [
                         'id',
-                        'dropiId',
                         'name',
                         'country',
-                        'image',
                         'sale_price',
                         'suggested_price',
-                        'url'
+                        'url',
+                        primaryImageAttribute(this.sequelize, 'Product')
                     ],
                     where: whereProduct,
                     include: [

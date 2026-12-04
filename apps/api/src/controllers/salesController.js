@@ -7,6 +7,7 @@ import {
 import {
     validateCountry,
     validateDateRange,
+    validateFinancialParams,
     validateLimit,
     validatePositiveInt,
     validateSortKey
@@ -65,6 +66,7 @@ export const createSalesController = ({ salesSnapshotRepository, salesRepository
             const normalizedCountry = validateCountry(country);
             const limitInt = validateLimit(limit, { fallback: 10, max: 50 });
             const cursorData = decodeCursor(cursor);
+            const financialParams = validateFinancialParams(req.query);
 
             const performanceResponse = await getSalesPerformance(
                 {
@@ -72,7 +74,8 @@ export const createSalesController = ({ salesSnapshotRepository, salesRepository
                     country: normalizedCountry,
                     sortBy: validSortBy,
                     limit: limitInt,
-                    cursor: cursorData
+                    cursor: cursorData,
+                    financialParams
                 },
                 { salesSnapshotRepository, salesRepository }
             );

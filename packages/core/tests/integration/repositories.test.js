@@ -167,6 +167,8 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         });
         expect(latest).toHaveLength(1);
         expect(latest[0].name).toBe('Lámpara LED');
+        expect(latest[0].get('dropiId')).toBeUndefined();
+        expect(latest[0].get('url')).toBeUndefined();
 
         expect(extractSearchTokens('50%_off\\test')).toEqual(['50', 'off', 'test']);
 
@@ -179,6 +181,7 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         });
         expect(searchByName.totalMatches).toBe(1);
         expect(searchByName.products[0].id).toBe(p1.id);
+        expect(searchByName.products[0].get('dropiId')).toBeUndefined();
 
         const searchByDropiId = await repos.productSearchRepository.searchProducts({
             searchTerm: '302',
@@ -187,6 +190,87 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         });
         expect(searchByDropiId.totalMatches).toBe(1);
         expect(searchByDropiId.products[0].id).toBe(p2.id);
+    });
+
+    it('projects only primary image (first comma-separated trimmed value or null) across read repositories', async () => {
+        const pMulti = await db.Product.create({
+            dropiId: 401,
+            name: 'Producto Multi Imagen',
+            country: 'Colombia',
+            image: ' https://cdn.test/first.jpg , https://cdn.test/second.jpg ',
+            sale_price: 15000,
+            suggested_price: 30000,
+            url: 'https://dropi.co/401'
+        });
+        await db.Stock.create({ ProductId: pMulti.id, quantity: 20 });
+        await db.ProductSale.create({
+            ProductId: pMulti.id,
+            quantitySold: 3,
+            saleDate: new Date('2026-06-08T12:00:00Z')
+        });
+        await db.SalesSnapshot.create({
+            ProductId: pMulti.id,
+            periodDays: 7,
+            totalQuantitySold: 3,
+            totalProfit: 45000,
+            totalRevenue: 45000,
+            performanceRate: 100,
+            trendGrowth: 100,
+            breakoutScore: 0,
+            isBreakout: false,
+            calculatedAt: new Date('2026-06-10T00:00:00Z'),
+            dailySales: [0, 0, 0, 0, 0, 3, 0]
+        });
+
+        const pBlank = await db.Product.create({
+            dropiId: 402,
+            name: 'Producto Sin Imagen',
+            country: 'Colombia',
+            image: '   , https://cdn.test/ignored.jpg',
+            sale_price: 10000
+        });
+        await db.Stock.create({ ProductId: pBlank.id, quantity: 5 });
+
+        const latest = await repos.productCatalogueRepository.findLatestProducts({
+            limit: 10,
+            country: 'Colombia'
+        });
+        expect(latest.find((p) => p.id === pMulti.id).image).toBe('https://cdn.test/first.jpg');
+        expect(latest.find((p) => p.id === pBlank.id).image).toBeNull();
+
+        const searched = await repos.productSearchRepository.searchProducts({
+            searchTerm: 'Producto',
+            country: 'Colombia',
+            limit: 10,
+            page: 1
+        });
+        expect(searched.products.find((p) => p.id === pMulti.id).image).toBe('https://cdn.test/first.jpg');
+        expect(searched.products.find((p) => p.id === pBlank.id).image).toBeNull();
+
+        const perf = await repos.productPerformanceRepository.findProductPerformance(
+            pMulti.id,
+            new Date('2026-06-01T00:00:00Z'),
+            new Date('2026-06-10T23:59:59Z'),
+            'Colombia'
+        );
+        expect(perf[0].image).toBe('https://cdn.test/first.jpg');
+        expect(perf[0].dropiId).toBe(401);
+
+        const snapRes = await repos.salesSnapshotRepository.findSalesPerformance({
+            periodDays: 7,
+            country: 'Colombia',
+            limit: 10
+        });
+        expect(snapRes.snapshots[0].Product.image).toBe('https://cdn.test/first.jpg');
+        expect(snapRes.snapshots[0].Product.get('dropiId')).toBeUndefined();
+
+        const rangeRes = await repos.salesRepository.findSalesByDateRange({
+            startDate: new Date('2026-06-01T00:00:00Z'),
+            endDate: new Date('2026-06-10T23:59:59Z'),
+            country: 'Colombia'
+        });
+        expect(rangeRes[0].Product.image).toBe('https://cdn.test/first.jpg');
+        expect(rangeRes[0].Product.get('dropiId')).toBeUndefined();
     });
 
     it('InventoryRepository & WorkerRunRepository persist products, stocks, categories, and worker runs', async () => {

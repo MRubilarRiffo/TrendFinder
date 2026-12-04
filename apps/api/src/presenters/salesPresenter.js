@@ -1,9 +1,14 @@
 import { formatPrice } from '@trendfinder/core/domain/math/formatPrice.js';
-import { formatProductPricing, formatRawPricing } from './pricingFormatter.js';
+import { formatSuggestedPricing } from './pricingFormatter.js';
 
 const formatSalesPerformanceItem = ({ product, metrics, financialBreakdown }) => ({
-    ...formatProductPricing(product, financialBreakdown),
-    ...formatRawPricing(financialBreakdown),
+    productId: product.id,
+    name: product.name,
+    country: product.country,
+    image: product.image,
+    url: product.url,
+    price: formatPrice(product.rawPrice, product.country),
+    ...formatSuggestedPricing(financialBreakdown, product.country),
 
     isDeclining: metrics.isDeclining,
     isHighTicket: metrics.isHighTicket,

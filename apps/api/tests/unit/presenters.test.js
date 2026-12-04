@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import * as pricingFormatter from '../../src/presenters/pricingFormatter.js';
 import { formatSalesPerformanceResponse } from '../../src/presenters/salesPresenter.js';
 import {
     formatLatestProductsResponse,
@@ -12,8 +13,27 @@ const sampleFinancial = {
     cod: { suggestedPrice: 89900, deliveredProfit: 32000, weightedProfit: 24500 }
 };
 
-describe('HTTP Presenters parity', () => {
-    it('formats sales performance response with all legacy fields and formatted currencies', () => {
+describe('HTTP Presenters minimal contract', () => {
+    it('exports formatSuggestedPricing without formatRawPricing or legacy aliases', () => {
+        expect(typeof pricingFormatter.formatSuggestedPricing).toBe('function');
+        expect(pricingFormatter.formatRawPricing).toBeUndefined();
+
+        const formatted = pricingFormatter.formatSuggestedPricing(sampleFinancial, 'Colombia');
+        expect(Object.keys(formatted).sort()).toEqual([
+            'suggestedPriceCod',
+            'suggestedPricePrepaid',
+            'unitProfitCod',
+            'unitProfitPrepaid'
+        ]);
+        expect(formatted).toEqual({
+            suggestedPriceCod: '$\u00a089.900',
+            unitProfitCod: '$\u00a024.500',
+            suggestedPricePrepaid: '$\u00a079.900',
+            unitProfitPrepaid: '$\u00a021.000'
+        });
+    });
+
+    it('formats sales performance response with exact minimal fields and zero legacy fields', () => {
         const domainResult = {
             source: 'snapshot',
             periodDays: 7,
@@ -27,7 +47,6 @@ describe('HTTP Presenters parity', () => {
                     id: 1,
                     product: {
                         id: 101,
-                        dropiId: 9001,
                         name: 'Depiladora Láser',
                         country: 'Colombia',
                         image: 'img.jpg',
@@ -60,79 +79,95 @@ describe('HTTP Presenters parity', () => {
             nextCursor: 'abc'
         });
 
-        expect(response.success).toBe(true);
-        expect(response.source).toBe('snapshot');
-        expect(response.periodDays).toBe(7);
-        expect(response.pagination).toEqual({ prevCursor: null, nextCursor: 'abc' });
-        expect(response.data).toHaveLength(1);
-
-        const item = response.data[0];
-        expect(item).toMatchObject({
-            productId: 101,
-            dropiId: 9001,
-            name: 'Depiladora Láser',
-            country: 'Colombia',
-            image: 'img.jpg',
-            url: 'https://dropi.co/9001',
-            rawPrice: 45000,
-            stock: 150,
-            isDeclining: false,
-            isHighTicket: false,
-            hasLowStock: false,
-            isBreakout: false,
-            rawSuggestedPriceCod: 89900,
-            rawUnitProfitCod: 24500,
-            rawSuggestedPricePrepaid: 79900,
-            rawUnitProfitPrepaid: 21000,
-            totalQuantitySold: 120,
-            performanceRate: 85.2,
-            trendGrowth: 45.5,
-            breakoutScore: 0,
-            dailySales: [10, 20, 30],
-            dropScore: 88
+        expect(response).toEqual({
+            success: true,
+            source: 'snapshot',
+            periodDays: 7,
+            pagination: { prevCursor: null, nextCursor: 'abc' },
+            data: [
+                {
+                    productId: 101,
+                    name: 'Depiladora Láser',
+                    country: 'Colombia',
+                    image: 'img.jpg',
+                    url: 'https://dropi.co/9001',
+                    price: '$\u00a045.000',
+                    suggestedPriceCod: '$\u00a089.900',
+                    unitProfitCod: '$\u00a024.500',
+                    suggestedPricePrepaid: '$\u00a079.900',
+                    unitProfitPrepaid: '$\u00a021.000',
+                    isDeclining: false,
+                    isHighTicket: false,
+                    hasLowStock: false,
+                    isBreakout: false,
+                    totalQuantitySold: 120,
+                    totalRevenue: '$\u00a010.788.000',
+                    totalProfit: '$\u00a02.940.000',
+                    performanceRate: 85.2,
+                    trendGrowth: 45.5,
+                    breakoutScore: 0,
+                    calculatedAt: '2026-06-10T00:00:00.000Z',
+                    dailySales: [10, 20, 30],
+                    dropScore: 88
+                }
+            ]
         });
-        expect(typeof item.price).toBe('string');
-        expect(item.suggestedPrice).toBe(item.suggestedPriceCod);
-        expect(item.unitProfit).toBe(item.unitProfitCod);
-        expect(typeof item.totalRevenue).toBe('string');
-        expect(typeof item.totalProfit).toBe('string');
     });
 
-    it('formats latest and search product items with identical field structure', () => {
-        const domainProducts = [
+    it('formats latest products with exact minimal fields (no pricing breakdown or dropiId)', () => {
+        const domainLatest = [
             {
                 id: 201,
-                dropiId: 8001,
+                name: 'Humidificador LED',
+                country: 'Colombia',
+                image: 'hum.jpg',
+                rawPrice: 32000,
+                stock: 80
+            }
+        ];
+
+        expect(formatLatestProductsResponse(domainLatest)).toEqual([
+            {
+                productId: 201,
+                name: 'Humidificador LED',
+                country: 'Colombia',
+                image: 'hum.jpg',
+                price: '$\u00a032.000',
+                stock: 80
+            }
+        ]);
+    });
+
+    it('formats search products with exact minimal fields and COD/Prepaid pricing', () => {
+        const domainSearch = [
+            {
+                id: 201,
                 name: 'Humidificador LED',
                 country: 'Colombia',
                 image: 'hum.jpg',
                 rawPrice: 32000,
                 stock: 80,
-                url: 'https://dropi.co/8001',
-                addedAt: '2026-06-01T00:00:00.000Z',
                 financialBreakdown: sampleFinancial
             }
         ];
 
-        const latest = formatLatestProductsResponse(domainProducts);
-        const search = formatSearchProductsResponse(domainProducts);
-
-        expect(latest).toEqual(search);
-        expect(latest[0]).toMatchObject({
-            productId: 201,
-            dropiId: 8001,
-            name: 'Humidificador LED',
-            country: 'Colombia',
-            rawPrice: 32000,
-            stock: 80,
-            url: 'https://dropi.co/8001',
-            addedAt: '2026-06-01T00:00:00.000Z'
-        });
-        expect(latest[0].suggestedPrice).toBe(latest[0].suggestedPriceCod);
-        expect(latest[0].unitProfit).toBe(latest[0].unitProfitCod);
+        expect(formatSearchProductsResponse(domainSearch)).toEqual([
+            {
+                productId: 201,
+                name: 'Humidificador LED',
+                country: 'Colombia',
+                image: 'hum.jpg',
+                stock: 80,
+                price: '$\u00a032.000',
+                suggestedPriceCod: '$\u00a089.900',
+                unitProfitCod: '$\u00a024.500',
+                suggestedPricePrepaid: '$\u00a079.900',
+                unitProfitPrepaid: '$\u00a021.000'
+            }
+        ]);
     });
 
-    it('formats product stats response with salesInfo, financialBreakdown, and salesHistory', () => {
+    it('formats product stats response with exact minimal fields, salesInfo, and salesHistory', () => {
         const performanceData = {
             product: {
                 id: 101,
@@ -152,39 +187,39 @@ describe('HTTP Presenters parity', () => {
                 hasLowStock: false,
                 trendGrowthPercentage: 46,
                 isBreakout: false,
-                breakoutScore: 0,
                 totalQuantitySold: 120,
                 totalRevenue: 10788000,
-                totalProfit: 2940000,
-                salesAverage: 12,
                 maxDailySales: 30
             },
             financialBreakdown: sampleFinancial,
             salesHistory: [{ date: '2026-06-01', quantity: 10 }]
         };
 
-        const formatted = formatProductStatsResponse(performanceData);
-        expect(formatted).toMatchObject({
+        expect(formatProductStatsResponse(performanceData)).toEqual({
             productId: 101,
             dropiId: 9001,
+            name: 'Depiladora Láser',
+            country: 'Colombia',
+            image: 'img.jpg',
+            url: 'https://dropi.co/9001',
+            stock: 150,
+            price: '$\u00a045.000',
+            suggestedPriceCod: '$\u00a089.900',
+            unitProfitCod: '$\u00a024.500',
+            suggestedPricePrepaid: '$\u00a079.900',
+            unitProfitPrepaid: '$\u00a021.000',
             dropScore: 88,
-            rawPrice: 45000,
-            rawSuggestedPriceCod: 89900,
-            rawUnitProfitCod: 24500,
-            rawSuggestedPricePrepaid: 79900,
-            rawUnitProfitPrepaid: 21000,
-            financialBreakdown: sampleFinancial,
+            isHighTicket: false,
+            isDeclining: false,
+            hasLowStock: false,
+            salesInfo: {
+                totalQuantitySold: 120,
+                totalRevenue: '$\u00a010.788.000',
+                trendGrowthPercentage: 46,
+                maxDailySales: 30,
+                isBreakout: false
+            },
             salesHistory: [{ date: '2026-06-01', quantity: 10 }]
         });
-        expect(formatted.salesInfo).toMatchObject({
-            totalQuantitySold: 120,
-            salesAverage: 12,
-            maxDailySales: 30,
-            trendGrowthPercentage: 46,
-            isBreakout: false,
-            breakoutScore: 0
-        });
-        expect(typeof formatted.salesInfo.totalRevenue).toBe('string');
-        expect(typeof formatted.salesInfo.totalProfit).toBe('string');
     });
 });

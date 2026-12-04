@@ -1,13 +1,15 @@
 import { Op } from 'sequelize';
+import { primaryImageAttribute } from './sqlProjections.js';
 
 /**
  * Adaptador de persistencia para consultas de rendimiento individual de un producto.
  */
 export class ProductPerformanceRepository {
-    constructor({ Product, Stock, ProductSale }) {
+    constructor({ Product, Stock, ProductSale, sequelize }) {
         this.Product = Product;
         this.Stock = Stock;
         this.ProductSale = ProductSale;
+        this.sequelize = sequelize;
     }
 
     /**
@@ -25,6 +27,15 @@ export class ProductPerformanceRepository {
         }
 
         return this.Product.findAll({
+            attributes: [
+                'id',
+                'dropiId',
+                'name',
+                'country',
+                'sale_price',
+                'url',
+                primaryImageAttribute(this.sequelize, 'Product')
+            ],
             where: whereProduct,
             include: [
                 {
@@ -33,6 +44,7 @@ export class ProductPerformanceRepository {
                 },
                 {
                     model: this.ProductSale,
+                    attributes: ['quantitySold', 'saleDate'],
                     required: false,
                     where: {
                         saleDate: {

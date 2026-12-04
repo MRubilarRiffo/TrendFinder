@@ -23,7 +23,10 @@ Esta regla establece los estándares obligatorios de arquitectura, diseño visua
 - **React Compiler activo**: `babel-plugin-react-compiler` está habilitado en `web/vite.config.js`. Escribir componentes y hooks puros e idempotentes.
 - **Prop `ref` nativa**: Pasar `ref` como prop normal en primitivas UI. **PROHIBIDO** usar `React.forwardRef`.
 - **Contextos modernos**: Renderizar `<Context value={...}>` en lugar de `<Context.Provider>`.
-- **Estado persistente y transiciones**: Usar `<Activity mode={...}>` para preservar estado en paneles colapsables (como `FinancialInputsPanel`) y `<ViewTransition>` para transiciones suaves respetando `prefers-reduced-motion`.
+- **Estado persistente y transiciones**:
+  - Usar `<Activity mode={...}>` para preservar estado en paneles colapsables (como `FinancialInputsPanel`).
+  - Mantener `FinancialInputsPanel` montado durante recálculos y cambios de periodo en `ProductDetails` (mostrando `<SkeletonLoader>` debajo mientras recarga) para no perder los valores ingresados por el usuario.
+  - Usar `<ViewTransition>` para transiciones suaves respetando `prefers-reduced-motion`.
 - **Formularios e IDs**: Usar `useActionState` para flujos de envío/estado pendiente y `useId()` para vincular `htmlFor`/`id` accesibles.
 - **Metadatos nativos**: Declarar `<title>` y `<meta>` directamente en los componentes de página (`Home.jsx`, `ProductDetails.jsx`).
 
@@ -33,6 +36,7 @@ Esta regla establece los estándares obligatorios de arquitectura, diseño visua
 
 - **Cero barrels `index.js`/`index.jsx`**: Importar siempre la ruta exacta del módulo.
 - **Desacoplamiento HTTP**: **PROHIBIDO** usar `axios` o `fetch()` fuera de `web/src/services/trendFinder.js`.
+- **Defaults Financieros Guiados por API (Cero Hardcodeo)**: **PROHIBIDO** definir valores financieros por defecto hardcodeados (`DEFAULT_FINANCIAL_INPUTS` o equivalentes) en `web/`. `FinancialInputsPanel` debe consultar `GET /api/config/financial-defaults` vía `getFinancialDefaults({ signal })` al montar (mostrando `<SkeletonLoader>` en carga y alerta + botón `Reintentar` en error). `constants.js` solo declara metadatos de los campos (`PREPAID_FIELD_CONFIGS` y `COD_FIELD_CONFIGS`).
 - **Idioma en código**: Identificadores y símbolos en inglés; textos visibles, comentarios inline y descripciones JSDoc (`@param`, `@returns`) en español.
 - **Formato y Linting**:
   - Prettier configurado en la raíz (`.prettierrc`): verificar con `npm.cmd run format:check` (Windows) / `npm run format:check` (Linux).

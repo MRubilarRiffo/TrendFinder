@@ -2,15 +2,16 @@
 
 ## Obtener Estadísticas de Ventas (Top Tendencias)
 
-Endpoint para consultar tendencias de ventas con paginación por cursores Base64. Opera con **separación estricta de fuente de datos** (sin fallback silencioso):
+Endpoint para consultar tendencias de ventas con paginación por cursores Base64 y recálculo financiero opcional sobre los 9 parámetros canónicos COD/Prepago. Opera con **separación estricta de fuente de datos** (sin fallback silencioso):
 
-- **Periodos estándar (`days` $\in \{1, 7, 30\}$)**: Lee **exclusivamente** de `SalesSnapshots` (pre-calculados diariamente por `salesSnapshotRunner.js`).
+- **Periodos estándar (`days` $\in \{1, 7, 30\}$)**: Lee **exclusivamente** de `SalesSnapshots` (pre-calculados diariamente por `salesSnapshotRunner.js`). Mantiene `totalProfit` y `performanceRate` del snapshot para preservar el orden estable del cursor, mientras recalcula `suggestedPriceCod`, `unitProfitCod`, `suggestedPricePrepaid`, `unitProfitPrepaid` y `dropScore` según los parámetros financieros recibidos.
 - **Rangos personalizados (`startDate` + `endDate`)**: Lee **exclusivamente** de `ProductSales`, agregando en memoria con winsorización de Tukey.
 
 - **Método:** `GET`
 - **Ruta:** `/api/sales`
 
 ### Query Parameters
+
 | Parámetro | Tipo | Descripción | Default | Opcional |
 | :--- | :--- | :--- | :--- | :--- |
 | `days` | `number` | Periodo del snapshot: `1`, `7` o `30` días (cuando no se envían fechas). | `7` | Sí |
@@ -20,6 +21,18 @@ Endpoint para consultar tendencias de ventas con paginación por cursores Base64
 | `sortBy` | `string` | Orden: `profit`, `sales`, `revenue`, `performance`, `trend` o `breakout`. | `profit` | Sí |
 | `limit` | `number` | Resultados por página (`1` a `50`). | `10` | Sí |
 | `cursor` | `string` | Cursor Base64 de paginación (`nextCursor` / `prevCursor`). | `null` | Sí |
+| `shippingCostPrepaid` | `number` | Costo de envío Prepago ($\ge 0$). | `5000` | Sí |
+| `cpaPrepaid` | `number` | CPA Prepago ($\ge 0$). | `8000` | Sí |
+| `desiredProfitPrepaid` | `number` | Ganancia neta deseada Prepago ($\ge 0$). | `8000` | Sí |
+| `commissionPctPrepaid` | `number` | Comisión pasarela Prepago en decimal ($0 \le x < 1$). | `0.06` | Sí |
+| `shippingCostCod` | `number` | Costo de envío COD ($\ge 0$). | `8000` | Sí |
+| `cpaCod` | `number` | CPA COD ($\ge 0$). | `4000` | Sí |
+| `desiredProfitCod` | `number` | Ganancia neta ponderada deseada COD ($\ge 0$). | `8000` | Sí |
+| `deliveryRatePctCod` | `number` | Tasa efectiva de entrega COD en decimal ($0 < x \le 1$). | `0.7` | Sí |
+| `failedShippingCostCod` | `number` | Costo de flete por devolución COD ($\ge 0$). | `8000` | Sí |
+
+> [!NOTE]
+> `validateFinancialParams` acepta **únicamente** las 9 claves canónicas anteriores. Cualquier valor no numérico, con caracteres residuales, negativo o fuera de rango responde `400 Bad Request` (`ValidationError`). Los alias genéricos heredados no son procesados.
 
 ---
 
@@ -32,6 +45,7 @@ GET /api/sales?days=7&limit=10
 GET /api/sales?days=7&limit=10&cursor={nextCursor}
 GET /api/sales?days=7&limit=10&cursor={prevCursor}
 GET /api/sales?startDate=2026-06-01&endDate=2026-06-10&sortBy=sales
+GET /api/sales?days=7&cpaCod=6000&desiredProfitCod=12000
 ```
 
 - Si `prevCursor` es `null` → primera página.
@@ -41,7 +55,7 @@ GET /api/sales?startDate=2026-06-01&endDate=2026-06-10&sortBy=sales
 
 ### Estructura de Respuesta (JSON)
 
-Devuelve `200 OK`:
+Devuelve `200 OK` (contrato mínimo, con `image` proyectada como única URL principal vía SQL `SPLIT_PART`):
 
 ```json
 {
@@ -55,28 +69,19 @@ Devuelve `200 OK`:
   "data": [
     {
       "productId": 341,
-      "dropiId": 12345,
       "name": "Almohada Cervical Terapéutica",
       "country": "Chile",
-      "image": "https://url-imagen...",
+      "image": "https://cdn.dropi.cl/img1.jpg",
       "url": "https://dropi.cl/...",
       "price": "$ 9.000",
-      "rawPrice": 9000,
-      "stock": 45,
+      "suggestedPriceCod": "$ 36.429",
+      "unitProfitCod": "$ 8.000",
+      "suggestedPricePrepaid": "$ 31.915",
+      "unitProfitPrepaid": "$ 8.000",
       "isDeclining": false,
       "isHighTicket": false,
       "hasLowStock": true,
       "isBreakout": false,
-      "suggestedPriceCod": "$ 89.900",
-      "unitProfitCod": "$ 20.000",
-      "rawSuggestedPriceCod": 89900,
-      "rawUnitProfitCod": 20000,
-      "suggestedPricePrepaid": "$ 74.000",
-      "unitProfitPrepaid": "$ 20.000",
-      "rawSuggestedPricePrepaid": 74000,
-      "rawUnitProfitPrepaid": 20000,
-      "suggestedPrice": "$ 89.900",
-      "unitProfit": "$ 20.000",
       "totalQuantitySold": 150,
       "totalRevenue": "$ 1.350.000",
       "totalProfit": "$ 300.000",

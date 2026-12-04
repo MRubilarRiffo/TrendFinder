@@ -20,13 +20,16 @@ $$DropScore = (P_{\text{perf}} \times 0.35) + (P_{\text{vol}} \times 0.35) + (P_
 ## 🔍 Detalles de los Componentes
 
 ### 1. Rentabilidad / Margen ($P_{\text{perf}}$) - Peso: 35%
-Evalúa el porcentaje de ganancia bruta proyectado para el modelo de **Pago Contra Entrega (COD)**.
+Evalúa el porcentaje de ganancia bruta proyectado para el modelo de **Pago Contra Entrega (COD)** usando el `suggestedPriceCod` calculado dinámicamente a partir de los 9 parámetros canónicos (`DEFAULT_FINANCIAL_PARAMS` o sobrescrituras enviadas por query params):
 - **Cálculo de Margen:** 
   $$\text{margin}_{\text{cod}} = \frac{\text{suggestedPrice}_{\text{cod}} - \text{costPrice}}{\text{suggestedPrice}_{\text{cod}}}$$
 - **Normalización (0 a 100):**
   $$P_{\text{perf}} = \min\left(100, \max\left(0, \frac{\text{margin}_{\text{cod}} - 0.2}{0.6} \times 100\right)\right)$$
   - Un margen COD del **80% o más** otorga **100 puntos** en este componente.
   - Un margen de **20% o menos** otorga **0 puntos**.
+
+> [!NOTE]
+> Cuando el usuario ajusta los parámetros financieros en la UI (`shippingCostCod`, `cpaCod`, `desiredProfitCod`, `deliveryRatePctCod`, `failedShippingCostCod`), `getSalesPerformance` y `getProductPerformance` recalculan `suggestedPriceCod` y el **DropScore** en tiempo real en el backend (`packages/core/src/domain/math/financialCalculations.js`).
 
 ---
 

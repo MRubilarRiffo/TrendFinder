@@ -1,4 +1,5 @@
 import { ValidationError } from '../errors/ValidationError.js';
+import { parseFinancialParams } from '../math/financialCalculations.js';
 import {
     calculateBreakoutMetrics,
     calculatePerformanceRate,
@@ -26,7 +27,7 @@ export const SALES_SORT_OPTIONS = {
     breakout: 'breakoutScore'
 };
 
-const aggregateCustomRangeSales = ({ salesRows, start, end }) => {
+const aggregateCustomRangeSales = ({ salesRows, start, end, financialParams }) => {
     const timeDiff = end.getTime() - start.getTime();
     const daysEvaluated = Math.max(1, Math.round(timeDiff / MS_PER_DAY));
     const midDateLimit = new Date(start.getTime() + timeDiff / 2);
@@ -99,7 +100,8 @@ const aggregateCustomRangeSales = ({ salesRows, start, end }) => {
                 isBreakout,
                 dailySales,
                 calculatedAt: end,
-                periodDays: daysEvaluated
+                periodDays: daysEvaluated,
+                financialParams
             })
         );
     }
@@ -136,7 +138,7 @@ const paginatePerformanceRows = (rows, { orderColumn, limit, cursorData }) => {
 };
 
 const getCustomRangeSalesPerformance = async (
-    { startDate, endDate, country, orderColumn, limitInt, cursorData },
+    { startDate, endDate, country, orderColumn, limitInt, cursorData, financialParams },
     salesRepository
 ) => {
     validateDateRange(startDate, endDate);
@@ -154,7 +156,8 @@ const getCustomRangeSalesPerformance = async (
     const { rows: aggregatedRows, daysEvaluated } = aggregateCustomRangeSales({
         salesRows,
         start,
-        end
+        end,
+        financialParams
     });
 
     const { rows, hasMore, isPrev } = paginatePerformanceRows(aggregatedRows, {
@@ -176,7 +179,7 @@ const getCustomRangeSalesPerformance = async (
 };
 
 const getSnapshotSalesPerformance = async (
-    { days, country, orderColumn, limitInt, cursorData },
+    { days, country, orderColumn, limitInt, cursorData, financialParams },
     salesSnapshotRepository
 ) => {
     const periodDays = Number(days);
@@ -207,7 +210,8 @@ const getSnapshotSalesPerformance = async (
             isBreakout: snapshot.isBreakout,
             dailySales: snapshot.dailySales,
             calculatedAt: snapshot.calculatedAt,
-            periodDays
+            periodDays,
+            financialParams
         })
     );
 
@@ -228,7 +232,7 @@ const getSnapshotSalesPerformance = async (
  * - Periodos estándar [1, 7, 30] leen únicamente desde SalesSnapshotRepository.
  * - Rangos personalizados (startDate, endDate) leen únicamente desde SalesRepository (ProductSale).
  *
- * @param {object} [params={}] - Filtros de periodo, ordenamiento y cursor decodificado.
+ * @param {object} [params={}] - Filtros de periodo, ordenamiento, cursor decodificado y parámetros financieros.
  * @param {object} deps - Repositorios inyectados.
  * @returns {Promise<object>} Respuesta de dominio paginada sin cursores Base64.
  */
@@ -240,7 +244,8 @@ export const getSalesPerformance = async (
         country = null,
         sortBy = 'profit',
         limit = 10,
-        cursor = null
+        cursor = null,
+        financialParams = {}
     } = {},
     { salesSnapshotRepository, salesRepository } = {}
 ) => {
@@ -253,6 +258,7 @@ export const getSalesPerformance = async (
 
     const limitInt = clampLimit(limit, 10, 50);
     const cursorData = validateDecodedCursor(cursor);
+    const validatedFinancialParams = parseFinancialParams(financialParams);
 
     const hasCustomStart = startDate !== undefined && startDate !== null && startDate !== '';
     const hasCustomEnd = endDate !== undefined && endDate !== null && endDate !== '';
@@ -262,13 +268,28 @@ export const getSalesPerformance = async (
             throw new ValidationError('Both startDate and endDate are required for custom date ranges');
         }
         return getCustomRangeSalesPerformance(
-            { startDate, endDate, country, orderColumn, limitInt, cursorData },
+            {
+                startDate,
+                endDate,
+                country,
+                orderColumn,
+                limitInt,
+                cursorData,
+                financialParams: validatedFinancialParams
+            },
             salesRepository
         );
     }
 
     return getSnapshotSalesPerformance(
-        { days, country, orderColumn, limitInt, cursorData },
+        {
+            days,
+            country,
+            orderColumn,
+            limitInt,
+            cursorData,
+            financialParams: validatedFinancialParams
+        },
         salesSnapshotRepository
     );
 };

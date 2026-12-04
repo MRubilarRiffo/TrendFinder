@@ -7,6 +7,7 @@ import {
 import {
     validateCountry,
     validateDateRange,
+    validateFinancialParams,
     validateLimit,
     validatePositiveInt,
     validateSearchTerm,
@@ -69,6 +70,7 @@ export const createProductsController = ({
             const pageInt = parseOptionalPage(page);
             const limitInt = validateLimit(limit, { fallback: 10, max: 50 });
             const validSortBy = validateSortKey(sortBy, PRODUCT_SEARCH_SORT_KEYS, 'recent');
+            const financialParams = validateFinancialParams(req.query);
 
             const result = await searchProducts(
                 {
@@ -76,7 +78,8 @@ export const createProductsController = ({
                     country: normalizedCountry,
                     limit: limitInt,
                     page: pageInt,
-                    sortBy: validSortBy
+                    sortBy: validSortBy,
+                    financialParams
                 },
                 { productSearchRepository }
             );
@@ -109,13 +112,15 @@ export const createProductsController = ({
             const productId = validatePositiveInt(id, 'id');
             validateDateRange(startDate, endDate);
             const normalizedCountry = validateCountry(country);
+            const financialParams = validateFinancialParams(req.query);
 
             const performanceData = await getProductPerformance(
                 {
                     productId,
                     startDate: startDate || undefined,
                     endDate: endDate || undefined,
-                    country: normalizedCountry
+                    country: normalizedCountry,
+                    financialParams
                 },
                 { productPerformanceRepository }
             );

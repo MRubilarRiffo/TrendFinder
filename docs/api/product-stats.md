@@ -2,7 +2,7 @@
 
 ## Obtener Estadísticas de un Producto
 
-Endpoint que retorna las estadísticas detalladas de ventas para un producto específico dentro de un rango de fechas. Incluye historial diario winsorizado, cálculo de DropScore, desglose financiero COD/prepago y stock actual.
+Endpoint que retorna las estadísticas detalladas de ventas para un producto específico dentro de un rango de fechas. Incluye historial diario winsorizado, cálculo de DropScore, desglose financiero COD/Prepago calculado con los 9 parámetros canónicos (o sus defaults) y stock actual.
 
 - **Método:** `GET`
 - **Ruta:** `/api/products/stats/:id`
@@ -18,6 +18,15 @@ Endpoint que retorna las estadísticas detalladas de ventas para un producto esp
 | `startDate` | `string` | Fecha de inicio del periodo (`YYYY-MM-DD`). | `hace 30 días` | Sí |
 | `endDate` | `string` | Fecha de fin del periodo (`YYYY-MM-DD`). | `hoy` | Sí |
 | `country` | `string` | Filtro por país normalizado (`Colombia`, `Chile`, `México`, `Panamá`, `Ecuador`, `Perú`, `España`). | `null` | Sí |
+| `shippingCostPrepaid` | `number` | Costo de envío Prepago ($\ge 0$). | `5000` | Sí |
+| `cpaPrepaid` | `number` | CPA Prepago ($\ge 0$). | `8000` | Sí |
+| `desiredProfitPrepaid` | `number` | Ganancia neta deseada Prepago ($\ge 0$). | `8000` | Sí |
+| `commissionPctPrepaid` | `number` | Comisión pasarela Prepago en decimal ($0 \le x < 1$). | `0.06` | Sí |
+| `shippingCostCod` | `number` | Costo de envío COD ($\ge 0$). | `8000` | Sí |
+| `cpaCod` | `number` | CPA COD ($\ge 0$). | `4000` | Sí |
+| `desiredProfitCod` | `number` | Ganancia neta ponderada deseada COD ($\ge 0$). | `8000` | Sí |
+| `deliveryRatePctCod` | `number` | Tasa efectiva de entrega COD en decimal ($0 < x \le 1$). | `0.7` | Sí |
+| `failedShippingCostCod` | `number` | Costo de flete por devolución COD ($\ge 0$). | `8000` | Sí |
 
 ---
 
@@ -29,24 +38,25 @@ Request GET /api/products/stats/:id
   ├─ Middleware: createLimiterMiddleware (50 req / 15 min por IP)
   │
   ├─ Controller: createProductsController.getStats (apps/api/src/controllers/productsController.js)
-  │   ├─ Valida :id (validatePositiveInt), fechas (validateDateRange) y país (validateCountry) → 400
+  │   ├─ Valida :id (validatePositiveInt), fechas (validateDateRange), país (validateCountry) y los 9 parámetros financieros (validateFinancialParams) → 400
   │   ├─ Invoca caso de uso: getProductPerformance(params, { productPerformanceRepository })
   │   └─ Formatea respuesta con formatProductStatsResponse (apps/api/src/presenters/productPresenter.js) → 200
   │
   ├─ Domain UseCase: getProductPerformance (packages/core/src/domain/useCases/getProductPerformance.js)
+  │   ├─ Valida parámetros financieros estrictos (parseFinancialParams)
   │   ├─ Resuelve ventana temporal UTC (resolveEvaluationPeriod)
   │   ├─ Consulta ProductPerformanceRepository.findProductPerformance (throws NotFoundError 404 si no existe)
   │   └─ Ejecuta funciones puras: calculateDropScore, calculateSuggestedPrices, winsorizeDailySales
   │
   └─ Repository: ProductPerformanceRepository (packages/core/src/infra/repositories/ProductPerformanceRepository.js)
-      └─ Consulta PostgreSQL 19: Product + Stock + ProductSales en el rango UTC
+      └─ Consulta PostgreSQL 19 con proyección mínima + primaryImageAttribute (SPLIT_PART): Product + Stock + ProductSales en el rango UTC
 ```
 
 ---
 
 ## Estructura de Respuesta (JSON)
 
-Devuelve `200 OK`:
+Devuelve `200 OK` (contrato mínimo sin campos `raw*`, sin alias genéricos ni métricas redundantes):
 
 ```json
 {
@@ -61,38 +71,24 @@ Devuelve `200 OK`:
     "dropiId": 50234,
     "name": "Almohada Cervical Terapéutica",
     "country": "Chile",
-    "image": "https://url-imagen...",
+    "image": "https://cdn.dropi.cl/img1.jpg",
     "url": "https://dropi.cl/...",
     "stock": 85,
     "price": "$ 9.000",
-    "rawPrice": 9000,
+    "suggestedPriceCod": "$ 36.429",
+    "unitProfitCod": "$ 8.000",
+    "suggestedPricePrepaid": "$ 31.915",
+    "unitProfitPrepaid": "$ 8.000",
     "dropScore": 82,
-    "isDeclining": false,
     "isHighTicket": false,
+    "isDeclining": false,
     "hasLowStock": false,
-    "suggestedPriceCod": "$ 89.900",
-    "unitProfitCod": "$ 20.000",
-    "rawSuggestedPriceCod": 89900,
-    "rawUnitProfitCod": 20000,
-    "suggestedPricePrepaid": "$ 74.000",
-    "unitProfitPrepaid": "$ 20.000",
-    "rawSuggestedPricePrepaid": 74000,
-    "rawUnitProfitPrepaid": 20000,
-    "suggestedPrice": "$ 89.900",
-    "unitProfit": "$ 20.000",
-    "financialBreakdown": {
-      "cod": { "suggestedPrice": 89900, "weightedProfit": 20000 },
-      "prepaid": { "suggestedPrice": 74000, "netProfit": 20000 }
-    },
     "salesInfo": {
       "totalQuantitySold": 150,
       "totalRevenue": "$ 1.350.000",
-      "totalProfit": "$ 3.000.000",
-      "salesAverage": 5,
-      "maxDailySales": 12,
       "trendGrowthPercentage": 35,
-      "isBreakout": false,
-      "breakoutScore": 0
+      "maxDailySales": 12,
+      "isBreakout": false
     },
     "salesHistory": [
       { "date": "2026-02-01", "quantity": 5 },
@@ -106,9 +102,9 @@ Devuelve `200 OK`:
 ### Errores Posibles
 | Código | Causa |
 | :--- | :--- |
-| `400` | `:id` no es entero positivo, rango de fechas inválido o país no soportado. |
+| `400` | `:id` no es entero positivo, rango de fechas inválido, país no soportado o algún parámetro financiero inválido. |
 | `404` | Producto no encontrado o sin coincidencia con el filtro `country`. |
-| `429` | Rate limit excedido (50 req / 15 min por IP). |
+| `429` | Rate limit excedido (`50 req / 15 min` por IP). |
 | `500` | Error interno (sanitizado en producción). |
 
 ### Modelos Involucrados

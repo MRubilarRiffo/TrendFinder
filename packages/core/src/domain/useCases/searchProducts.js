@@ -1,5 +1,6 @@
 import { ValidationError } from '../errors/ValidationError.js';
-import { mapCatalogueProduct } from './shared/productMapper.js';
+import { parseFinancialParams } from '../math/financialCalculations.js';
+import { mapSearchProduct } from './shared/productMapper.js';
 import { assertDependencyMethod, clampLimit, validatePositiveInteger } from './shared/validators.js';
 
 export const PRODUCT_SEARCH_SORT_KEYS = [
@@ -34,17 +35,18 @@ const validateSearchTerm = (searchTerm) => {
 /**
  * Busca productos validando el término de búsqueda, ordenamiento, paginación y desglose financiero.
  *
- * @param {object} [params={}] - Criterios de búsqueda y paginación.
+ * @param {object} [params={}] - Criterios de búsqueda, paginación y parámetros financieros.
  * @param {string} params.searchTerm - Texto a buscar.
  * @param {string|null} [params.country=null] - País opcional de filtrado.
  * @param {number} [params.limit=10] - Tamaño de página (1 a 50).
  * @param {number} [params.page=1] - Número de página (entero positivo).
  * @param {string} [params.sortBy='recent'] - Clave de ordenamiento permitida.
+ * @param {object} [params.financialParams={}] - Parámetros financieros opcionales para Prepago y COD.
  * @param {object} deps - Repositorios inyectados.
  * @returns {Promise<object>} Resultados paginados con productos mapeados.
  */
 export const searchProducts = async (
-    { searchTerm, country = null, limit = 10, page = 1, sortBy = 'recent' } = {},
+    { searchTerm, country = null, limit = 10, page = 1, sortBy = 'recent', financialParams = {} } = {},
     { productSearchRepository } = {}
 ) => {
     const trimmedTerm = validateSearchTerm(searchTerm);
@@ -57,6 +59,7 @@ export const searchProducts = async (
 
     const pageInt = page !== undefined && page !== null ? validatePositiveInteger(page, 'page') : 1;
     const limitInt = clampLimit(limit, 10, 50);
+    const validatedFinancialParams = parseFinancialParams(financialParams);
 
     assertDependencyMethod(productSearchRepository, 'searchProducts', 'productSearchRepository');
 
@@ -69,7 +72,7 @@ export const searchProducts = async (
     });
 
     return {
-        products: searchResult.products.map(mapCatalogueProduct),
+        products: searchResult.products.map((product) => mapSearchProduct(product, validatedFinancialParams)),
         totalMatches: searchResult.totalMatches,
         totalPages: searchResult.totalPages,
         page: searchResult.page,

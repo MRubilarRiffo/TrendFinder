@@ -1,42 +1,15 @@
 import { formatPrice } from '@trendfinder/core/domain/math/formatPrice.js';
 
 /**
- * Formatea los campos compartidos de identidad, stock y precios COD/Prepago de un producto.
+ * Formatea los precios sugeridos y utilidades unitarias COD y Prepago en moneda local.
  *
- * @param {object} product - Entidad de producto del dominio.
- * @param {object} financialBreakdown - Desglose financiero COD y prepago calculado por el dominio.
- * @returns {object} Campos base formateados para respuestas HTTP.
+ * @param {object} financialBreakdown - Desglose financiero calculado por el dominio.
+ * @param {string|null} country - País del producto para formato de moneda.
+ * @returns {{ suggestedPriceCod: string, unitProfitCod: string, suggestedPricePrepaid: string, unitProfitPrepaid: string }}
  */
-export const formatProductPricing = (product, financialBreakdown) => {
-    const { country, rawPrice } = product;
-
-    return {
-        productId: product.id,
-        dropiId: product.dropiId,
-        name: product.name,
-        country,
-        image: product.image,
-        url: product.url,
-        stock: product.stock,
-        price: formatPrice(rawPrice, country),
-        rawPrice,
-
-        suggestedPriceCod: formatPrice(financialBreakdown.cod.suggestedPrice, country),
-        unitProfitCod: formatPrice(financialBreakdown.cod.weightedProfit, country),
-        suggestedPricePrepaid: formatPrice(financialBreakdown.prepaid.suggestedPrice, country),
-        unitProfitPrepaid: formatPrice(financialBreakdown.prepaid.netProfit, country),
-
-        suggestedPrice: formatPrice(financialBreakdown.cod.suggestedPrice, country),
-        unitProfit: formatPrice(financialBreakdown.cod.weightedProfit, country)
-    };
-};
-
-/**
- * Formatea los valores numéricos sin formato de precios COD/Prepago para endpoints analíticos.
- */
-export const formatRawPricing = (financialBreakdown) => ({
-    rawSuggestedPriceCod: financialBreakdown.cod.suggestedPrice,
-    rawUnitProfitCod: financialBreakdown.cod.weightedProfit,
-    rawSuggestedPricePrepaid: financialBreakdown.prepaid.suggestedPrice,
-    rawUnitProfitPrepaid: financialBreakdown.prepaid.netProfit
+export const formatSuggestedPricing = (financialBreakdown, country) => ({
+    suggestedPriceCod: formatPrice(financialBreakdown.cod.suggestedPrice, country),
+    unitProfitCod: formatPrice(financialBreakdown.cod.weightedProfit, country),
+    suggestedPricePrepaid: formatPrice(financialBreakdown.prepaid.suggestedPrice, country),
+    unitProfitPrepaid: formatPrice(financialBreakdown.prepaid.netProfit, country)
 });

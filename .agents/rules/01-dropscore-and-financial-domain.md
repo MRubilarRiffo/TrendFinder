@@ -54,22 +54,34 @@ Al calcular `calculateTrendGrowth(recentSales, oldSales)`:
 
 ## 3. Modelo Financiero: Pago Contra Entrega (COD) vs Prepago
 
-En `financialCalculations.js`:
+En `packages/core/src/domain/math/financialCalculations.js` (`DEFAULT_FINANCIAL_PARAMS` y `FINANCIAL_PARAM_KEYS`), los valores por defecto son la **única fuente de verdad** para todo el monorepo (expuestos vía `getFinancialDefaults()` y `GET /api/config/financial-defaults`):
 
-### Parámetros por Defecto de la Industria
-- Tasa de entrega efectiva (`deliveryRatePct`): `0.75` (75% entregas exitosas, 25% devoluciones).
-- Costo de flete promedio (`shippingCost`): `16,000` (moneda local COP).
-- Costo de flete por devolución (`returnShippingCost`): `22,000`.
-- Comisión plataforma Dropi (`platformFeeRate`): `0.05` (5%).
-- Costo por adquisición publicitaria estimado (`cpa`): `25,000`.
-- Ganancia neta deseada por venta entregada (`desiredProfit`): `20,000`.
+### Parámetros Canónicos por Defecto (`DEFAULT_FINANCIAL_PARAMS`)
+- **Pago Anticipado (Prepago)**:
+  - `shippingCostPrepaid`: `5000` (costo de envío estimado en moneda local).
+  - `cpaPrepaid`: `8000` (costo por adquisición publicitaria).
+  - `desiredProfitPrepaid`: `8000` (ganancia neta deseada por venta).
+  - `commissionPctPrepaid`: `0.06` (6% de comisión de pasarela/plataforma; rango válido `[0, 1)`).
+- **Pago Contra Entrega (COD)**:
+  - `shippingCostCod`: `8000` (costo de envío COD).
+  - `cpaCod`: `4000` (costo por adquisición publicitaria COD).
+  - `desiredProfitCod`: `8000` (ganancia neta ponderada deseada por venta).
+  - `deliveryRatePctCod`: `0.7` (70% de tasa de entrega efectiva; rango válido `(0, 1]`).
+  - `failedShippingCostCod`: `8000` (costo de flete por devolución ante entrega fallida).
 
-### Fórmula Precio Sugerido COD
-Para garantizar la ganancia neta deseada ponderando las entregas fallidas:
-$$\text{suggestedPrice}_{\text{cod}} = \frac{\text{desiredProfit} + \text{costPrice} + \text{shippingCost} + \text{cpa} + \left(\frac{1 - \text{deliveryRatePct}}{\text{deliveryRatePct}} \times \text{returnShippingCost}\right)}{1 - \text{platformFeeRate}}$$
+### Validación Estricta (`parseFinancialParams`)
+- **Cero alias genéricos heredados**: Únicamente se aceptan las 9 claves canónicas de `FINANCIAL_PARAM_KEYS`. Quedan prohibidos y no se mapean alias antiguos (`cpa`, `desiredProfit`, `commissionPct`, `deliveryRatePct`, `failedShippingCost`).
+- **Cero fallback silencioso**: Solo cuando un parámetro es omitido, `undefined`, `null` o cadena vacía (`''`), se aplica `DEFAULT_FINANCIAL_PARAMS[key]`.
+- Cualquier valor provisto que no sea número o cadena numérica válida, contenga solo espacios en blanco o caracteres no numéricos/finales (ej. `'12abc'`), sea `NaN`, no finito (`Infinity`), negativo (`< 0`), tenga `commissionPctPrepaid >= 1` o `deliveryRatePctCod <= 0 || deliveryRatePctCod > 1`, **debe lanzar `ValidationError`** (`400 Bad Request` en HTTP).
 
-### Fórmula Precio Sugerido Prepago (E-commerce Tradicional)
-$$\text{suggestedPrice}_{\text{prepaid}} = \frac{\text{costPrice} + \text{desiredProfit} + \text{cpa} + \text{shippingCost}}{1 - \text{platformFeeRate}}$$
+### Fórmula Precio Sugerido Prepago (`calculatePrepaidPricing`)
+$$\text{suggestedPrice}_{\text{prepaid}} = \frac{\text{costPrice} + \text{shippingCostPrepaid} + \text{cpaPrepaid} + \text{desiredProfitPrepaid}}{1 - \text{commissionPctPrepaid}}$$
+
+### Fórmula Precio Sugerido COD (`calculateCodPricing`)
+Para garantizar la ganancia neta ponderada deseada descontando el costo del flete de devolución y el CPA perdido en entregas fallidas ($\text{failRatePct} = 1 - \text{deliveryRatePctCod}$):
+$$\text{weightedLoss} = (\text{failedShippingCostCod} + \text{cpaCod}) \times (1 - \text{deliveryRatePctCod})$$
+$$\text{requiredDeliveredProfit}_{\text{cod}} = \frac{\text{desiredProfitCod} + \text{weightedLoss}}{\text{deliveryRatePctCod}}$$
+$$\text{suggestedPrice}_{\text{cod}} = \text{costPrice} + \text{shippingCostCod} + \text{cpaCod} + \text{requiredDeliveredProfit}_{\text{cod}}$$
 
 ---
 

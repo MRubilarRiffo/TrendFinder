@@ -63,7 +63,6 @@ describe('Home Page (MSW Integration)', () => {
                         {
                             ...mockTrendingProducts[0],
                             productId: null,
-                            dropiId: 'dropi-ext-1',
                             name: 'Producto Externo Dropi',
                             url: 'https://dropi.co/products/ext-1'
                         }
@@ -174,18 +173,42 @@ describe('Home Page (MSW Integration)', () => {
         });
     });
 
-    it('recalcula tendencias y reinicia cursor al aplicar parámetros en FinancialInputsPanel', async () => {
+    it('recalcula tendencias y reinicia cursor sin volver a consultar /api/products/latest al aplicar parámetros financieros', async () => {
         const user = userEvent.setup();
-        const capturedUrls = [];
+        const capturedSalesUrls = [];
+        let latestCalls = 0;
 
         server.use(
+            http.get('*/api/products/latest', () => {
+                latestCalls += 1;
+                return HttpResponse.json({
+                    success: true,
+                    totalReturned: 1,
+                    data: [
+                        {
+                            productId: 'prod-201',
+                            name: 'Humidificador Ultrasónico LED',
+                            country: 'Colombia',
+                            price: '$ 32.000',
+                            stock: 80,
+                            image: 'https://via.placeholder.com/200'
+                        }
+                    ]
+                });
+            }),
             http.get('*/api/sales', ({ request }) => {
-                capturedUrls.push(request.url);
+                capturedSalesUrls.push(request.url);
+                const url = new URL(request.url);
+                const isCustomRate = url.searchParams.get('deliveryRatePctCod') === '0.85';
                 return HttpResponse.json({
                     success: true,
                     source: 'snapshot',
                     periodDays: 7,
-                    data: mockTrendingProducts,
+                    data: mockTrendingProducts.map((item) =>
+                        isCustomRate
+                            ? { ...item, suggestedPriceCod: '$ 68.529', unitProfitCod: '$ 11.529' }
+                            : item
+                    ),
                     pagination: { prevCursor: null, nextCursor: 'next-cursor-token' }
                 });
             })
@@ -196,22 +219,51 @@ describe('Home Page (MSW Integration)', () => {
         await waitFor(() => {
             expect(screen.getByText('Depiladora Láser IPL')).toBeInTheDocument();
         });
+        expect(screen.getByText('$ 32.000')).toBeInTheDocument();
+        expect(latestCalls).toBe(1);
 
         // Avanzar una página primero para verificar que el simulador reinicia el cursor
         await user.click(screen.getByRole('button', { name: /Siguiente/i }));
         await waitFor(() => {
-            expect(capturedUrls.some((url) => url.includes('cursor=next-cursor-token'))).toBe(true);
+            expect(capturedSalesUrls.some((url) => url.includes('cursor=next-cursor-token'))).toBe(true);
         });
 
-        const deliveryRateInput = screen.getByLabelText(/Efectividad Entrega/i);
+        const deliveryRateInput = await screen.findByLabelText(/Efectividad Entrega/i);
         await user.clear(deliveryRateInput);
         await user.type(deliveryRateInput, '85');
         await user.click(screen.getByRole('button', { name: /Recalcular Precios/i }));
 
         await waitFor(() => {
-            const latestSalesUrl = capturedUrls[capturedUrls.length - 1];
+            const latestSalesUrl = capturedSalesUrls[capturedSalesUrls.length - 1];
             expect(latestSalesUrl).toContain('deliveryRatePctCod=0.85');
             expect(latestSalesUrl).not.toContain('cursor=');
+            expect(screen.getAllByText('$ 68.529').length).toBeGreaterThan(0);
+        });
+        expect(latestCalls).toBe(1);
+    });
+
+    it('recalcula en vivo la búsqueda activa al aplicar parámetros en FinancialInputsPanel', async () => {
+        const user = userEvent.setup();
+        renderHome();
+
+        await waitFor(() => {
+            expect(screen.getByText('Depiladora Láser IPL')).toBeInTheDocument();
+        });
+
+        await user.type(screen.getByRole('searchbox', { name: /Término de búsqueda/i }), 'reloj');
+        await user.click(screen.getByRole('button', { name: /Buscar/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText('$ 59.900')).toBeInTheDocument();
+        });
+
+        const deliveryRateInput = await screen.findByLabelText(/Efectividad Entrega/i);
+        await user.clear(deliveryRateInput);
+        await user.type(deliveryRateInput, '85');
+        await user.click(screen.getByRole('button', { name: /Recalcular Precios/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText('$ 48.529')).toBeInTheDocument();
         });
     });
 });

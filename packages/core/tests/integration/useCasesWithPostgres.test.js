@@ -104,12 +104,22 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
         );
         expect(prodPerf.metrics.totalQuantitySold).toBe(30);
         expect(prodPerf.metrics.maxDailySales).toBe(10);
+        expect(prodPerf.metrics.totalProfit).toBeUndefined();
+        expect(prodPerf.metrics.salesAverage).toBeUndefined();
+        expect(prodPerf.metrics.breakoutScore).toBeUndefined();
 
         const latest = await getLatestProducts({ limit: 10, country: 'Chile' }, repos);
         expect(latest).toHaveLength(2);
+        expect(latest[0].financialBreakdown).toBeUndefined();
+        expect(latest[0].dropiId).toBeUndefined();
 
-        const searched = await searchProducts({ searchTerm: 'auriculares', country: 'Chile' }, repos);
+        const searched = await searchProducts(
+            { searchTerm: 'auriculares', country: 'Chile', financialParams: { desiredProfitCod: 15000 } },
+            repos
+        );
         expect(searched.totalMatches).toBe(1);
-        expect(searched.products[0].dropiId).toBe(7002);
+        expect(searched.products[0].name).toBe('Auriculares Pro');
+        expect(searched.products[0].dropiId).toBeUndefined();
+        expect(searched.products[0].financialBreakdown.cod.weightedProfit).toBe(15000);
     });
 });

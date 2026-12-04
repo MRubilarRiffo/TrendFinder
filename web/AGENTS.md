@@ -59,8 +59,12 @@ web/
    - Todo componente que reenvíe referencias DOM (`CustomButton`, `CustomInput`, `CustomSelect`, etc.) recibe `ref` directamente como prop estándar (`function CustomInput({ ref, ...props })`). Nunca importar ni usar `React.forwardRef`.
 2. **Contexto Moderno (`<Context value={...}>`)**:
    - Proveer contextos renderizando directamente `<MyContext value={...}>` en lugar de `<MyContext.Provider value={...}>`.
-3. **Preservación de Estado con `<Activity>`**:
-   - Para UI colapsable o paneles cuya entrada de usuario deba conservarse al ocultarse (como `FinancialInputsPanel`), usar `<Activity mode={isOpen ? 'visible' : 'hidden'}>` de `react` en lugar de desmontar condicionalmente el subárbol.
+3. **Preservación de Estado y Defaults Guiados por API**:
+   - `FinancialInputsPanel` obtiene los 9 parámetros canónicos desde `GET /api/config/financial-defaults` vía `getFinancialDefaults({ signal })` en `src/services/trendFinder.js` (mostrando `SkeletonLoader` durante la carga y alerta + botón `Reintentar` ante error). **PROHIBIDO** hardcodear defaults financieros (`DEFAULT_FINANCIAL_INPUTS`) en `web/`.
+   - Usa `<Activity mode={isOpen ? 'visible' : 'hidden'}>` de `react` para conservar entradas al colapsar el panel.
+   - En `ProductDetails.jsx`, `FinancialInputsPanel` debe permanecer montado durante recálculos y cambios de periodo (mostrando `<SkeletonLoader>` debajo mientras carga `productData`) para no perder los valores del usuario.
+   - En `ProductSearch.jsx`, los cambios en `financialParams` recalculan automáticamente una búsqueda activa (`hasSearched && activeQuery.trim().length >= 2`) usando `startTransition`.
+   - En `Home.jsx`, `getLatestProducts` se consulta sin `financialParams` y renderiza `{product.price}` directamente.
 4. **Transiciones Declarativas con `<ViewTransition>`**:
    - Usar `<ViewTransition>` de `react` únicamente en elementos discretos que no estén dentro de contenedores con scroll sobre cabeceras fijas (`AppShell` mantiene `<Outlet />` dentro de `<main>` aislado para que la capa `::view-transition` nunca se superponga al `Header`), respetando `@media (prefers-reduced-motion: reduce)`.
 5. **Formularios y Acciones con `useActionState`**:
@@ -91,7 +95,7 @@ web/
 6. **Desacoplamiento de Red (`src/services/trendFinder.js`)**:
    - **PROHIBIDO** importar `axios` o invocar `fetch()` en páginas o componentes. Toda comunicación HTTP reside en `src/services/trendFinder.js`.
 7. **Compatible con Fast Refresh e Idioma**:
-   - Respetar `react-refresh/only-export-components` (mantener constantes compartidas como `DEFAULT_FINANCIAL_INPUTS` en archivos dedicados como `constants.js`).
+   - Respetar `react-refresh/only-export-components` (mantener metadatos de configuración estáticos como `PREPAID_FIELD_CONFIGS` y `COD_FIELD_CONFIGS` en archivos dedicados como `constants.js`, sin valores financieros por defecto hardcodeados).
    - Código, nombres de archivos e identificadores en inglés; textos de UI, comentarios inline y descripciones JSDoc (`@param`, `@returns`) obligatoriamente en español.
 
 ---

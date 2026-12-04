@@ -83,6 +83,54 @@
     border-top: 1px solid var(--color-border-subtle);
 }
 
+.statusContainer {
+    margin-top: var(--space-lg);
+    padding-top: var(--space-lg);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.errorBox {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md) var(--space-lg);
+    background-color: var(--color-error-bg);
+    border: 1px solid var(--color-error-border);
+    border-radius: var(--border-radius-md);
+    color: var(--color-error);
+}
+
+.errorContent {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+}
+
+.retryBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    background-color: var(--surface-1);
+    color: var(--color-text-high);
+    border: 1px solid var(--color-border);
+    padding: 0.45rem 1rem;
+    min-height: 36px;
+    border-radius: var(--border-radius-full);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+    box-shadow: var(--shadow-1);
+    transition: background-color var(--transition-fast) var(--transition-easing);
+}
+
+.retryBtn:hover {
+    background-color: var(--surface-3);
+}
+
 .modelsGrid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

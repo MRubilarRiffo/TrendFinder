@@ -29,13 +29,6 @@ const SORT_OPTIONS = [
     { value: 'breakout', label: 'Ordenar por: 🔥 Despegue' }
 ];
 
-const formatProductPrice = (price) => {
-    if (typeof price === 'number') {
-        return `$ ${price.toLocaleString()}`;
-    }
-    return price || '$ 0';
-};
-
 const resolveScoreClass = (score) => {
     if (score >= 80) return styles.scoreHigh;
     if (score >= 50) return styles.scoreMedium;
@@ -82,7 +75,7 @@ function Home() {
         const fetchLatest = async () => {
             setLoadingLatest(true);
             try {
-                const latestData = await getLatestProducts(financialParams, { signal: controller.signal });
+                const latestData = await getLatestProducts({ signal: controller.signal });
                 if (!controller.signal.aborted && latestData && Array.isArray(latestData.data)) {
                     setLatestProducts(latestData.data);
                 }
@@ -99,7 +92,7 @@ function Home() {
 
         fetchLatest();
         return () => controller.abort();
-    }, [financialParams]);
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -451,9 +444,7 @@ function Home() {
                                                 )}
                                             </div>
                                             <div className={styles.cardFooter}>
-                                                <p className={styles.cardPrice}>
-                                                    {formatProductPrice(product.price)}
-                                                </p>
+                                                <p className={styles.cardPrice}>{product.price}</p>
                                                 {product.stock > 0 && (
                                                     <StatusBadge
                                                         status="success"
@@ -482,7 +473,7 @@ function Home() {
                         actions={tableControls}
                         columns={trendingColumns}
                         data={trendingProducts}
-                        getRowKey={(product, index) => product.productId || product.dropiId || index}
+                        getRowKey={(product, index) => product.productId || index}
                         loading={loadingTrending}
                         emptyMessage="No hay productos en tendencia actualmente."
                         pagination={{
