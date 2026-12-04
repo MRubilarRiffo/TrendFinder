@@ -13,6 +13,7 @@ import {
     FiTruck,
     FiX
 } from 'react-icons/fi';
+import ProductImage from '../../ui/ProductImage/ProductImage.jsx';
 import { searchProducts } from '../../../services/trendFinder.js';
 import styles from './ProductSearch.module.css';
 
@@ -51,10 +52,6 @@ const INITIAL_SEARCH_STATE = {
     pagination: EMPTY_PAGINATION,
     errorMessage: ''
 };
-
-// Imagen SVG ligera embebida para productos sin miniatura sin generar peticiones externas fallidas
-const FALLBACK_IMAGE_SRC =
-    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="%23F1F4F9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2371717A" font-family="sans-serif" font-size="16">TrendFinder</text></svg>';
 
 /**
  * Buscador reactivo de productos por nombre o Dropi ID con filtros de país, orden y paginación.
@@ -340,11 +337,11 @@ const ProductSearch = ({ financialParams = null }) => {
                                             className={styles.productCard}
                                         >
                                             <div className={styles.cardImageWrapper}>
-                                                <img
-                                                    src={product.image || FALLBACK_IMAGE_SRC}
+                                                <ProductImage
+                                                    src={product.image}
                                                     alt={product.name}
+                                                    size="md"
                                                     className={styles.cardImage}
-                                                    loading="lazy"
                                                 />
                                             </div>
                                             <div className={styles.cardBody}>

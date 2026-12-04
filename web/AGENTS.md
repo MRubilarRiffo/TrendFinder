@@ -38,7 +38,7 @@ web/
     │   └── trendFinder.js          # Único punto permitido para llamadas HTTP (/api/*)
     ├── components/
     │   ├── layout/AppShell/        # Marco administrativo: AppShell, Sidebar (260px) y Header (64px)
-    │   ├── ui/                     # Primitivas: CustomButton, CustomInput, CustomSelect, StatusBadge, StatCard, SkeletonLoader, DataTable
+    │   ├── ui/                     # Primitivas: CustomButton, CustomInput, CustomSelect, StatusBadge, StatCard, SkeletonLoader, ProductImage, DataTable
     │   └── domain/                 # Dominio: ProductSearch, FinancialInputsPanel (<Activity>), SmartBadges, LineChart
     ├── pages/
     │   ├── home/                   # Home.jsx (Catálogo, tendencias, búsqueda y tabla)

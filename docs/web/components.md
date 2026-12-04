@@ -43,7 +43,11 @@ Tarjeta blanca (`--surface-1`, radio `24px`, `--shadow-card`) para métricas res
 ### 2.6 `SkeletonLoader`
 Placeholders visuales suaves (`variant`: `card` | `table` | `text`, `count`, `ariaLabel`) para estados de carga sin saltos de layout, respetando `@media (prefers-reduced-motion: reduce)`.
 
-### 2.7 `DataTable` — Componente Tabular Universal
+### 2.7 `ProductImage`
+Componente de imagen de producto con fallback declarativo Soft-UI (`--surface-2`, borde `--color-border` e icono `FiImage`) ante URLs vacías o errores de carga (`onError`), con recuperación automática si cambia `src`:
+- **Props**: `src`, `alt`, `size` (`sm` | `md` | `lg`), `loading`, `ref` nativo.
+
+### 2.8 `DataTable` — Componente Tabular Universal
 Todas las vistas tabulares de TrendFinder deben utilizar `DataTable` (**prohibido** escribir `<table>` nativo en páginas).
 - **Props principales**:
   - `title` / `subtitle` / `actions`: Cabecera integrada de tarjeta (`24px`, `--shadow-card`) con barra de filtros derecha.

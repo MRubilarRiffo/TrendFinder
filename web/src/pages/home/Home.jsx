@@ -4,6 +4,7 @@ import { FiArrowRight, FiClock, FiCreditCard, FiEye, FiTrendingUp, FiTruck } fro
 import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
 import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
 import DataTable from '../../components/ui/DataTable/DataTable.jsx';
+import ProductImage from '../../components/ui/ProductImage/ProductImage.jsx';
 import SkeletonLoader from '../../components/ui/SkeletonLoader/SkeletonLoader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge/StatusBadge.jsx';
 import FinancialInputsPanel from '../../components/domain/FinancialInputsPanel/FinancialInputsPanel.jsx';
@@ -27,9 +28,6 @@ const SORT_OPTIONS = [
     { value: 'trend', label: 'Ordenar por: Tendencia' },
     { value: 'breakout', label: 'Ordenar por: 🔥 Despegue' }
 ];
-
-const FALLBACK_IMAGE_SRC =
-    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="%23F1F4F9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2371717A" font-family="sans-serif" font-size="16">TrendFinder</text></svg>';
 
 const formatProductPrice = (price) => {
     if (typeof price === 'number') {
@@ -175,11 +173,11 @@ function Home() {
             className: styles.productCell,
             render: (product, index) => (
                 <div className={styles.productInfo}>
-                    <img
+                    <ProductImage
                         className={styles.tableThumb}
-                        src={product.image || FALLBACK_IMAGE_SRC}
+                        src={product.image}
                         alt={product.name || 'Producto'}
-                        loading="lazy"
+                        size="sm"
                     />
                     <div className={styles.productText}>
                         <span className={styles.productTitle}>{product.name || `Producto ${index + 1}`}</span>
@@ -433,10 +431,10 @@ function Home() {
                                         className={styles.card}
                                     >
                                         <div className={styles.cardImageWrapper}>
-                                            <img
-                                                src={product.image || FALLBACK_IMAGE_SRC}
+                                            <ProductImage
+                                                src={product.image}
                                                 alt={product.name || 'Producto'}
-                                                loading="lazy"
+                                                size="md"
                                             />
                                         </div>
                                         <div className={styles.cardContent}>

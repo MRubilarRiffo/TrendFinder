@@ -157,7 +157,11 @@ Tarjeta cápsula blanca (`--surface-1`, radio `24px`, `--shadow-card`) para mét
 Marcadores de carga suaves sobre `--surface-3` / `--surface-4` con animación sutil de pulso (respetando `prefers-reduced-motion`).
 - **Props**: `variant` (`card` | `table` | `text`), `count`, `ariaLabel` para evitar saltos de layout (*Cumulative Layout Shift*) en `Home` y `ProductDetails`.
 
-### 3.7 `DataTable` (`src/components/ui/DataTable/`) — Componente Tabular Universal
+### 3.7 `ProductImage` (`src/components/ui/ProductImage/`)
+Imagen de producto con respaldo automático CSS Soft-UI (`--surface-2`, borde punteado `--color-border`) e icono `FiImage` cuando la URL falta o falla al cargar.
+- **Props**: `src`, `alt`, `size` (`sm` solo icono en miniaturas `56px` | `md` tarjeta | `lg` ficha técnica), `loading`, `ref` nativo.
+
+### 3.8 `DataTable` (`src/components/ui/DataTable/`) — Componente Tabular Universal
 **Todas las tablas y listados tabulares del sistema utilizan obligatoriamente `DataTable`**.
 - **Props**:
   - `title` *(string|node)*: Título en cabecera de la tarjeta (`24px`, `--shadow-card`).

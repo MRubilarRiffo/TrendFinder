@@ -12,6 +12,7 @@ import {
 } from 'react-icons/fi';
 import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
 import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
+import ProductImage from '../../components/ui/ProductImage/ProductImage.jsx';
 import SkeletonLoader from '../../components/ui/SkeletonLoader/SkeletonLoader.jsx';
 import StatCard from '../../components/ui/StatCard/StatCard.jsx';
 import StatusBadge from '../../components/ui/StatusBadge/StatusBadge.jsx';
@@ -26,9 +27,6 @@ const PERIOD_OPTIONS = [
     { value: 15, label: '15 Días' },
     { value: 30, label: '30 Días' }
 ];
-
-const FALLBACK_IMAGE_SRC =
-    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="%23F1F4F9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2371717A" font-family="sans-serif" font-size="16">TrendFinder</text></svg>';
 
 const formatLocalDate = (date) => {
     const year = date.getFullYear();
@@ -208,7 +206,7 @@ function ProductDetails() {
                 <section className={styles.profileSection} aria-label="Perfil del producto">
                     <div className={styles.productIdentity}>
                         <div className={styles.imageWrapper}>
-                            <img src={productData.image || FALLBACK_IMAGE_SRC} alt={productData.name} />
+                            <ProductImage src={productData.image} alt={productData.name} size="lg" />
                         </div>
 
                         <div className={styles.productDetails}>

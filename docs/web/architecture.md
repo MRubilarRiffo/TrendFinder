@@ -33,6 +33,7 @@ web/src/
 │   │   ├── StatusBadge/
 │   │   ├── StatCard/
 │   │   ├── SkeletonLoader/
+│   │   ├── ProductImage/         # Imagen de producto con placeholder Soft-UI ante error
 │   │   └── DataTable/            # Componente tabular único obligatorio
 │   └── domain/                   # Componentes de dominio desacoplados
 │       ├── ProductSearch/        # Buscador con filtros y paginación
