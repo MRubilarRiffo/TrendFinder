@@ -17,7 +17,7 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         expect(custom.end.toISOString()).toBe('2026-05-10T23:59:59.999Z');
     });
 
-    it('computes continuous daily history with Tukey winsorization and metrics', async () => {
+    it('computes continuous daily history with Tukey winsorization, financial revenue, and exposes variations', async () => {
         const mockProduct = {
             id: 1,
             dropiId: 1001,
@@ -27,11 +27,29 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
             url: 'https://dropi.cl/1',
             sale_price: 25000,
             Stock: { quantity: 15 },
+            ProductVariations: [
+                {
+                    id: 11,
+                    dropiVariationId: 9001,
+                    sku: 'SIL-NG',
+                    sale_price: '25000.00',
+                    stock: 10,
+                    attributes: [{ name: 'Color', value: 'Negro' }]
+                },
+                {
+                    id: 12,
+                    dropiVariationId: 9002,
+                    sku: 'SIL-RJ',
+                    sale_price: '27000.00',
+                    stock: 5,
+                    attributes: [{ name: 'Color', value: 'Rojo' }]
+                }
+            ],
             createdAt: new Date('2026-05-01T00:00:00Z'),
             ProductSales: [
                 { quantitySold: 2, saleDate: new Date('2026-06-01T10:00:00Z') },
                 { quantitySold: 1, saleDate: new Date('2026-06-02T10:00:00Z') },
-                { quantitySold: 500, saleDate: new Date('2026-06-03T10:00:00Z') }, // isolated spike
+                { quantitySold: 500, saleDate: new Date('2026-06-03T10:00:00Z') },
                 { quantitySold: 2, saleDate: new Date('2026-06-04T10:00:00Z') },
                 { quantitySold: 1, saleDate: new Date('2026-06-05T10:00:00Z') }
             ]
@@ -46,6 +64,24 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
             { productPerformanceRepository }
         );
 
+        expect(result.product.variations).toEqual([
+            {
+                id: 11,
+                dropiVariationId: 9001,
+                sku: 'SIL-NG',
+                salePrice: 25000,
+                stock: 10,
+                attributes: [{ name: 'Color', value: 'Negro' }]
+            },
+            {
+                id: 12,
+                dropiVariationId: 9002,
+                sku: 'SIL-RJ',
+                salePrice: 27000,
+                stock: 5,
+                attributes: [{ name: 'Color', value: 'Rojo' }]
+            }
+        ]);
         expect(result.salesHistory.map((d) => d.date)).toEqual([
             '2026-06-01',
             '2026-06-02',
@@ -55,10 +91,10 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         ]);
         expect(result.metrics.maxDailySales).toBeLessThanOrEqual(15);
         expect(result.metrics.hasLowStock).toBe(true);
-        expect(result.metrics.isHighTicket).toBe(true); // 25000 >= 20000 for Chile
-        expect(result.metrics.totalProfit).toBeUndefined();
-        expect(result.metrics.salesAverage).toBeUndefined();
-        expect(result.metrics.breakoutScore).toBeUndefined();
+        expect(result.metrics.isHighTicket).toBe(true);
+        expect(result.metrics.totalRevenue).toBe(
+            Math.round(506 * result.financialBreakdown.cod.suggestedPrice * 100) / 100
+        );
         expect(Object.keys(result.metrics).sort()).toEqual([
             'dropScore',
             'hasLowStock',
@@ -72,7 +108,7 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         ]);
     });
 
-    it('recalculates financialBreakdown and dropScore using custom financialParams and rejects invalid params up front', async () => {
+    it('recalculates financialBreakdown, totalRevenue, and dropScore using custom financialParams', async () => {
         const mockProduct = {
             id: 1,
             dropiId: 1001,
@@ -82,6 +118,7 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
             url: 'https://dropi.cl/1',
             sale_price: 25000,
             Stock: { quantity: 15 },
+            ProductVariations: [],
             ProductSales: [{ quantitySold: 10, saleDate: new Date('2026-06-05T10:00:00Z') }]
         };
         const productPerformanceRepository = {
@@ -103,6 +140,7 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         );
 
         expect(customRes.financialBreakdown.cod.weightedProfit).toBe(35000);
+        expect(customRes.metrics.totalRevenue).toBeGreaterThan(defaultRes.metrics.totalRevenue);
         expect(customRes.metrics.dropScore).toBeGreaterThan(defaultRes.metrics.dropScore);
 
         await expect(

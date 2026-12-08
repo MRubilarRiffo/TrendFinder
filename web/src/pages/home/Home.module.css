@@ -179,6 +179,13 @@
 }
 
 /* Controles de la tabla */
+.controlsContainer {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-sm);
+}
+
 .controlsRow {
     display: flex;
     flex-wrap: wrap;
@@ -188,6 +195,37 @@
 
 .controlSelect {
     min-width: 175px;
+}
+
+.customRangeForm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    background-color: var(--surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-md);
+}
+
+.customRangeInputs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-sm);
+}
+
+.dateInputField {
+    min-width: 155px;
+}
+
+.applyRangeBtn {
+    min-height: 40px;
+}
+
+.dateRangeError {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-error);
 }
 
 /* Celdas de DataTable */
@@ -395,12 +433,20 @@
         font-size: var(--font-size-xl);
     }
 
-    .controlsRow {
+    .controlsContainer,
+    .controlsRow,
+    .customRangeForm {
         width: 100%;
+        align-items: stretch;
     }
 
-    .controlSelect {
+    .controlSelect,
+    .dateInputField {
         flex: 1;
         min-width: 140px;
+    }
+
+    .applyRangeBtn {
+        width: 100%;
     }
 }

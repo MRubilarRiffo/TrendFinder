@@ -1,12 +1,9 @@
 # Crontab VPS de TrendFinder (--env-file nativo de Node 24 + bloqueo de concurrencia con Linux flock)
 # Instalar con: crontab -e
-# Asegúrate de que exista /var/log/trendfinder y estén presentes .env + config/{proxies,tokens}.txt.
+# Asegúrate de que exista /var/log/trendfinder y estén presentes .env + config/accounts.txt.
 
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
 
 # Scraper horario de inventario Dropi (flock no bloqueante evita ejecuciones solapadas)
 0 * * * * cd /opt/trendfinder/apps/workers && flock -n /tmp/trendfinder-scraper.lock node --env-file=.env src/scraper/scraperRunner.js >> /var/log/trendfinder/scraper.log 2>&1
-
-# Snapshots diarios de ventas cerrados a medianoche UTC (se ejecuta a las 04:30 UTC)
-30 4 * * * cd /opt/trendfinder/apps/workers && flock -n /tmp/trendfinder-snapshots.lock node --env-file=.env src/snapshots/salesSnapshotRunner.js >> /var/log/trendfinder/snapshots.log 2>&1

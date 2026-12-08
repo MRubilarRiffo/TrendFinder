@@ -248,6 +248,35 @@
     gap: var(--space-md);
 }
 
+/* Celdas de variaciones */
+.variationSkuCell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.variationSku {
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-high);
+}
+
+.variationIdMeta {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-medium);
+}
+
+.variationAttributes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+}
+
+.variationPrice {
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-high);
+    white-space: nowrap;
+}
+
 /* Sección de gráfica */
 .chartSection {
     background-color: var(--surface-1);

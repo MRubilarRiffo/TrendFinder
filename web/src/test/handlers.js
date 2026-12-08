@@ -169,6 +169,24 @@ export const mockProductStats = {
         { date: '2026-03-05', quantity: 25 },
         { date: '2026-03-06', quantity: 22 },
         { date: '2026-03-07', quantity: 30 }
+    ],
+    variations: [
+        {
+            id: 1,
+            dropiVariationId: 501,
+            sku: 'IPL-BLK-01',
+            price: '$ 45.000',
+            stock: 100,
+            attributes: { Color: 'Negro', Voltaje: '110V' }
+        },
+        {
+            id: 2,
+            dropiVariationId: 502,
+            sku: 'IPL-WHT-02',
+            price: '$ 48.000',
+            stock: 8,
+            attributes: { Color: 'Blanco', Voltaje: '220V' }
+        }
     ]
 };
 
@@ -185,7 +203,9 @@ export const handlers = [
     http.get('*/api/sales', ({ request }) => {
         const url = new URL(request.url);
         const sortBy = url.searchParams.get('sortBy');
-        const days = Number(url.searchParams.get('days')) || 7;
+        const startDate = url.searchParams.get('startDate');
+        const endDate = url.searchParams.get('endDate');
+        const daysParam = url.searchParams.get('days');
         const country = url.searchParams.get('country');
 
         const filteredData = (
@@ -204,10 +224,13 @@ export const handlers = [
             return { ...item, ...pricing };
         });
 
+        const periodMetadata =
+            startDate && endDate ? { startDate, endDate } : { periodDays: Number(daysParam) || 7 };
+
         return HttpResponse.json({
             success: true,
-            source: 'snapshot',
-            periodDays: days,
+            source: 'product_sale',
+            ...periodMetadata,
             data: filteredData,
             pagination: {
                 prevCursor: null,

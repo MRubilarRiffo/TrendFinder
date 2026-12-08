@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
@@ -36,7 +36,7 @@ describe('ProductDetails Page (MSW Integration)', () => {
 
         // Bloques financieros COD y Anticipado
         expect(screen.getByText(/Costo Producto Base/i)).toBeInTheDocument();
-        expect(screen.getByText('$ 45.000')).toBeInTheDocument();
+        expect(screen.getAllByText('$ 45.000').length).toBeGreaterThan(0);
         expect(screen.getByText(/150 uds\./i)).toBeInTheDocument();
 
         expect(screen.getByText(/Sugerido Contra Entrega/i)).toBeInTheDocument();
@@ -56,6 +56,19 @@ describe('ProductDetails Page (MSW Integration)', () => {
         expect(screen.getByText('150')).toBeInTheDocument();
         expect(screen.getByText('Crecimiento')).toBeInTheDocument();
         expect(screen.getByText('+45.5%')).toBeInTheDocument();
+
+        // Tabla de variaciones del producto (DataTable)
+        expect(
+            screen.getByRole('heading', { level: 2, name: /Variaciones del Producto/i })
+        ).toBeInTheDocument();
+        const variationsTable = screen.getByRole('table');
+        expect(within(variationsTable).getByText('IPL-BLK-01')).toBeInTheDocument();
+        expect(within(variationsTable).getByText('Color: Negro')).toBeInTheDocument();
+        expect(within(variationsTable).getByText('Voltaje: 110V')).toBeInTheDocument();
+        expect(within(variationsTable).getByText('100 uds.')).toBeInTheDocument();
+        expect(within(variationsTable).getByText('IPL-WHT-02')).toBeInTheDocument();
+        expect(within(variationsTable).getByText('$ 48.000')).toBeInTheDocument();
+        expect(within(variationsTable).getByText('8 uds.')).toBeInTheDocument();
 
         // Gráfica histórica y Día Récord
         expect(screen.getByText(/Historial de Ventas \(30 Días\)/i)).toBeInTheDocument();
@@ -160,5 +173,34 @@ describe('ProductDetails Page (MSW Integration)', () => {
         expect(returnLink).toHaveAttribute('href', '/');
 
         consoleSpy.mockRestore();
+    });
+
+    it('oculta la tabla de variaciones cuando el producto no incluye variaciones', async () => {
+        server.use(
+            http.get('*/api/products/stats/:id', ({ params }) =>
+                HttpResponse.json({
+                    success: true,
+                    data: {
+                        ...mockProductStats,
+                        productId: params.id,
+                        dropiId: params.id,
+                        variations: []
+                    }
+                })
+            )
+        );
+
+        renderDetails('/product/prod-no-vars');
+
+        await waitFor(() => {
+            expect(
+                screen.getByRole('heading', { level: 1, name: 'Depiladora Láser IPL' })
+            ).toBeInTheDocument();
+        });
+
+        expect(
+            screen.queryByRole('heading', { level: 2, name: /Variaciones del Producto/i })
+        ).not.toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
     });
 });

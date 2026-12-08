@@ -107,7 +107,7 @@ export const openApiSpec = {
     tags: [
         { name: 'Config', description: 'Configuración canónica del simulador financiero' },
         { name: 'Products', description: 'Catálogo reciente, búsqueda y analítica por producto' },
-        { name: 'Sales', description: 'Ranking de desempeño de ventas por snapshots o rango personalizado' }
+        { name: 'Sales', description: 'Ranking de desempeño de ventas sobre ProductSales por periodo estándar o rango personalizado' }
     ],
     paths: {
         '/api/config/financial-defaults': {
@@ -247,14 +247,14 @@ export const openApiSpec = {
                 tags: ['Sales'],
                 summary: 'Obtiene el ranking de desempeño de ventas',
                 description:
-                    'Lee estrictamente de SalesSnapshots cuando se usa days (1, 7, 30) o estrictamente de ProductSales cuando se especifica startDate + endDate.',
+                    'Lee siempre desde ProductSales (única fuente de verdad) para ventanas estándar (days: 1, 7, 15, 30) o rango personalizado (startDate + endDate).',
                 parameters: [
                     {
                         name: 'days',
                         in: 'query',
                         required: false,
-                        description: 'Ventana estándar en días para consultar snapshots.',
-                        schema: { type: 'integer', enum: [1, 7, 30], default: 7 }
+                        description: 'Ventana estándar en días para consultar ventas.',
+                        schema: { type: 'integer', enum: [1, 7, 15, 30], default: 7 }
                     },
                     { $ref: '#/components/parameters/startDate' },
                     { $ref: '#/components/parameters/endDate' },
@@ -459,6 +459,18 @@ export const openApiSpec = {
                     quantity: { type: 'integer' }
                 }
             },
+            ProductVariation: {
+                type: 'object',
+                required: ['id', 'dropiVariationId', 'sku', 'price', 'stock', 'attributes'],
+                properties: {
+                    id: { type: 'integer' },
+                    dropiVariationId: { type: ['integer', 'null'] },
+                    sku: { type: ['string', 'null'] },
+                    price: { type: 'string' },
+                    stock: { type: 'integer' },
+                    attributes: { type: ['array', 'object'] }
+                }
+            },
             ProductStatsData: {
                 type: 'object',
                 required: [
@@ -474,6 +486,7 @@ export const openApiSpec = {
                     'unitProfitCod',
                     'suggestedPricePrepaid',
                     'unitProfitPrepaid',
+                    'variations',
                     'dropScore',
                     'isHighTicket',
                     'isDeclining',
@@ -494,6 +507,10 @@ export const openApiSpec = {
                     unitProfitCod: { type: 'string' },
                     suggestedPricePrepaid: { type: 'string' },
                     unitProfitPrepaid: { type: 'string' },
+                    variations: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ProductVariation' }
+                    },
                     dropScore: { type: 'integer', minimum: 0, maximum: 100 },
                     isHighTicket: { type: 'boolean' },
                     isDeclining: { type: 'boolean' },
@@ -580,7 +597,7 @@ export const openApiSpec = {
                 required: ['success', 'source', 'periodDays', 'pagination', 'data'],
                 properties: {
                     success: { type: 'boolean', const: true },
-                    source: { type: 'string', enum: ['snapshot', 'product_sale'] },
+                    source: { type: 'string', const: 'product_sale' },
                     periodDays: { type: 'integer' },
                     startDate: { type: 'string', format: 'date' },
                     endDate: { type: 'string', format: 'date' },

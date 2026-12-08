@@ -1,10 +1,27 @@
 import { calculateSuggestedPrices, getHighTicketThreshold } from '../../math/financialCalculations.js';
-import { calculateDropScore } from '../../math/salesCalculations.js';
+import { calculateDropScore, calculatePerformanceRate } from '../../math/salesCalculations.js';
 
 export const DECLINING_TREND_THRESHOLD = -50;
 export const LOW_STOCK_THRESHOLD = 50;
 
+const round2 = (value) => Math.round(value * 100) / 100;
+
 const resolveStockQuantity = (product) => (product.Stock ? product.Stock.quantity : (product.stock ?? 0));
+
+/**
+ * Normaliza una variación persistida al formato DTO de dominio.
+ *
+ * @param {object} variation - Registro ProductVariation.
+ * @returns {{ id: number|undefined, dropiVariationId: number|null, sku: string|null, salePrice: number, stock: number, attributes: Array }}
+ */
+export const mapProductVariation = (variation) => ({
+    id: variation.id,
+    dropiVariationId: variation.dropiVariationId ?? null,
+    sku: variation.sku ?? null,
+    salePrice: parseFloat(variation.sale_price ?? variation.salePrice) || 0,
+    stock: Number(variation.stock) || 0,
+    attributes: Array.isArray(variation.attributes) ? variation.attributes : []
+});
 
 /**
  * Calcula las banderas booleanas de estado comercial e inventario para un producto.
@@ -65,7 +82,8 @@ export const mapSearchProduct = (product, financialParams = {}) => {
 };
 
 /**
- * Construye un objeto uniforme de desempeño de ventas a partir de métricas agregadas.
+ * Construye un objeto uniforme de desempeño de ventas calculando ingresos, utilidades,
+ * tasa de rendimiento y DropScore exclusivamente desde Product.sale_price y financialParams.
  *
  * @param {object} params - Métricas agregadas, entidad de producto y parámetros financieros.
  * @returns {object} Fila de dominio con producto, métricas y desglose financiero.
@@ -74,24 +92,27 @@ export const buildSalesPerformanceRow = ({
     cursorId,
     product,
     totalQuantitySold,
-    totalRevenue,
-    totalProfit,
-    performanceRate,
     trendGrowth,
     breakoutScore,
     isBreakout,
-    dailySales,
+    dailySales = [],
     calculatedAt,
     periodDays,
     financialParams = {}
 }) => {
     const salePrice = parseFloat(product.sale_price) || 0;
+    const qty = parseInt(totalQuantitySold, 10) || 0;
     const financial = calculateSuggestedPrices(salePrice, financialParams);
+
+    const totalRevenue = round2(qty * financial.cod.suggestedPrice);
+    const totalProfit = round2(qty * financial.cod.weightedProfit);
+    const performanceRate = calculatePerformanceRate(totalProfit, totalRevenue);
+
     const dropScore = calculateDropScore({
         salePrice,
         suggestedPriceCod: financial.cod.suggestedPrice,
         trendGrowth,
-        totalQuantitySold,
+        totalQuantitySold: qty,
         periodDays,
         isBreakout
     });
@@ -120,13 +141,13 @@ export const buildSalesPerformanceRow = ({
             dropScore,
             ...statusFlags,
             isBreakout: Boolean(isBreakout),
-            totalQuantitySold,
-            totalRevenue: parseFloat(totalRevenue) || 0,
-            totalProfit: parseFloat(totalProfit) || 0,
-            performanceRate: parseFloat(performanceRate) || 0,
+            totalQuantitySold: qty,
+            totalRevenue,
+            totalProfit,
+            performanceRate,
             trendGrowth: trendGrowthVal,
             breakoutScore: parseFloat(breakoutScore) || 0,
-            dailySales: dailySales || [],
+            dailySales: Array.isArray(dailySales) ? dailySales : [],
             calculatedAt
         },
         financialBreakdown: financial

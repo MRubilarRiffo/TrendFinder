@@ -1,30 +1,30 @@
 import { Sequelize } from 'sequelize';
 import { loadDbConfig } from './config/dbConfig.js';
 import { defineProduct } from './models/Product.js';
+import { defineProductVariation } from './models/ProductVariation.js';
 import { defineStock } from './models/Stock.js';
 import { defineCategory } from './models/Category.js';
 import { defineProductSale } from './models/ProductSale.js';
-import { defineSalesSnapshot } from './models/SalesSnapshot.js';
 import { defineWorkerRun } from './models/WorkerRun.js';
 
-const registerAssociations = ({ Product, Stock, Category, ProductSale, SalesSnapshot }) => {
+const registerAssociations = ({ Product, ProductVariation, Stock, Category, ProductSale }) => {
     Product.hasOne(Stock);
     Stock.belongsTo(Product);
+
+    Product.hasMany(ProductVariation, { foreignKey: 'ProductId', onDelete: 'CASCADE' });
+    ProductVariation.belongsTo(Product, { foreignKey: 'ProductId' });
 
     Product.hasMany(ProductSale, { foreignKey: 'ProductId' });
     ProductSale.belongsTo(Product, { foreignKey: 'ProductId' });
 
     Product.belongsToMany(Category, { through: 'ProductCategory' });
     Category.belongsToMany(Product, { through: 'ProductCategory' });
-
-    Product.hasMany(SalesSnapshot, { foreignKey: 'ProductId' });
-    SalesSnapshot.belongsTo(Product, { foreignKey: 'ProductId' });
 };
 
 /**
  * Crea una instancia Sequelize configurada para PostgreSQL 19 y registra modelos y asociaciones explícitamente.
  * @param {NodeJS.ProcessEnv} [env=process.env] Variables de entorno para resolver la conexión.
- * @returns {{ sequelize: Sequelize, conn: Sequelize, models: object, Product: object, Stock: object, Category: object, ProductSale: object, SalesSnapshot: object, WorkerRun: object }}
+ * @returns {{ sequelize: Sequelize, conn: Sequelize, models: object, Product: object, ProductVariation: object, Stock: object, Category: object, ProductSale: object, WorkerRun: object }}
  */
 export const createDatabase = (env = process.env) => {
     const dbConfig = loadDbConfig(env);
@@ -39,18 +39,18 @@ export const createDatabase = (env = process.env) => {
     });
 
     const Product = defineProduct(sequelize);
+    const ProductVariation = defineProductVariation(sequelize);
     const Stock = defineStock(sequelize);
     const Category = defineCategory(sequelize);
     const ProductSale = defineProductSale(sequelize);
-    const SalesSnapshot = defineSalesSnapshot(sequelize);
     const WorkerRun = defineWorkerRun(sequelize);
 
     const models = {
         Product,
+        ProductVariation,
         Stock,
         Category,
         ProductSale,
-        SalesSnapshot,
         WorkerRun
     };
 

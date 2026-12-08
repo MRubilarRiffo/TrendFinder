@@ -1,11 +1,14 @@
 /**
- * Adaptador de persistencia para mutaciones atómicas de inventario, productos, stock y categorías.
+ * Adaptador de persistencia para mutaciones atómicas por lotes de inventario,
+ * productos, variaciones, stock, categorías y eventos de venta.
  */
 export class InventoryRepository {
-    constructor({ Product, Stock, Category, sequelize }) {
+    constructor({ Product, ProductVariation, Stock, Category, ProductSale, sequelize }) {
         this.Product = Product;
+        this.ProductVariation = ProductVariation;
         this.Stock = Stock;
         this.Category = Category;
+        this.ProductSale = ProductSale;
         this.sequelize = sequelize;
     }
 
@@ -25,40 +28,150 @@ export class InventoryRepository {
         });
     }
 
-    async findStocksByProductIds(productIds) {
+    /**
+     * Recupera productos existentes con su stock, variaciones y categorías en una consulta por lote.
+     * @param {number[]} productIds Identificadores internos de productos.
+     * @returns {Promise<object[]>}
+     */
+    async findExistingProductsForSync(productIds) {
         if (!Array.isArray(productIds) || productIds.length === 0) return [];
-        return this.Stock.findAll({
-            attributes: ['id', 'ProductId', 'quantity', 'updatedAt'],
-            where: { ProductId: productIds }
+        return this.Product.findAll({
+            attributes: ['id', 'dropiId', 'name', 'image', 'sale_price', 'url', 'country'],
+            where: { id: productIds },
+            include: [
+                {
+                    model: this.Stock,
+                    attributes: ['id', 'ProductId', 'quantity', 'updatedAt']
+                },
+                {
+                    model: this.ProductVariation,
+                    attributes: ['id', 'dropiVariationId', 'sku', 'sale_price', 'stock', 'attributes']
+                },
+                {
+                    model: this.Category,
+                    attributes: ['id', 'name'],
+                    through: { attributes: [] }
+                }
+            ]
         });
     }
 
     /**
-     * Actualiza la cantidad de stock de un registro o instancia Sequelize.
-     * @param {object|number} stockItem Instancia Stock, objeto con id o identificador numérico.
-     * @param {number} quantity Nueva cantidad de inventario.
-     * @param {object|null} [transaction=null] Transacción Sequelize activa.
-     * @returns {Promise<object|number[]>}
+     * Garantiza la existencia de todas las categorías indicadas usando bulkCreate + ignoreDuplicates
+     * y retorna sus registros con id.
+     * @param {string[]} categoryNames Nombres normalizados de categorías.
+     * @returns {Promise<object[]>}
      */
-    async updateStockQuantity(stockItem, quantity, transaction = null) {
-        const options = transaction ? { transaction } : {};
-        if (typeof stockItem?.update === 'function') {
-            return stockItem.update({ quantity }, options);
-        }
-        const stockId = stockItem?.id ?? stockItem;
-        return this.Stock.update({ quantity }, { where: { id: stockId }, ...options });
-    }
+    async ensureCategoriesByNames(categoryNames) {
+        if (!Array.isArray(categoryNames) || categoryNames.length === 0) return [];
+        const uniqueNames = Array.from(new Set(categoryNames.filter(Boolean)));
+        if (uniqueNames.length === 0) return [];
 
-    async findAllCategories() {
-        return this.Category.findAll();
+        await this.Category.bulkCreate(
+            uniqueNames.map((name) => ({ name })),
+            { ignoreDuplicates: true }
+        );
+
+        return this.Category.findAll({
+            attributes: ['id', 'name'],
+            where: { name: uniqueNames }
+        });
     }
 
     /**
-     * Crea productos nuevos junto con su stock inicial y asociaciones de categoría en una sola transacción.
-     * @param {object[]} preparedProducts Lista de productos normalizados con stock y categorías coincidentes.
+     * Aplica en una única transacción por lotes todas las actualizaciones de productos existentes:
+     * metadatos de producto, stock, reemplazo de variaciones, reemplazo de categorías y ventas generadas.
+     *
+     * @param {object} batchPayload Lotes de mutaciones calculados por syncInventoryBatch.
+     * @returns {Promise<void>}
+     */
+    async applyExistingProductUpdates({
+        productUpdates = [],
+        stockUpdates = [],
+        variationReplacements = [],
+        categoryReplacements = [],
+        salesToCreate = []
+    } = {}) {
+        return this.sequelize.transaction(async (transaction) => {
+            if (productUpdates.length > 0) {
+                await this.Product.bulkCreate(productUpdates, {
+                    updateOnDuplicate: ['name', 'image', 'sale_price', 'url', 'updatedAt'],
+                    transaction
+                });
+            }
+
+            if (stockUpdates.length > 0) {
+                await this.Stock.bulkCreate(stockUpdates, {
+                    updateOnDuplicate: ['quantity', 'updatedAt'],
+                    transaction
+                });
+            }
+
+            if (variationReplacements.length > 0) {
+                const productIds = variationReplacements.map((entry) => entry.productId);
+                await this.ProductVariation.destroy({
+                    where: { ProductId: productIds },
+                    transaction
+                });
+
+                const variationRows = [];
+                for (const { productId, variations } of variationReplacements) {
+                    for (const variation of variations) {
+                        variationRows.push({
+                            ProductId: productId,
+                            dropiVariationId: variation.dropiVariationId ?? null,
+                            sku: variation.sku ?? null,
+                            sale_price: variation.sale_price ?? 0,
+                            stock: variation.stock ?? 0,
+                            attributes: Array.isArray(variation.attributes) ? variation.attributes : []
+                        });
+                    }
+                }
+
+                if (variationRows.length > 0) {
+                    await this.ProductVariation.bulkCreate(variationRows, { transaction });
+                }
+            }
+
+            if (categoryReplacements.length > 0) {
+                const queryInterface = this.sequelize.getQueryInterface();
+                const productIds = categoryReplacements.map((entry) => entry.productId);
+                await queryInterface.bulkDelete(
+                    'ProductCategory',
+                    { ProductId: productIds },
+                    { transaction }
+                );
+
+                const now = new Date();
+                const pivotRows = [];
+                for (const { productId, categoryIds } of categoryReplacements) {
+                    for (const categoryId of categoryIds) {
+                        pivotRows.push({
+                            ProductId: productId,
+                            CategoryId: categoryId,
+                            createdAt: now,
+                            updatedAt: now
+                        });
+                    }
+                }
+
+                if (pivotRows.length > 0) {
+                    await queryInterface.bulkInsert('ProductCategory', pivotRows, { transaction });
+                }
+            }
+
+            if (salesToCreate.length > 0) {
+                await this.ProductSale.bulkCreate(salesToCreate, { transaction });
+            }
+        });
+    }
+
+    /**
+     * Crea productos nuevos junto con su stock, variaciones y categorías en una única transacción por lotes.
+     * @param {object[]} preparedProducts Lista de productos normalizados con variaciones y categorías.
      * @returns {Promise<object[]>} Productos persistidos con su id generado.
      */
-    async createProductsWithStockAndCategories(preparedProducts) {
+    async createProductsWithDetails(preparedProducts) {
         if (!Array.isArray(preparedProducts) || preparedProducts.length === 0) return [];
 
         return this.sequelize.transaction(async (transaction) => {
@@ -67,7 +180,6 @@ export class InventoryRepository {
                 name: item.name,
                 image: item.image,
                 sale_price: item.sale_price,
-                suggested_price: item.suggested_price,
                 url: item.url,
                 country: item.country
             }));
@@ -77,36 +189,57 @@ export class InventoryRepository {
                 returning: true
             });
 
-            const preparedByDropiId = new Map(preparedProducts.map((item) => [item.dropiId, item]));
+            const preparedByKey = new Map(
+                preparedProducts.map((item) => [`${item.dropiId}:${item.country}`, item])
+            );
 
             const stockEntries = [];
-            const associationPromises = [];
+            const variationEntries = [];
+            const categoryPivotEntries = [];
+            const now = new Date();
 
             for (let i = 0; i < createdProducts.length; i++) {
                 const product = createdProducts[i];
-                const source = preparedByDropiId.get(product.dropiId) ?? preparedProducts[i];
+                const source =
+                    preparedByKey.get(`${product.dropiId}:${product.country}`) ?? preparedProducts[i];
 
                 stockEntries.push({
                     ProductId: product.id,
                     quantity: source.stock
                 });
 
-                if (
-                    Array.isArray(source.matchedCategoryIds) &&
-                    source.matchedCategoryIds.length > 0 &&
-                    typeof product.addCategories === 'function'
-                ) {
-                    associationPromises.push(
-                        product.addCategories(source.matchedCategoryIds, { transaction })
-                    );
+                for (const variation of source.variations || []) {
+                    variationEntries.push({
+                        ProductId: product.id,
+                        dropiVariationId: variation.dropiVariationId ?? null,
+                        sku: variation.sku ?? null,
+                        sale_price: variation.sale_price ?? 0,
+                        stock: variation.stock ?? 0,
+                        attributes: Array.isArray(variation.attributes) ? variation.attributes : []
+                    });
+                }
+
+                for (const categoryId of source.matchedCategoryIds || []) {
+                    categoryPivotEntries.push({
+                        ProductId: product.id,
+                        CategoryId: categoryId,
+                        createdAt: now,
+                        updatedAt: now
+                    });
                 }
             }
 
             if (stockEntries.length > 0) {
                 await this.Stock.bulkCreate(stockEntries, { transaction });
             }
-            if (associationPromises.length > 0) {
-                await Promise.all(associationPromises);
+
+            if (variationEntries.length > 0) {
+                await this.ProductVariation.bulkCreate(variationEntries, { transaction });
+            }
+
+            if (categoryPivotEntries.length > 0) {
+                const queryInterface = this.sequelize.getQueryInterface();
+                await queryInterface.bulkInsert('ProductCategory', categoryPivotEntries, { transaction });
             }
 
             return createdProducts;

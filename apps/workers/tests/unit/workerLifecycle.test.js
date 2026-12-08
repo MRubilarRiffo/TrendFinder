@@ -79,8 +79,8 @@ describe('workerLifecycle (WorkerRuns lifecycle, CLI helpers y guardrails)', () 
 
         await executeTrackedWorker({
             injectedDb,
-            workerName: 'snapshots',
-            tag: 'SNAPSHOTS',
+            workerName: 'scraper',
+            tag: 'SCRAPER',
             task: async () => ({ processed: 3 })
         });
 
@@ -167,13 +167,13 @@ describe('workerLifecycle (WorkerRuns lifecycle, CLI helpers y guardrails)', () 
         const runnerFail = vi.fn().mockRejectedValue(new Error('Boom'));
 
         await runCliMain({
-            tag: 'SNAPSHOTS',
+            tag: 'SCRAPER',
             runner: runnerFail,
             exitFn: exitFailure,
             logger
         });
 
-        expect(logger.error).toHaveBeenCalledWith('[SNAPSHOTS] Fatal error: Boom');
+        expect(logger.error).toHaveBeenCalledWith('[SCRAPER] Fatal error: Boom');
         expect(exitFailure).toHaveBeenCalledWith(1);
     });
 

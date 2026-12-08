@@ -23,7 +23,7 @@ describe('trendFinder API Service (MSW)', () => {
     });
 
     it('getTrendingProducts obtiene la lista paginada y productos en tendencia', async () => {
-        const response = await getTrendingProducts(7, 'Colombia', 'profit', null, {
+        const response = await getTrendingProducts(15, 'Colombia', 'profit', null, {
             desiredProfitCod: 25000,
             deliveryRatePctCod: 0.8
         });
@@ -33,6 +33,34 @@ describe('trendFinder API Service (MSW)', () => {
         expect(response.data.length).toBeGreaterThan(0);
         expect(response.pagination).toBeDefined();
         expect(response.pagination.nextCursor).toBe('next-cursor-token');
+    });
+
+    it('getTrendingProducts envía startDate y endDate sin parámetro days cuando usa rango personalizado', async () => {
+        const capturedUrls = [];
+        server.use(
+            http.get('*/api/sales', ({ request }) => {
+                capturedUrls.push(request.url);
+                return HttpResponse.json({
+                    success: true,
+                    data: [],
+                    pagination: { prevCursor: null, nextCursor: null }
+                });
+            })
+        );
+
+        const response = await getTrendingProducts(null, 'Chile', 'sales', null, null, {
+            startDate: '2026-03-01',
+            endDate: '2026-03-15'
+        });
+
+        expect(response.success).toBe(true);
+        expect(capturedUrls).toHaveLength(1);
+        const parsed = new URL(capturedUrls[0]);
+        expect(parsed.searchParams.get('startDate')).toBe('2026-03-01');
+        expect(parsed.searchParams.get('endDate')).toBe('2026-03-15');
+        expect(parsed.searchParams.get('days')).toBeNull();
+        expect(parsed.searchParams.get('country')).toBe('Chile');
+        expect(parsed.searchParams.get('sortBy')).toBe('sales');
     });
 
     it('getTrendingProducts retorna fallback controlado { success: false, data: [] } ante error de red', async () => {

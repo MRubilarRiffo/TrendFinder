@@ -31,6 +31,8 @@ app.lock
 
 package-lock.json
 
+accounts.txt
+apps/workers/config/accounts.txt
 proxies.txt
 tokens.txt
 

@@ -1,7 +1,7 @@
 import { createDatabase } from '../../src/infra/database.js';
 
 export const TRUNCATE_ALL_SQL =
-    'TRUNCATE TABLE "SalesSnapshots", "ProductSales", "ProductCategory", "Stocks", "Products", "Categories", "WorkerRuns" RESTART IDENTITY CASCADE';
+    'TRUNCATE TABLE "ProductSales", "ProductVariations", "ProductCategory", "Stocks", "Products", "Categories", "WorkerRuns" RESTART IDENTITY CASCADE';
 
 export const assertTestDatabase = (env = process.env) => {
     if (!env.DB_NAME || !env.DB_NAME.endsWith('_test')) {

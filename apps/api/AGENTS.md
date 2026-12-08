@@ -52,10 +52,10 @@ apps/api/
 1. **Sin Lógica de Dominio ni SQL Directo**:
    - **PROHIBIDO** importar `sequelize` o definir modelos/consultas SQL en `apps/api/`. Toda persistencia entra vía `repositories` creados con `createRepositories(db)` (`@trendfinder/core/infra/repositories/createRepositories.js`).
    - **PROHIBIDO** duplicar fórmulas de DropScore, márgenes COD/prepago o winsorización; invocar los casos de uso de `@trendfinder/core/domain/useCases/*` (`getFinancialDefaults`, `getSalesPerformance`, `getProductPerformance`, `getLatestProducts`, `searchProducts`).
-2. **Separación Estricta en `GET /api/sales`**:
-   - Si se envían `startDate` y `endDate`, el controlador consulta **exclusivamente** `ProductSales` (a través de `salesRepository`).
-   - En caso contrario, valida `days` en `VALID_SALES_PERIODS` (`[1, 7, 30]`) y consulta **exclusivamente** `SalesSnapshots` (a través de `salesSnapshotRepository`).
-   - **PROHIBIDO** implementar fallbacks silenciosos entre `SalesSnapshots` y `ProductSales`.
+2. **Fuente Única de Verdad en `GET /api/sales`**:
+   - Si se envían `startDate` y `endDate`, consulta `ProductSales` en ese rango personalizado.
+   - En caso contrario, valida `days` en `VALID_SALES_PERIODS` (`[1, 7, 15, 30]`) y consulta `ProductSales` (a través de `salesRepository`).
+   - **PROHIBIDO** mantener ramas de snapshots o fallbacks silenciosos.
 3. **Validación Financiera Canónica (`validateFinancialParams`)**:
    - Extrae únicamente las 9 claves canónicas (`FINANCIAL_PARAM_KEYS`) de `req.query` y delega en `parseFinancialParams` (cero alias heredados, `ValidationError` `400` ante valores inválidos).
    - `GET /api/products/latest` no acepta ni calcula parámetros financieros (proyección mínima pura).

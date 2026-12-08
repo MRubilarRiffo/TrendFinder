@@ -77,6 +77,9 @@ export async function setupMockApi(page) {
 
     await page.route('**/api/sales*', async (route) => {
         const url = new URL(route.request().url());
+        const startDate = url.searchParams.get('startDate');
+        const endDate = url.searchParams.get('endDate');
+        const daysParam = url.searchParams.get('days');
         const pricing = computeDynamicPricing(45000, url.searchParams, {
             suggestedPriceCod: '$ 89.900',
             unitProfitCod: '$ 24.500',
@@ -89,6 +92,8 @@ export async function setupMockApi(page) {
             contentType: 'application/json',
             body: JSON.stringify({
                 success: true,
+                source: 'product_sale',
+                ...(startDate && endDate ? { startDate, endDate } : { periodDays: Number(daysParam) || 7 }),
                 data: [
                     {
                         productId: 'e2e-prod-1',
@@ -176,6 +181,16 @@ export async function setupMockApi(page) {
                     salesHistory: [
                         { date: '2026-03-01', quantity: 20 },
                         { date: '2026-03-02', quantity: 30 }
+                    ],
+                    variations: [
+                        {
+                            id: 1,
+                            dropiVariationId: 501,
+                            sku: 'IPL-E2E-BLK',
+                            price: '$ 45.000',
+                            stock: 120,
+                            attributes: { Color: 'Negro' }
+                        }
                     ]
                 }
             })

@@ -4,31 +4,15 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKERS_ROOT = path.resolve(__dirname, '../..');
 
-export const DEFAULT_PROXIES_PATH = path.join(WORKERS_ROOT, 'config', 'proxies.txt');
-export const DEFAULT_TOKENS_PATH = path.join(WORKERS_ROOT, 'config', 'tokens.txt');
+export const DEFAULT_ACCOUNTS_PATH = path.join(WORKERS_ROOT, 'config', 'accounts.txt');
+export const MAX_DROPI_PAGE_SIZE = 40;
 
+/**
+ * Países activos soportados por el scraper.
+ * Para habilitar nuevos mercados en el futuro, agregar una entrada adicional aquí.
+ */
 export const COUNTRY_DEFINITIONS = {
-    CL: { code: 'CL', country: 'Chile', requiresUserVerified: false },
-    CO: { code: 'CO', country: 'Colombia', requiresUserVerified: true },
-    MX: { code: 'MX', country: 'México', requiresUserVerified: false },
-    PA: { code: 'PA', country: 'Panamá', requiresUserVerified: false },
-    EC: { code: 'EC', country: 'Ecuador', requiresUserVerified: false },
-    PE: { code: 'PE', country: 'Perú', requiresUserVerified: false }
-};
-
-const COUNTRY_ALIASES = {
-    cl: 'CL',
-    chile: 'CL',
-    co: 'CO',
-    colombia: 'CO',
-    mx: 'MX',
-    mexico: 'MX',
-    pa: 'PA',
-    panama: 'PA',
-    ec: 'EC',
-    ecuador: 'EC',
-    pe: 'PE',
-    peru: 'PE'
+    CL: { code: 'CL', country: 'Chile', requiresUserVerified: false }
 };
 
 const normalizeCountryKey = (value) =>
@@ -37,6 +21,13 @@ const normalizeCountryKey = (value) =>
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
+
+const COUNTRY_ALIASES = Object.fromEntries(
+    Object.values(COUNTRY_DEFINITIONS).flatMap(({ code, country }) => [
+        [normalizeCountryKey(code), code],
+        [normalizeCountryKey(country), code]
+    ])
+);
 
 const requireNonEmptyEnv = (env, key) => {
     const raw = env?.[key];
@@ -56,6 +47,16 @@ const parsePositiveIntEnv = (env, key, defaultValue) => {
         throw new Error(`Invalid ${key} value: "${raw}". Must be a positive integer.`);
     }
     return parsed;
+};
+
+const parsePageSizeEnv = (env) => {
+    const pageSize = parsePositiveIntEnv(env, 'DROPI_PAGE_SIZE', MAX_DROPI_PAGE_SIZE);
+    if (pageSize > MAX_DROPI_PAGE_SIZE) {
+        throw new Error(
+            `Invalid DROPI_PAGE_SIZE value: "${pageSize}". Dropi caps pageSize at ${MAX_DROPI_PAGE_SIZE} (must be between 1 and ${MAX_DROPI_PAGE_SIZE}).`
+        );
+    }
+    return pageSize;
 };
 
 const validateGlobalEnv = (env) => {
@@ -133,8 +134,7 @@ const parseCountryConfigs = (rawCountries, env) => {
  * @param {NodeJS.ProcessEnv} [env=process.env]
  * @returns {{
  *   imgBaseUrl: string,
- *   proxiesPath: string,
- *   tokensPath: string,
+ *   accountsPath: string,
  *   pagesPerBatch: number,
  *   pageSize: number,
  *   countries: Array<{ code: string, country: string, requiresUserVerified: boolean, apiProductsUrl: string, detailsProductsUrl: string }>
@@ -144,12 +144,11 @@ export const loadWorkerEnv = (env = process.env) => {
     const { imgBaseUrl, rawCountries } = validateGlobalEnv(env);
     const countries = parseCountryConfigs(rawCountries, env);
     const pagesPerBatch = parsePositiveIntEnv(env, 'DROPI_PAGES_PER_BATCH', 3);
-    const pageSize = parsePositiveIntEnv(env, 'DROPI_PAGE_SIZE', 40);
+    const pageSize = parsePageSizeEnv(env);
 
     return {
         imgBaseUrl,
-        proxiesPath: requireNonEmptyEnv(env, 'DROPI_PROXIES_PATH') || DEFAULT_PROXIES_PATH,
-        tokensPath: requireNonEmptyEnv(env, 'DROPI_TOKENS_PATH') || DEFAULT_TOKENS_PATH,
+        accountsPath: requireNonEmptyEnv(env, 'DROPI_ACCOUNTS_PATH') || DEFAULT_ACCOUNTS_PATH,
         pagesPerBatch,
         pageSize,
         countries

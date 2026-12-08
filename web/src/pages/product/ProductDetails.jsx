@@ -12,6 +12,7 @@ import {
 } from 'react-icons/fi';
 import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
 import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
+import DataTable from '../../components/ui/DataTable/DataTable.jsx';
 import ProductImage from '../../components/ui/ProductImage/ProductImage.jsx';
 import SkeletonLoader from '../../components/ui/SkeletonLoader/SkeletonLoader.jsx';
 import StatCard from '../../components/ui/StatCard/StatCard.jsx';
@@ -39,6 +40,36 @@ const resolveScoreCircleClass = (score) => {
     if (score >= 80) return styles.scoreHigh;
     if (score >= 50) return styles.scoreMedium;
     return styles.scoreLow;
+};
+
+const resolveVariationStockStatus = (stock) => {
+    if (stock > 10) return 'success';
+    if (stock > 0) return 'warning';
+    return 'error';
+};
+
+const formatVariationAttributes = (attributes) => {
+    if (!attributes) return [];
+    if (Array.isArray(attributes)) {
+        return attributes
+            .map((entry) => {
+                if (typeof entry === 'string') return entry.trim();
+                if (entry && typeof entry === 'object') {
+                    const label = entry.name ?? entry.attribute ?? entry.description ?? '';
+                    const value = entry.value ?? entry.value_name ?? '';
+                    if (label && value) return `${label}: ${value}`;
+                    return String(value || label).trim();
+                }
+                return '';
+            })
+            .filter(Boolean);
+    }
+    if (typeof attributes === 'object') {
+        return Object.entries(attributes)
+            .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '')
+            .map(([key, value]) => `${key}: ${value}`);
+    }
+    return [];
 };
 
 /**
@@ -178,6 +209,52 @@ function ProductDetails() {
     const history = productData.salesHistory || [];
     const chartValues = history.map((item) => item.quantity);
     const chartLabels = history.map((item) => item.date);
+    const variations = Array.isArray(productData.variations) ? productData.variations : [];
+
+    const variationColumns = [
+        {
+            key: 'sku',
+            header: 'SKU',
+            render: (variation) => (
+                <div className={styles.variationSkuCell}>
+                    <span className={styles.variationSku}>{variation.sku || 'Sin SKU'}</span>
+                    {variation.dropiVariationId !== null && variation.dropiVariationId !== undefined && (
+                        <span className={styles.variationIdMeta}>ID: {variation.dropiVariationId}</span>
+                    )}
+                </div>
+            )
+        },
+        {
+            key: 'attributes',
+            header: 'Atributos',
+            render: (variation) => {
+                const formattedAttributes = formatVariationAttributes(variation.attributes);
+                if (formattedAttributes.length === 0) {
+                    return <StatusBadge status="neutral" label="Única" />;
+                }
+                return (
+                    <div className={styles.variationAttributes}>
+                        {formattedAttributes.map((attrText) => (
+                            <StatusBadge key={attrText} status="neutral" label={attrText} />
+                        ))}
+                    </div>
+                );
+            }
+        },
+        {
+            key: 'price',
+            header: 'Costo Proveedor',
+            render: (variation) => <span className={styles.variationPrice}>{variation.price}</span>
+        },
+        {
+            key: 'stock',
+            header: 'Stock',
+            render: (variation) => {
+                const stock = Number(variation.stock) || 0;
+                return <StatusBadge status={resolveVariationStockStatus(stock)} label={`${stock} uds.`} />;
+            }
+        }
+    ];
 
     return (
         <>
@@ -354,6 +431,24 @@ function ProductDetails() {
                                 tone={isTrendingPositive ? 'success' : 'danger'}
                             />
                         </section>
+
+                        {/* Tabla de variaciones del producto */}
+                        {variations.length > 0 && (
+                            <DataTable
+                                title="Variaciones del Producto"
+                                subtitle={`${variations.length} ${
+                                    variations.length === 1
+                                        ? 'variación disponible'
+                                        : 'variaciones disponibles'
+                                } en el proveedor.`}
+                                columns={variationColumns}
+                                data={variations}
+                                getRowKey={(variation, index) =>
+                                    variation.id ?? variation.dropiVariationId ?? variation.sku ?? index
+                                }
+                                ariaLabel="Variaciones del producto"
+                            />
+                        )}
 
                         {/* Gráfica de historial diario */}
                         <section className={styles.chartSection} aria-label="Historial diario de ventas">

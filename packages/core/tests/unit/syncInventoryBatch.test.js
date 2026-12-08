@@ -2,36 +2,35 @@ import { describe, it, expect, vi } from 'vitest';
 import { syncInventoryBatch } from '../../src/domain/useCases/syncInventoryBatch.js';
 
 describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
-    const createInMemoryDeps = ({
-        stocks = [],
-        categories = [{ id: 1, name: 'Otros' }],
-        lastFinishedAt = null
-    } = {}) => {
-        const stockRecords = stocks.map((s) => ({ ...s }));
-        const createdSales = [];
+    const createInMemoryDeps = ({ existingRows = [], categories = [], lastFinishedAt = null } = {}) => {
+        const categoryStore = categories.map((c) => ({ ...c }));
+        let nextCatId = categoryStore.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+
+        const appliedUpdates = [];
         const createdProducts = [];
 
         const inventoryRepository = {
-            findStocksByProductIds: vi.fn(async (ids) =>
-                stockRecords.filter((s) => ids.includes(s.ProductId))
-            ),
-            updateStockQuantity: vi.fn(async (stockItem, quantity) => {
-                const target = stockRecords.find((s) => s.id === stockItem.id);
-                if (target) target.quantity = quantity;
-            }),
-            findAllCategories: vi.fn(async () => categories),
-            createProductsWithStockAndCategories: vi.fn(async (prepared) => {
-                for (const item of prepared) {
-                    createdProducts.push(item);
+            ensureCategoriesByNames: vi.fn(async (names) => {
+                const results = [];
+                for (const name of names) {
+                    let found = categoryStore.find((c) => c.name.toLowerCase() === name.toLowerCase());
+                    if (!found) {
+                        found = { id: nextCatId++, name };
+                        categoryStore.push(found);
+                    }
+                    results.push(found);
                 }
+                return results;
+            }),
+            findExistingProductsForSync: vi.fn(async (ids) =>
+                existingRows.filter((row) => ids.includes(row.id))
+            ),
+            applyExistingProductUpdates: vi.fn(async (payload) => {
+                appliedUpdates.push(payload);
+            }),
+            createProductsWithDetails: vi.fn(async (prepared) => {
+                createdProducts.push(...prepared);
                 return prepared;
-            })
-        };
-
-        const salesRepository = {
-            createSale: vi.fn(async (sale) => {
-                createdSales.push(sale);
-                return sale;
             })
         };
 
@@ -45,105 +44,200 @@ describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
 
         return {
             inventoryRepository,
-            salesRepository,
             workerRunRepository,
-            stockRecords,
-            createdSales,
-            createdProducts
+            appliedUpdates,
+            createdProducts,
+            categoryStore
         };
     };
 
-    it('creates organic sale and updates stock on normal decrement', async () => {
+    const baseExistingRow = (overrides = {}) => ({
+        id: 10,
+        dropiId: 500,
+        name: 'Producto Base',
+        image: 'https://d39ru7awumhhs2.cloudfront.net/base.jpg',
+        sale_price: '20000.00',
+        url: 'https://dropi.cl/product/500/producto-base',
+        country: 'Chile',
+        Stock: { id: 1, ProductId: 10, quantity: 50, updatedAt: new Date('2026-06-10T11:00:00Z') },
+        ProductVariations: [
+            {
+                id: 100,
+                dropiVariationId: null,
+                sku: 'SKU-500',
+                sale_price: '20000.00',
+                stock: 50,
+                attributes: []
+            }
+        ],
+        Categories: [{ id: 1, name: 'Otros' }],
+        ...overrides
+    });
+
+    it('creates organic sale and updates stock, metadata, variations, and categories in one batch', async () => {
         const now = new Date('2026-06-10T12:00:00Z');
         const deps = createInMemoryDeps({
-            stocks: [{ id: 1, ProductId: 10, quantity: 50, updatedAt: new Date('2026-06-10T11:00:00Z') }],
+            existingRows: [baseExistingRow()],
+            categories: [{ id: 1, name: 'Otros' }],
             lastFinishedAt: new Date('2026-06-10T11:00:00Z')
         });
 
         const summary = await syncInventoryBatch(
             {
-                existingProductsWithStock: [{ id: 10, stock: 38 }],
+                existingProducts: [
+                    {
+                        id: 10,
+                        rawProduct: {
+                            id: 500,
+                            name: 'Producto Renombrado',
+                            sku: 'SKU-500',
+                            sale_price: '22000',
+                            stock: 38,
+                            gallery: [{ urlS3: 'nuevo.jpg' }],
+                            categories: [{ name: 'Tecnología' }]
+                        }
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
                 now
             },
             deps
         );
 
-        expect(deps.stockRecords[0].quantity).toBe(38);
-        expect(deps.createdSales).toHaveLength(1);
-        expect(deps.createdSales[0]).toEqual({ ProductId: 10, quantitySold: 12, saleDate: now });
+        expect(deps.appliedUpdates).toHaveLength(1);
+        const batch = deps.appliedUpdates[0];
+        expect(batch.stockUpdates).toEqual([{ id: 1, ProductId: 10, quantity: 38 }]);
+        expect(batch.salesToCreate).toEqual([{ ProductId: 10, quantitySold: 12, saleDate: now }]);
+        expect(batch.productUpdates).toEqual([
+            {
+                id: 10,
+                dropiId: 500,
+                country: 'Chile',
+                name: 'Producto Renombrado',
+                image: 'https://d39ru7awumhhs2.cloudfront.net/nuevo.jpg',
+                sale_price: 22000,
+                url: 'https://dropi.cl/product/500/producto-renombrado'
+            }
+        ]);
+        expect(batch.variationReplacements).toHaveLength(1);
+        expect(batch.categoryReplacements).toHaveLength(1);
+        expect(summary.updatedCount).toBe(1);
         expect(summary.salesCreatedCount).toBe(1);
     });
 
-    it('blocks fake sales on stock zeroing (>= 30 -> <= 2)', async () => {
+    it('uses pre-fetched lastFinishedRun without querying workerRunRepository', async () => {
         const now = new Date('2026-06-10T12:00:00Z');
         const deps = createInMemoryDeps({
-            stocks: [{ id: 1, ProductId: 10, quantity: 500, updatedAt: new Date('2026-06-10T11:00:00Z') }],
-            lastFinishedAt: new Date('2026-06-10T11:00:00Z')
+            existingRows: [baseExistingRow()],
+            categories: [{ id: 1, name: 'Otros' }]
         });
 
-        const summary = await syncInventoryBatch(
+        await syncInventoryBatch(
             {
-                existingProductsWithStock: [{ id: 10, stock: 0 }],
+                existingProducts: [
+                    {
+                        id: 10,
+                        rawProduct: {
+                            id: 500,
+                            name: 'Producto Base',
+                            sku: 'SKU-500',
+                            sale_price: '20000',
+                            stock: 45,
+                            gallery: [{ urlS3: 'base.jpg' }]
+                        }
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                lastFinishedRun: { finishedAt: new Date('2026-06-10T11:00:00Z') },
                 now
             },
             deps
         );
 
-        expect(deps.stockRecords[0].quantity).toBe(0);
-        expect(deps.createdSales).toHaveLength(0);
-        expect(summary.zeroingSkippedCount).toBe(1);
+        expect(deps.workerRunRepository.getLastFinishedRun).not.toHaveBeenCalled();
+        expect(deps.appliedUpdates[0].salesToCreate).toEqual([
+            { ProductId: 10, quantitySold: 5, saleDate: now }
+        ]);
     });
 
-    it('blocks fake sales on batch withdrawal (> maxAllowedSales in regular scan)', async () => {
+    it('blocks fake sales on stock zeroing (>= 30 -> <= 2) and batch withdrawal (> maxAllowedSales)', async () => {
         const now = new Date('2026-06-10T12:00:00Z');
         const deps = createInMemoryDeps({
-            stocks: [{ id: 1, ProductId: 10, quantity: 1000, updatedAt: new Date('2026-06-10T11:00:00Z') }],
+            existingRows: [
+                baseExistingRow({
+                    id: 10,
+                    Stock: {
+                        id: 1,
+                        ProductId: 10,
+                        quantity: 500,
+                        updatedAt: new Date('2026-06-10T11:00:00Z')
+                    }
+                }),
+                baseExistingRow({
+                    id: 11,
+                    dropiId: 501,
+                    Stock: {
+                        id: 2,
+                        ProductId: 11,
+                        quantity: 1000,
+                        updatedAt: new Date('2026-06-10T11:00:00Z')
+                    }
+                })
+            ],
             lastFinishedAt: new Date('2026-06-10T11:00:00Z')
         });
 
         const summary = await syncInventoryBatch(
             {
-                existingProductsWithStock: [{ id: 10, stock: 103 }],
+                existingProducts: [
+                    { id: 10, rawProduct: { id: 500, name: 'Producto Base', sale_price: 20000, stock: 0 } },
+                    { id: 11, rawProduct: { id: 501, name: 'Producto Base', sale_price: 20000, stock: 103 } }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
                 now
             },
             deps
         );
 
-        expect(deps.stockRecords[0].quantity).toBe(103);
-        expect(deps.createdSales).toHaveLength(0);
+        expect(deps.appliedUpdates[0].salesToCreate).toHaveLength(0);
+        expect(summary.zeroingSkippedCount).toBe(1);
         expect(summary.batchWithdrawalSkippedCount).toBe(1);
     });
 
-    it('redistributes sales evenly across offline days using WorkerRun from DB (> 25h offline)', async () => {
+    it('redistributes sales evenly across offline days using WorkerRun (> 25h offline)', async () => {
         const now = new Date('2026-06-10T12:00:00Z');
         const threeDaysAgo = new Date(now.getTime() - 72 * 3600 * 1000);
         const deps = createInMemoryDeps({
-            stocks: [{ id: 1, ProductId: 10, quantity: 60, updatedAt: now }],
+            existingRows: [
+                baseExistingRow({
+                    Stock: { id: 1, ProductId: 10, quantity: 60, updatedAt: now }
+                })
+            ],
             lastFinishedAt: threeDaysAgo
         });
 
         const summary = await syncInventoryBatch(
             {
-                existingProductsWithStock: [{ id: 10, stock: 28 }],
+                existingProducts: [
+                    { id: 10, rawProduct: { id: 500, name: 'Producto Base', sale_price: 20000, stock: 28 } }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
                 now
             },
             deps
         );
 
         expect(deps.workerRunRepository.getLastFinishedRun).toHaveBeenCalledWith('scraper');
-        expect(deps.stockRecords[0].quantity).toBe(28);
-        expect(deps.createdSales).toHaveLength(3);
-        expect(deps.createdSales.map((s) => s.quantitySold)).toEqual([10, 10, 12]);
+        expect(deps.appliedUpdates[0].salesToCreate.map((s) => s.quantitySold)).toEqual([10, 10, 12]);
         expect(summary.redistributedCount).toBe(1);
     });
 
-    it('prepares nonexistent products with warehouse & variation stock and creates them atomically', async () => {
-        const deps = createInMemoryDeps({
-            categories: [
-                { id: 1, name: 'Otros' },
-                { id: 2, name: 'Tecnología' }
-            ]
-        });
+    it('creates nonexistent products with real categories, variations, canonical sale_price, and no suggested_price', async () => {
+        const deps = createInMemoryDeps();
 
         const summary = await syncInventoryBatch(
             {
@@ -153,11 +247,13 @@ describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
                         name: 'Zapatos Pro',
                         stock: 0,
                         gallery: [{ urlS3: 'zapatos.jpg' }],
-                        categories: [{ name: 'tecnologia' }],
+                        categories: [{ name: 'Calzado Deportivo' }],
                         sale_price: '30000',
-                        suggested_price: '55000',
-                        warehouse_product: [{ stock: 10 }],
-                        variations: [{ stock: 15 }, { stock: 20 }]
+                        suggested_price: '1.00',
+                        variations: [
+                            { id: 901, sku: 'ZAP-1', sale_price: '28000', stock: 15 },
+                            { id: 902, sku: 'ZAP-2', sale_price: '31000', stock: 20 }
+                        ]
                     }
                 ],
                 dropiDetailsBaseUrl: 'https://dropi.cl/product/',
@@ -168,8 +264,203 @@ describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
 
         expect(deps.createdProducts).toHaveLength(1);
         expect(deps.createdProducts[0].stock).toBe(35);
+        expect(deps.createdProducts[0].sale_price).toBe(28000);
+        expect(deps.createdProducts[0].suggested_price).toBeUndefined();
         expect(deps.createdProducts[0].url).toBe('https://dropi.cl/product/601/zapatos-pro');
-        expect(deps.createdProducts[0].matchedCategoryIds).toEqual([2]);
+        expect(deps.createdProducts[0].variations).toHaveLength(2);
+        expect(deps.createdProducts[0].categories).toEqual(['Calzado Deportivo']);
         expect(summary.createdProductsCount).toBe(1);
+    });
+
+    it('performs ZERO DB writes and ZERO category queries when existing product is completely unchanged', async () => {
+        const now = new Date('2026-06-10T12:00:00Z');
+        const deps = createInMemoryDeps({
+            existingRows: [baseExistingRow()],
+            categories: [{ id: 1, name: 'Otros' }]
+        });
+
+        const summary = await syncInventoryBatch(
+            {
+                existingProducts: [
+                    {
+                        id: 10,
+                        rawProduct: {
+                            id: 500,
+                            name: 'Producto Base',
+                            sku: 'SKU-500',
+                            sale_price: '20000',
+                            stock: 50,
+                            gallery: [{ urlS3: 'base.jpg' }],
+                            categories: [{ name: 'Otros' }]
+                        }
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                lastFinishedRun: { finishedAt: new Date('2026-06-10T11:00:00Z') },
+                now
+            },
+            deps
+        );
+
+        expect(deps.inventoryRepository.ensureCategoriesByNames).not.toHaveBeenCalled();
+        expect(deps.inventoryRepository.applyExistingProductUpdates).not.toHaveBeenCalled();
+        expect(summary.updatedCount).toBe(0);
+        expect(summary.salesCreatedCount).toBe(0);
+    });
+
+    it('records 0 sales on restock while updating stock and variations cleanly', async () => {
+        const now = new Date('2026-06-10T12:00:00Z');
+        const deps = createInMemoryDeps({
+            existingRows: [baseExistingRow()],
+            categories: [{ id: 1, name: 'Otros' }]
+        });
+
+        const summary = await syncInventoryBatch(
+            {
+                existingProducts: [
+                    {
+                        id: 10,
+                        rawProduct: {
+                            id: 500,
+                            name: 'Producto Base',
+                            sku: 'SKU-500',
+                            sale_price: '20000',
+                            stock: 80,
+                            gallery: [{ urlS3: 'base.jpg' }],
+                            categories: [{ name: 'Otros' }]
+                        }
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                lastFinishedRun: { finishedAt: new Date('2026-06-10T11:00:00Z') },
+                now
+            },
+            deps
+        );
+
+        expect(deps.inventoryRepository.ensureCategoriesByNames).not.toHaveBeenCalled();
+        expect(deps.appliedUpdates).toHaveLength(1);
+        expect(deps.appliedUpdates[0].stockUpdates).toEqual([{ id: 1, ProductId: 10, quantity: 80 }]);
+        expect(deps.appliedUpdates[0].salesToCreate).toEqual([]);
+        expect(deps.appliedUpdates[0].productUpdates).toEqual([]);
+        expect(deps.appliedUpdates[0].categoryReplacements).toEqual([]);
+        expect(summary.updatedCount).toBe(1);
+        expect(summary.salesCreatedCount).toBe(0);
+    });
+
+    it('handles VARIABLE product variation-level hourly sale without touching unchanged product metadata or categories', async () => {
+        const now = new Date('2026-06-10T12:00:00Z');
+        const variableRow = baseExistingRow({
+            id: 20,
+            dropiId: 700,
+            name: 'Polera Variable',
+            image: 'https://d39ru7awumhhs2.cloudfront.net/polera.jpg',
+            sale_price: '12000.00',
+            url: 'https://dropi.cl/product/700/polera-variable',
+            Stock: { id: 2, ProductId: 20, quantity: 30, updatedAt: new Date('2026-06-10T11:00:00Z') },
+            ProductVariations: [
+                {
+                    id: 201,
+                    dropiVariationId: 9001,
+                    sku: 'POL-S',
+                    sale_price: '12000.00',
+                    stock: 20,
+                    attributes: [{ name: 'Talla', value: 'S' }]
+                },
+                {
+                    id: 202,
+                    dropiVariationId: 9002,
+                    sku: 'POL-M',
+                    sale_price: '14000.00',
+                    stock: 10,
+                    attributes: [{ name: 'Talla', value: 'M' }]
+                }
+            ],
+            Categories: [{ id: 5, name: 'Moda' }]
+        });
+
+        const deps = createInMemoryDeps({
+            existingRows: [variableRow],
+            categories: [{ id: 5, name: 'Moda' }]
+        });
+
+        const summary = await syncInventoryBatch(
+            {
+                existingProducts: [
+                    {
+                        id: 20,
+                        rawProduct: {
+                            id: 700,
+                            name: 'Polera Variable',
+                            sale_price: '12000',
+                            stock: 0,
+                            gallery: [{ urlS3: 'polera.jpg' }],
+                            categories: [{ name: 'Moda' }],
+                            variations: [
+                                {
+                                    id: 9001,
+                                    sku: 'POL-S',
+                                    sale_price: '12000',
+                                    stock: 14,
+                                    attribute_values: [{ attribute_name: 'Talla', value: 'S' }]
+                                },
+                                {
+                                    id: 9002,
+                                    sku: 'POL-M',
+                                    sale_price: '14000',
+                                    stock: 10,
+                                    attribute_values: [{ attribute_name: 'Talla', value: 'M' }]
+                                }
+                            ]
+                        }
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                lastFinishedRun: { finishedAt: new Date('2026-06-10T11:00:00Z') },
+                now
+            },
+            deps
+        );
+
+        expect(deps.inventoryRepository.ensureCategoriesByNames).not.toHaveBeenCalled();
+        expect(deps.appliedUpdates).toHaveLength(1);
+        expect(deps.appliedUpdates[0].stockUpdates).toEqual([{ id: 2, ProductId: 20, quantity: 24 }]);
+        expect(deps.appliedUpdates[0].salesToCreate).toEqual([
+            { ProductId: 20, quantitySold: 6, saleDate: now }
+        ]);
+        expect(deps.appliedUpdates[0].productUpdates).toEqual([]);
+        expect(deps.appliedUpdates[0].categoryReplacements).toEqual([]);
+        expect(deps.appliedUpdates[0].variationReplacements).toHaveLength(1);
+        expect(summary.updatedCount).toBe(1);
+        expect(summary.salesCreatedCount).toBe(1);
+    });
+
+    it('reuses categoryIdCache across batches to avoid repeated Categories queries', async () => {
+        const deps = createInMemoryDeps({ categories: [{ id: 9, name: 'Hogar' }] });
+        const categoryIdCache = new Map([['hogar', 9]]);
+
+        await syncInventoryBatch(
+            {
+                nonexistentProducts: [
+                    {
+                        id: 801,
+                        name: 'Lámpara LED',
+                        stock: 10,
+                        sale_price: '9990',
+                        categories: [{ name: 'Hogar' }]
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                categoryIdCache
+            },
+            deps
+        );
+
+        expect(deps.inventoryRepository.ensureCategoriesByNames).not.toHaveBeenCalled();
+        expect(deps.createdProducts[0].matchedCategoryIds).toEqual([9]);
     });
 });

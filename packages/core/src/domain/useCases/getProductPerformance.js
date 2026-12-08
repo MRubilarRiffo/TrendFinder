@@ -6,7 +6,7 @@ import {
     winsorizeDailySales
 } from '../math/salesCalculations.js';
 import { calculateSuggestedPrices, parseFinancialParams } from '../math/financialCalculations.js';
-import { buildProductStatusFlags } from './shared/productMapper.js';
+import { buildProductStatusFlags, mapProductVariation } from './shared/productMapper.js';
 import {
     MS_PER_DAY,
     buildUtcDateKeys,
@@ -22,6 +22,7 @@ import {
 } from './shared/validators.js';
 
 const DEFAULT_EVALUATION_OFFSET_DAYS = 29;
+const round2 = (value) => Math.round(value * 100) / 100;
 
 /**
  * Resuelve la ventana de evaluación UTC para la analítica de desempeño de un producto.
@@ -52,15 +53,14 @@ export const resolveEvaluationPeriod = (startDate, endDate, referenceNow = new D
     return { start, end, daysEvaluated, midDateLimit };
 };
 
-const aggregateProductSales = (productSales, price, midDateLimit) => {
+const aggregateProductSales = (productSales, midDateLimit) => {
     let totalQuantitySold = 0;
-    let totalRevenue = 0;
     let recentSalesCount = 0;
     let oldSalesCount = 0;
     const salesHistoryMap = {};
 
     if (!Array.isArray(productSales) || productSales.length === 0) {
-        return { totalQuantitySold, totalRevenue, recentSalesCount, oldSalesCount, salesHistoryMap };
+        return { totalQuantitySold, recentSalesCount, oldSalesCount, salesHistoryMap };
     }
 
     const sortedSales = [...productSales].sort((a, b) => new Date(a.saleDate) - new Date(b.saleDate));
@@ -70,7 +70,6 @@ const aggregateProductSales = (productSales, price, midDateLimit) => {
         const qty = sale.quantitySold;
 
         totalQuantitySold += qty;
-        totalRevenue += qty * price;
 
         if (saleDate >= midDateLimit) {
             recentSalesCount += qty;
@@ -82,7 +81,7 @@ const aggregateProductSales = (productSales, price, midDateLimit) => {
         salesHistoryMap[dateKey] = (salesHistoryMap[dateKey] || 0) + qty;
     }
 
-    return { totalQuantitySold, totalRevenue, recentSalesCount, oldSalesCount, salesHistoryMap };
+    return { totalQuantitySold, recentSalesCount, oldSalesCount, salesHistoryMap };
 };
 
 const buildWinsorizedSalesHistory = (start, end, salesHistoryMap) => {
@@ -100,11 +99,11 @@ const buildWinsorizedSalesHistory = (start, end, salesHistoryMap) => {
 };
 
 /**
- * Calcula métricas integrales de desempeño e historial diario winsorizado para un producto.
+ * Calcula métricas integrales de desempeño, variaciones e historial diario winsorizado para un producto.
  *
  * @param {object} [params={}] - Identificador del producto, rango de fechas, país y parámetros financieros.
  * @param {object} deps - Repositorios inyectados.
- * @returns {Promise<object>} Detalle de producto, periodo, métricas, finanzas e historial diario.
+ * @returns {Promise<object>} Detalle de producto (con variations), periodo, métricas, finanzas e historial diario.
  */
 export const getProductPerformance = async (
     {
@@ -138,9 +137,12 @@ export const getProductPerformance = async (
     const effectiveCountry = product.country || country;
     const financial = calculateSuggestedPrices(price, validatedFinancialParams);
 
-    const { totalQuantitySold, totalRevenue, recentSalesCount, oldSalesCount, salesHistoryMap } =
-        aggregateProductSales(product.ProductSales, price, midDateLimit);
+    const { totalQuantitySold, recentSalesCount, oldSalesCount, salesHistoryMap } = aggregateProductSales(
+        product.ProductSales,
+        midDateLimit
+    );
 
+    const totalRevenue = round2(totalQuantitySold * financial.cod.suggestedPrice);
     const { salesHistory, maxDailySales } = buildWinsorizedSalesHistory(start, end, salesHistoryMap);
 
     const trendGrowth = calculateTrendGrowth(recentSalesCount, oldSalesCount);
@@ -165,6 +167,9 @@ export const getProductPerformance = async (
         country: effectiveCountry,
         stock: currentStock
     });
+    const variations = Array.isArray(product.ProductVariations)
+        ? product.ProductVariations.map(mapProductVariation)
+        : [];
 
     return {
         product: {
@@ -175,7 +180,8 @@ export const getProductPerformance = async (
             image: product.image,
             url: product.url,
             stock: currentStock,
-            rawPrice: price
+            rawPrice: price,
+            variations
         },
         period: {
             startDate: toUtcDateKey(start),

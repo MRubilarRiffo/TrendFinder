@@ -39,7 +39,7 @@ Todas las rutas se montan bajo `/api` en `src/routes/apiRouter.js`:
 
 | Método | Ruta | Fuente de Datos / Caso de Uso | Parámetros Principales |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/sales` | `getSalesPerformance`: `SalesSnapshots` para `days` $\in \{1,7,30\}$ **o** `ProductSales` para `startDate`+`endDate` (sin fallback silencioso). | `days`, `startDate`, `endDate`, `country`, `sortBy`, `limit`, `cursor` |
+| `GET` | `/api/sales` | `getSalesPerformance`: siempre respaldado por `ProductSales` para `days` $\in \{1,7,15,30\}$ **o** rango personalizado `startDate`+`endDate`. | `days`, `startDate`, `endDate`, `country`, `sortBy`, `limit`, `cursor` |
 | `GET` | `/api/products/search` | `searchProducts` | `q` (2–100 caracteres), `country`, `limit` (1–50), `page`, `sortBy` |
 | `GET` | `/api/products/latest` | `getLatestProducts` | `limit` (1–50), `country` |
 | `GET` | `/api/products/stats/:id` | `getProductPerformance` | `:id` (entero positivo), `startDate`, `endDate`, `country` |

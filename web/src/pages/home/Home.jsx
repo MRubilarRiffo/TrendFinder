@@ -1,7 +1,17 @@
-import { startTransition, useEffect, useState } from 'react';
+import { startTransition, useEffect, useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FiArrowRight, FiClock, FiCreditCard, FiEye, FiTrendingUp, FiTruck } from 'react-icons/fi';
+import {
+    FiArrowRight,
+    FiCalendar,
+    FiClock,
+    FiCreditCard,
+    FiEye,
+    FiTrendingUp,
+    FiTruck
+} from 'react-icons/fi';
 import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
+import CustomButton from '../../components/ui/CustomButton/CustomButton.jsx';
+import CustomInput from '../../components/ui/CustomInput/CustomInput.jsx';
 import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
 import DataTable from '../../components/ui/DataTable/DataTable.jsx';
 import ProductImage from '../../components/ui/ProductImage/ProductImage.jsx';
@@ -14,10 +24,14 @@ import SmartBadges from '../../components/domain/SmartBadges/SmartBadges.jsx';
 import { getLatestProducts, getTrendingProducts } from '../../services/trendFinder.js';
 import styles from './Home.module.css';
 
-const DAYS_OPTIONS = [
-    { value: 1, label: 'Último Día' },
-    { value: 7, label: 'Últimos 7 Días' },
-    { value: 30, label: 'Últimos 30 Días' }
+const CUSTOM_PERIOD = 'custom';
+
+const PERIOD_OPTIONS = [
+    { value: '1', label: 'Último Día' },
+    { value: '7', label: 'Últimos 7 Días' },
+    { value: '15', label: 'Últimos 15 Días' },
+    { value: '30', label: 'Últimos 30 Días' },
+    { value: CUSTOM_PERIOD, label: 'Rango personalizado' }
 ];
 
 const SORT_OPTIONS = [
@@ -58,7 +72,14 @@ function Home() {
     const [loadingLatest, setLoadingLatest] = useState(true);
     const [loadingTrending, setLoadingTrending] = useState(true);
 
-    const [days, setDays] = useState(7);
+    const startDateId = useId();
+    const endDateId = useId();
+
+    const [period, setPeriod] = useState('7');
+    const [draftStartDate, setDraftStartDate] = useState('');
+    const [draftEndDate, setDraftEndDate] = useState('');
+    const [appliedRange, setAppliedRange] = useState(null);
+    const [dateRangeError, setDateRangeError] = useState('');
     const [sortBy, setSortBy] = useState('profit');
     const [cursor, setCursor] = useState(null);
     const [pagination, setPagination] = useState({ prevCursor: null, nextCursor: null });
@@ -95,14 +116,32 @@ function Home() {
     }, []);
 
     useEffect(() => {
+        if (period === CUSTOM_PERIOD && !appliedRange) {
+            return undefined;
+        }
+
         const controller = new AbortController();
 
         const fetchTrending = async () => {
             setLoadingTrending(true);
             try {
-                const trendingData = await getTrendingProducts(days, null, sortBy, cursor, financialParams, {
-                    signal: controller.signal
-                });
+                const isCustomRange = period === CUSTOM_PERIOD && appliedRange;
+                const trendingData = await getTrendingProducts(
+                    isCustomRange ? null : Number(period),
+                    null,
+                    sortBy,
+                    cursor,
+                    financialParams,
+                    {
+                        ...(isCustomRange
+                            ? {
+                                  startDate: appliedRange.startDate,
+                                  endDate: appliedRange.endDate
+                              }
+                            : {}),
+                        signal: controller.signal
+                    }
+                );
                 if (!controller.signal.aborted && trendingData) {
                     setTrendingProducts(trendingData.data || []);
                     setPagination(trendingData.pagination || { prevCursor: null, nextCursor: null });
@@ -120,7 +159,7 @@ function Home() {
 
         fetchTrending();
         return () => controller.abort();
-    }, [days, sortBy, cursor, financialParams]);
+    }, [period, appliedRange, sortBy, cursor, financialParams]);
 
     const handleApplyFinancialParams = (newParams) => {
         startTransition(() => {
@@ -137,10 +176,38 @@ function Home() {
         });
     };
 
-    const handleDaysChange = (event) => {
-        const nextDays = Number(event.target.value);
+    const handlePeriodChange = (event) => {
+        const nextPeriod = event.target.value;
+        setDateRangeError('');
         startTransition(() => {
-            setDays(nextDays);
+            setPeriod(nextPeriod);
+            if (nextPeriod === CUSTOM_PERIOD) {
+                setAppliedRange(null);
+            } else {
+                setDraftStartDate('');
+                setDraftEndDate('');
+                setAppliedRange(null);
+                setCursor(null);
+            }
+        });
+    };
+
+    const handleApplyCustomRange = (event) => {
+        event.preventDefault();
+
+        if (!draftStartDate || !draftEndDate) {
+            setDateRangeError('Selecciona fecha de inicio y fecha de fin.');
+            return;
+        }
+
+        if (draftStartDate > draftEndDate) {
+            setDateRangeError('La fecha de inicio debe ser menor o igual a la fecha de fin.');
+            return;
+        }
+
+        setDateRangeError('');
+        startTransition(() => {
+            setAppliedRange({ startDate: draftStartDate, endDate: draftEndDate });
             setCursor(null);
         });
     };
@@ -352,21 +419,73 @@ function Home() {
     ];
 
     const tableControls = (
-        <div className={styles.controlsRow}>
-            <CustomSelect
-                aria-label="Periodo de tendencia"
-                value={days}
-                onChange={handleDaysChange}
-                options={DAYS_OPTIONS}
-                className={styles.controlSelect}
-            />
-            <CustomSelect
-                aria-label="Ordenar por criterio"
-                value={sortBy}
-                onChange={handleSortChange}
-                options={SORT_OPTIONS}
-                className={styles.controlSelect}
-            />
+        <div className={styles.controlsContainer}>
+            <div className={styles.controlsRow}>
+                <CustomSelect
+                    aria-label="Periodo de tendencia"
+                    value={period}
+                    onChange={handlePeriodChange}
+                    options={PERIOD_OPTIONS}
+                    className={styles.controlSelect}
+                />
+                <CustomSelect
+                    aria-label="Ordenar por criterio"
+                    value={sortBy}
+                    onChange={handleSortChange}
+                    options={SORT_OPTIONS}
+                    className={styles.controlSelect}
+                />
+            </div>
+
+            {period === CUSTOM_PERIOD && (
+                <form
+                    className={styles.customRangeForm}
+                    onSubmit={handleApplyCustomRange}
+                    noValidate
+                    aria-label="Filtro por rango de fechas personalizado"
+                >
+                    <div className={styles.customRangeInputs}>
+                        <CustomInput
+                            id={startDateId}
+                            label="Fecha inicio"
+                            type="date"
+                            value={draftStartDate}
+                            max={draftEndDate || undefined}
+                            onChange={(event) => {
+                                setDraftStartDate(event.target.value);
+                                if (dateRangeError) setDateRangeError('');
+                            }}
+                            className={styles.dateInputField}
+                        />
+                        <CustomInput
+                            id={endDateId}
+                            label="Fecha fin"
+                            type="date"
+                            value={draftEndDate}
+                            min={draftStartDate || undefined}
+                            onChange={(event) => {
+                                setDraftEndDate(event.target.value);
+                                if (dateRangeError) setDateRangeError('');
+                            }}
+                            className={styles.dateInputField}
+                        />
+                        <CustomButton
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            className={styles.applyRangeBtn}
+                        >
+                            <FiCalendar aria-hidden="true" />
+                            Aplicar rango
+                        </CustomButton>
+                    </div>
+                    {dateRangeError && (
+                        <p role="alert" className={styles.dateRangeError}>
+                            {dateRangeError}
+                        </p>
+                    )}
+                </form>
+            )}
         </div>
     );
 

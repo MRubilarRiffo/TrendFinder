@@ -1,7 +1,7 @@
 import { DataTypes } from 'sequelize';
 
 /**
- * Define el modelo Sequelize para la tabla Products con índices por país, nombre y dropiId.
+ * Define el modelo Sequelize para la tabla Products con índice único compuesto (dropiId, country).
  */
 export const defineProduct = (sequelize) =>
     sequelize.define(
@@ -25,11 +25,8 @@ export const defineProduct = (sequelize) =>
             sale_price: {
                 type: DataTypes.DECIMAL(10, 2)
             },
-            suggested_price: {
-                type: DataTypes.DECIMAL(10, 2)
-            },
             url: {
-                type: DataTypes.STRING
+                type: DataTypes.TEXT
             },
             country: {
                 type: DataTypes.ENUM('Colombia', 'México', 'Panamá', 'Chile', 'Ecuador', 'Perú', 'España'),
@@ -37,6 +34,11 @@ export const defineProduct = (sequelize) =>
             }
         },
         {
-            indexes: [{ fields: ['country'] }, { fields: ['name'] }, { fields: ['dropiId'] }]
+            indexes: [
+                { unique: true, fields: ['dropiId', 'country'] },
+                { fields: ['country'] },
+                { fields: ['name'] },
+                { fields: ['dropiId'] }
+            ]
         }
     );

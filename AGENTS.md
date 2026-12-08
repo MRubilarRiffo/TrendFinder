@@ -30,8 +30,8 @@ TrendFinder/
 │   │   ├── AGENTS.md                            # 📖 Reglas específicas de la API REST
 │   │   ├── README.md                            # Endpoints, Swagger, nodemon y despliegue PM2/systemd
 │   │   └── nodemon.json                         # Recarga local observando apps/api/src y packages/core/src
-│   └── workers/                                 # @trendfinder/workers (VPS Cron Driving Adapters)
-│       ├── AGENTS.md                            # 📖 Reglas específicas de scrapers/snapshots
+│   └── workers/                                 # @trendfinder/workers (VPS Cron Driving Adapter - scraper)
+│       ├── AGENTS.md                            # 📖 Reglas específicas del scraper Dropi
 │       ├── README.md                            # Configuración fail-fast y ejecución manual/cron
 │       └── ops/crontab.example                  # Plantilla crontab VPS con Linux flock
 ├── web/                                         # Frontend React 19 + Vite SPA
@@ -52,12 +52,12 @@ TrendFinder/
 ## 🏛️ Jerarquía de Agentes y Reglas
 
 1. **Nivel Raíz (Global)**:
-   - Este archivo (`AGENTS.md`) y `.agents/rules/01`..`05` definen el dominio de negocio, arquitectura hexagonal, seguridad, Git, despliegue VPS y frontend SPA en todo el repositorio.
+    - Este archivo (`AGENTS.md`) y `.agents/rules/01`..`05` definen el dominio de negocio, arquitectura hexagonal, seguridad, Git, despliegue VPS y frontend SPA en todo el repositorio.
 2. **Por Paquete / Aplicación**:
-   - [`packages/core/AGENTS.md`](packages/core/AGENTS.md): Pureza de `src/domain/`, parámetros financieros canónicos (`DEFAULT_FINANCIAL_PARAMS` + validación estricta sin alias), proyección mínima SQL con `primaryImageAttribute` (`SPLIT_PART`), modelos Sequelize v6 para PostgreSQL 19 (6 tablas Dropi + `WorkerRuns`) y repositorios.
-   - [`apps/api/AGENTS.md`](apps/api/AGENTS.md): Express 5, validadores estrictos (`validateFinancialParams`), `GET /api/config/financial-defaults`, OpenAPI/Swagger (`/api/docs`, `/api/docs.json`), `nodemon.json`, cursores Base64 en capa HTTP, separación estricta `SalesSnapshots` vs `ProductSales` en `GET /api/sales`.
-   - [`apps/workers/AGENTS.md`](apps/workers/AGENTS.md): Concurrencia por Linux `flock` (cero `lockManager.js`, cero `*.lock` en JS, cero `bot_state.json`), fail-fast en `proxies.txt`/`tokens.txt` y túneles `HttpsProxyAgent`.
-   - [`web/AGENTS.md`](web/AGENTS.md): React 19.3.1 SPA, Vite, CSS Modules, Axios (`trendFinder.js`), defaults guiados por API (`GET /api/config/financial-defaults`), Vitest + MSW y Playwright E2E.
+    - [`packages/core/AGENTS.md`](packages/core/AGENTS.md): Pureza de `src/domain/`, parámetros financieros canónicos (`DEFAULT_FINANCIAL_PARAMS` + validación estricta sin alias), proyección mínima SQL con `primaryImageAttribute` (`SPLIT_PART`), modelos Sequelize v6 para PostgreSQL 19 (`Products`, `ProductVariations`, `Stocks`, `Categories`, `ProductCategory`, `ProductSales`, `WorkerRuns`), categorías reales de Dropi + `'Otros'` y repositorios por lotes.
+    - [`apps/api/AGENTS.md`](apps/api/AGENTS.md): Express 5, validadores estrictos (`validateFinancialParams`), `GET /api/config/financial-defaults`, OpenAPI/Swagger (`/api/docs`, `/api/docs.json`), `nodemon.json`, cursores Base64 en capa HTTP, y fuente única `ProductSales` en `GET /api/sales` (`days` en `[1, 7, 15, 30]` o `startDate`/`endDate`).
+    - [`apps/workers/AGENTS.md`](apps/workers/AGENTS.md): Concurrencia por Linux `flock` (cero `lockManager.js`, cero `*.lock` en JS, cero `bot_state.json`), fail-fast en `accounts.txt` (`<proxy>|<token>` 1:1), `DROPI_PAGE_SIZE` en `1..40`, foco actual en Chile (`CL`) y túneles `HttpsProxyAgent` con `keepAlive`.
+    - [`web/AGENTS.md`](web/AGENTS.md): React 19.3.1 SPA, Vite, CSS Modules, Axios (`trendFinder.js`), defaults guiados por API (`GET /api/config/financial-defaults`), Vitest + MSW y Playwright E2E.
 
 ---
 
@@ -66,10 +66,10 @@ TrendFinder/
 El **DropScore** evalúa la viabilidad comercial de un producto en un entero entre `0` y `100`:
 $$DropScore = (P_{\text{perf}} \times 0.35) + (P_{\text{vol}} \times 0.35) + (P_{\text{growth}} \times 0.30) + \text{Bono}_{\text{breakout}}$$
 
-- **Margen COD ($P_{\text{perf}}$, 35%)**: Margen $\ge 80\% \to 100$ pts; $\le 20\% \to 0$ pts.
-- **Volumen diario ($P_{\text{vol}}$, 35%)**: Normalizado sobre meta de 15 unidades/día.
-- **Crecimiento de tendencia ($P_{\text{growth}}$, 30%)**: Aceleración entre la segunda y la primera mitad del periodo evaluado.
-- **Bono de Despegue ($\text{Bono}_{\text{breakout}}$)**: +15 puntos si arranca desde 0 ventas previas con tracción reciente ($\ge 2$ unidades).
+- **Margen COD ($P\_{\text{perf}}$, 35%)**: Margen $\ge 80\% \to 100$ pts; $\le 20\% \to 0$ pts.
+- **Volumen diario ($P\_{\text{vol}}$, 35%)**: Normalizado sobre meta de 15 unidades/día.
+- **Crecimiento de tendencia ($P\_{\text{growth}}$, 30%)**: Aceleración entre la segunda y la primera mitad del periodo evaluado.
+- **Bono de Despegue ($\text{Bono}\_{\text{breakout}}$)**: +15 puntos si arranca desde 0 ventas previas con tracción reciente ($\ge 2$ unidades).
 
 Consultar `.agents/rules/01-dropscore-and-financial-domain.md` y `docs/dropscore.md` para el detalle completo.
 
@@ -78,8 +78,9 @@ Consultar `.agents/rules/01-dropscore-and-financial-domain.md` y `docs/dropscore
 ## 🔐 Seguridad y Archivos Estrictamente Excluidos
 
 Nunca incluir en commits ni exponer:
+
 - `.env`, `.env.*`, `*.local`.
-- `apps/workers/config/proxies.txt` y `apps/workers/config/tokens.txt` (solo sus `.example.txt`).
+- `apps/workers/config/accounts.txt` (solo su `accounts.example.txt`).
 - `*.lock`, `bot_state.json`, `logs/`, `*.log`, `test-results/`, `playwright-report/`, `package-lock.json`.
 
 ---
@@ -87,7 +88,9 @@ Nunca incluir en commits ni exponer:
 ## 🚀 Comandos Rápidos de Verificación
 
 ### Workspaces Backend (Vitest)
+
 En **Windows PowerShell** (usar `npm.cmd`):
+
 ```powershell
 npm.cmd test              # Ejecuta core, api y workers
 npm.cmd run test:core
@@ -95,16 +98,20 @@ npm.cmd run test:api
 npm.cmd run test:workers
 npm.cmd run seed          # Carga masiva optimizada en PostgreSQL 19 (admite --products=N --days=N --reset)
 ```
+
 En **Linux / macOS**:
+
 ```bash
 npm test
 ```
 
 ### Frontend SPA (`web/`)
+
 ```powershell
 cd web
 npm.cmd test              # Vitest + MSW
 npm.cmd run test:e2e      # Playwright E2E
 npm.cmd run lint          # ESLint (0 errores, 0 advertencias)
 ```
+
 (En Linux/macOS sustituir `npm.cmd` por `npm`).

@@ -1,19 +1,11 @@
-import {
-    calculateTrendGrowth,
-    calculateBreakoutMetrics,
-    calculatePerformanceRate,
-    winsorizeDailySales
-} from '../../domain/math/salesCalculations.js';
-import { SNAPSHOT_PERIODS } from '../../domain/useCases/buildSalesSnapshots.js';
-
 const COUNTRIES = [
-    { name: 'Colombia', minPrice: 18000, maxPrice: 85000, marginRatio: 1.95, domain: 'dropi.co' },
-    { name: 'Chile', minPrice: 6500, maxPrice: 32000, marginRatio: 1.9, domain: 'dropi.cl' },
-    { name: 'México', minPrice: 160, maxPrice: 780, marginRatio: 1.95, domain: 'dropi.mx' },
-    { name: 'Panamá', minPrice: 12, maxPrice: 65, marginRatio: 1.9, domain: 'dropi.pa' },
-    { name: 'Ecuador', minPrice: 14, maxPrice: 70, marginRatio: 1.9, domain: 'dropi.ec' },
-    { name: 'Perú', minPrice: 45, maxPrice: 210, marginRatio: 1.9, domain: 'dropi.pe' },
-    { name: 'España', minPrice: 15, maxPrice: 75, marginRatio: 1.85, domain: 'dropi.es' }
+    { name: 'Colombia', minPrice: 18000, maxPrice: 85000, domain: 'dropi.co' },
+    { name: 'Chile', minPrice: 6500, maxPrice: 32000, domain: 'dropi.cl' },
+    { name: 'México', minPrice: 160, maxPrice: 780, domain: 'dropi.mx' },
+    { name: 'Panamá', minPrice: 12, maxPrice: 65, domain: 'dropi.pa' },
+    { name: 'Ecuador', minPrice: 14, maxPrice: 70, domain: 'dropi.ec' },
+    { name: 'Perú', minPrice: 45, maxPrice: 210, domain: 'dropi.pe' },
+    { name: 'España', minPrice: 15, maxPrice: 75, domain: 'dropi.es' }
 ];
 
 const DEFAULT_CATEGORIES = [
@@ -26,7 +18,8 @@ const DEFAULT_CATEGORIES = [
     'Moda y Accesorios',
     'Iluminación',
     'Bebés y Juguetes',
-    'Herramientas'
+    'Herramientas',
+    'Otros'
 ];
 
 const PRODUCT_ADJECTIVES = [
@@ -61,6 +54,8 @@ const PRODUCT_NOUNS = [
     'Cargador MagSafe'
 ];
 
+const VARIATION_COLORS = ['Negro', 'Blanco', 'Azul', 'Gris', 'Verde'];
+
 /**
  * PRNG determinista rápido (Mulberry32) para generar lotes masivos en milisegundos.
  */
@@ -83,7 +78,7 @@ const chunkInsert = async (rows, batchSize, insertFn) => {
 
 const resetTables = async (db, transaction) => {
     await db.sequelize.query(
-        'TRUNCATE TABLE "SalesSnapshots", "ProductSales", "ProductCategory", "Stocks", "Products", "Categories", "WorkerRuns" RESTART IDENTITY CASCADE',
+        'TRUNCATE TABLE "ProductSales", "ProductVariations", "ProductCategory", "Stocks", "Products", "Categories", "WorkerRuns" RESTART IDENTITY CASCADE',
         { transaction }
     );
 };
@@ -116,7 +111,6 @@ const generateDailyQuantities = (profile, days, rand) => {
             qty = rand() < 0.35 ? Math.floor(1 + rand() * 3) : 0;
         }
 
-        // Valor atípico ocasional para ejercitar la winsorización de Tukey en snapshots
         if (profile === 'winner' && d === Math.floor(days / 3) && rand() < 0.15) {
             qty += 45;
         }
@@ -127,60 +121,37 @@ const generateDailyQuantities = (profile, days, rand) => {
     return quantities;
 };
 
-const buildSnapshotsForProduct = ({ productId, salePrice, suggestedPrice, dailyQuantities, endDate }) => {
-    const unitProfit = Math.max(0, suggestedPrice - salePrice);
-    const totalDays = dailyQuantities.length;
-
-    return SNAPSHOT_PERIODS.map((period) => {
-        const sliceStart = Math.max(0, totalDays - period);
-        const rawSlice = dailyQuantities.slice(sliceStart);
-        const paddedSlice =
-            rawSlice.length < period
-                ? [...new Array(period - rawSlice.length).fill(0), ...rawSlice]
-                : rawSlice;
-
-        const half = Math.floor(period / 2);
-        let oldSales = 0;
-        let recentSales = 0;
-
-        if (period === 1) {
-            recentSales = paddedSlice[0];
-        } else {
-            const splitIndex = paddedSlice.length - Math.max(1, half);
-            for (let i = 0; i < paddedSlice.length; i++) {
-                if (i >= splitIndex) {
-                    recentSales += paddedSlice[i];
-                } else {
-                    oldSales += paddedSlice[i];
-                }
+const buildVariationsTemplate = ({ dropiId, basePrice, isVariable, rand }) => {
+    if (!isVariable) {
+        return [
+            {
+                dropiVariationId: null,
+                sku: `SKU-${dropiId}`,
+                sale_price: basePrice,
+                stock: Math.floor(10 + rand() * 200),
+                attributes: []
             }
-        }
+        ];
+    }
 
-        const totalQuantitySold = oldSales + recentSales;
-        const totalRevenue = Number((totalQuantitySold * salePrice).toFixed(2));
-        const totalProfit = Number((totalQuantitySold * unitProfit).toFixed(2));
-        const performanceRate = calculatePerformanceRate(totalProfit, totalRevenue);
-        const trendGrowth = calculateTrendGrowth(recentSales, oldSales);
-        const { isBreakout, breakoutScore } = calculateBreakoutMetrics(recentSales, oldSales, half);
-
-        return {
-            ProductId: productId,
-            periodDays: period,
-            totalQuantitySold,
-            totalProfit,
-            totalRevenue,
-            performanceRate,
-            trendGrowth,
-            breakoutScore,
-            isBreakout,
-            calculatedAt: endDate,
-            dailySales: winsorizeDailySales(paddedSlice)
-        };
-    });
+    const variationCount = 2 + Math.floor(rand() * 2);
+    const variations = [];
+    for (let v = 0; v < variationCount; v++) {
+        const factor = 1 + v * 0.08;
+        variations.push({
+            dropiVariationId: dropiId * 10 + (v + 1),
+            sku: `SKU-${dropiId}-V${v + 1}`,
+            sale_price: Number((basePrice * factor).toFixed(2)),
+            stock: Math.floor(5 + rand() * 80),
+            attributes: [{ name: 'Color', value: VARIATION_COLORS[v % VARIATION_COLORS.length] }]
+        });
+    }
+    return variations;
 };
 
 const buildProductPayloads = (productCount, rand) => {
     const productPayloads = new Array(productCount);
+    const variationTemplates = new Array(productCount);
     const profiles = new Array(productCount);
 
     for (let i = 0; i < productCount; i++) {
@@ -188,52 +159,66 @@ const buildProductPayloads = (productCount, rand) => {
         const noun = PRODUCT_NOUNS[i % PRODUCT_NOUNS.length];
         const adj = PRODUCT_ADJECTIVES[Math.floor(i / PRODUCT_NOUNS.length) % PRODUCT_ADJECTIVES.length];
         const rawPrice = countryConfig.minPrice + rand() * (countryConfig.maxPrice - countryConfig.minPrice);
-        const salePrice = Number(rawPrice.toFixed(2));
-        const suggestedPrice = Number((salePrice * (countryConfig.marginRatio + rand() * 0.4)).toFixed(2));
+        const basePrice = Number(rawPrice.toFixed(2));
         const dropiId = 100000 + i + 1;
+        const isVariable = i % 3 === 0;
+
+        const variations = buildVariationsTemplate({ dropiId, basePrice, isVariable, rand });
+        const canonicalPrice = Math.min(...variations.map((v) => v.sale_price));
 
         const roll = rand();
         profiles[i] =
             roll < 0.12 ? 'breakout' : roll < 0.35 ? 'winner' : roll < 0.55 ? 'declining' : 'steady';
 
+        variationTemplates[i] = variations;
         productPayloads[i] = {
             dropiId,
             name: `${noun} ${adj} #${i + 1}`,
             image: `https://cdn.${countryConfig.domain}/products/${dropiId}.jpg`,
-            sale_price: salePrice,
-            suggested_price: suggestedPrice,
+            sale_price: canonicalPrice,
             url: `https://${countryConfig.domain}/product/${dropiId}`,
             country: countryConfig.name
         };
     }
 
-    return { productPayloads, profiles };
+    return { productPayloads, variationTemplates, profiles };
 };
 
 const buildDerivedRows = ({
     createdProducts,
-    productPayloads,
+    variationTemplates,
     profiles,
     categoryIds,
     days,
     dayDates,
     now,
-    endDate,
     rand
 }) => {
     const stockRows = new Array(createdProducts.length);
+    const variationRows = [];
     const productCategoryRows = [];
     const saleRows = [];
-    const snapshotRows = [];
 
     for (let i = 0; i < createdProducts.length; i++) {
         const product = createdProducts[i];
-        const salePrice = Number(productPayloads[i].sale_price);
-        const suggestedPrice = Number(productPayloads[i].suggested_price);
+        const variations = variationTemplates[i];
+        let totalStock = 0;
+
+        for (const variation of variations) {
+            totalStock += variation.stock;
+            variationRows.push({
+                ProductId: product.id,
+                dropiVariationId: variation.dropiVariationId,
+                sku: variation.sku,
+                sale_price: variation.sale_price,
+                stock: variation.stock,
+                attributes: variation.attributes
+            });
+        }
 
         stockRows[i] = {
             ProductId: product.id,
-            quantity: Math.floor(5 + rand() * 240)
+            quantity: totalStock
         };
 
         const primaryCategoryId = categoryIds[i % categoryIds.length];
@@ -265,19 +250,9 @@ const buildDerivedRows = ({
                 });
             }
         }
-
-        snapshotRows.push(
-            ...buildSnapshotsForProduct({
-                productId: product.id,
-                salePrice,
-                suggestedPrice,
-                dailyQuantities,
-                endDate
-            })
-        );
     }
 
-    return { stockRows, productCategoryRows, saleRows, snapshotRows };
+    return { stockRows, variationRows, productCategoryRows, saleRows };
 };
 
 const insertDerivedTables = async ({
@@ -286,12 +261,16 @@ const insertDerivedTables = async ({
     batchSize,
     bulkOptions,
     stockRows,
+    variationRows,
     productCategoryRows,
-    saleRows,
-    snapshotRows
+    saleRows
 }) => {
     await chunkInsert(stockRows, batchSize, (chunk) =>
         db.Stock.bulkCreate(chunk, { ...bulkOptions, transaction })
+    );
+
+    await chunkInsert(variationRows, batchSize, (chunk) =>
+        db.ProductVariation.bulkCreate(chunk, { ...bulkOptions, transaction })
     );
 
     const queryInterface = db.sequelize.getQueryInterface();
@@ -302,15 +281,12 @@ const insertDerivedTables = async ({
     await chunkInsert(saleRows, batchSize, (chunk) =>
         db.ProductSale.bulkCreate(chunk, { ...bulkOptions, transaction })
     );
-
-    await chunkInsert(snapshotRows, batchSize, (chunk) =>
-        db.SalesSnapshot.bulkCreate(chunk, { ...bulkOptions, transaction })
-    );
 };
 
 /**
- * Puebla la base de datos con datos sintéticos realistas en una sola transacción,
- * usando inserciones por lotes y snapshots precalculados en memoria para máximo rendimiento.
+ * Puebla la base de datos con datos sintéticos realistas en una sola transacción:
+ * categorías reales de Dropi + 'Otros', productos, variaciones obligatorias, stocks, ventas y WorkerRuns.
+ *
  * @param {object} db Contexto de base de datos devuelto por createDatabase.
  * @param {object} [options] Parámetros de generación.
  * @param {number} [options.productCount=2000] Cantidad de productos a generar.
@@ -318,7 +294,7 @@ const insertDerivedTables = async ({
  * @param {number} [options.batchSize=5000] Tamaño de lote para bulkCreate/bulkInsert.
  * @param {boolean} [options.reset=false] Si trunca las tablas antes de poblar.
  * @param {number} [options.seed=42] Semilla determinista para el PRNG.
- * @returns {Promise<{ categories: number, products: number, stocks: number, productCategories: number, productSales: number, salesSnapshots: number, workerRuns: number, durationMs: number }>}
+ * @returns {Promise<{ categories: number, products: number, productVariations: number, stocks: number, productCategories: number, productSales: number, workerRuns: number, durationMs: number }>}
  */
 export const seedDatabase = async (
     db,
@@ -333,7 +309,7 @@ export const seedDatabase = async (
 
     const dayDates = Array.from({ length: days }, (_, idx) => {
         const d = new Date(endDate);
-        d.setUTCDate(endDate.getUTCDate() - (days - idx));
+        d.setUTCDate(endDate.getUTCDate() - (days - 1 - idx));
         d.setUTCHours(14, 0, 0, 0);
         return d;
     });
@@ -351,7 +327,7 @@ export const seedDatabase = async (
         );
         const categoryIds = createdCategories.map((c) => c.id);
 
-        const { productPayloads, profiles } = buildProductPayloads(productCount, rand);
+        const { productPayloads, variationTemplates, profiles } = buildProductPayloads(productCount, rand);
         const createdProducts = [];
         await chunkInsert(productPayloads, batchSize, async (chunk) => {
             const inserted = await db.Product.bulkCreate(chunk, {
@@ -364,15 +340,14 @@ export const seedDatabase = async (
             createdProducts.push(...inserted);
         });
 
-        const { stockRows, productCategoryRows, saleRows, snapshotRows } = buildDerivedRows({
+        const { stockRows, variationRows, productCategoryRows, saleRows } = buildDerivedRows({
             createdProducts,
-            productPayloads,
+            variationTemplates,
             profiles,
             categoryIds,
             days,
             dayDates,
             now,
-            endDate,
             rand
         });
 
@@ -382,9 +357,9 @@ export const seedDatabase = async (
             batchSize,
             bulkOptions,
             stockRows,
+            variationRows,
             productCategoryRows,
-            saleRows,
-            snapshotRows
+            saleRows
         });
 
         const workerRunRows = [
@@ -394,13 +369,6 @@ export const seedDatabase = async (
                 startedAt: new Date(now.getTime() - 3600000),
                 finishedAt: new Date(now.getTime() - 3540000),
                 errorMessage: null
-            },
-            {
-                workerName: 'snapshots',
-                status: 'finished',
-                startedAt: endDate,
-                finishedAt: new Date(endDate.getTime() + 15000),
-                errorMessage: null
             }
         ];
         await db.WorkerRun.bulkCreate(workerRunRows, { ...bulkOptions, transaction });
@@ -408,10 +376,10 @@ export const seedDatabase = async (
         return {
             categories: createdCategories.length,
             products: createdProducts.length,
+            productVariations: variationRows.length,
             stocks: stockRows.length,
             productCategories: productCategoryRows.length,
             productSales: saleRows.length,
-            salesSnapshots: snapshotRows.length,
             workerRuns: workerRunRows.length,
             durationMs: Math.round(performance.now() - startedMs)
         };

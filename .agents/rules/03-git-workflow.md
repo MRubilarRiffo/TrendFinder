@@ -14,31 +14,31 @@ Esta regla describe el protocolo obligatorio para validar, versionar y publicar 
 Antes de ejecutar cualquier `git commit` o `git push`, el 100% de las pruebas y linters aplicables debe aprobar sin omisiones ni fallos:
 
 1. **Workspaces Backend (`@trendfinder/core`, `@trendfinder/api`, `@trendfinder/workers`)**:
-   - En Windows PowerShell (usar `npm.cmd`):
-     ```powershell
-     npm.cmd test
-     ```
-     O de forma granular por workspace:
-     ```powershell
-     npm.cmd run test:core
-     npm.cmd run test:api
-     npm.cmd run test:workers
-     ```
-   - En Linux / macOS:
-     ```bash
-     npm test
-     ```
+    - En Windows PowerShell (usar `npm.cmd`):
+        ```powershell
+        npm.cmd test
+        ```
+        O de forma granular por workspace:
+        ```powershell
+        npm.cmd run test:core
+        npm.cmd run test:api
+        npm.cmd run test:workers
+        ```
+    - En Linux / macOS:
+        ```bash
+        npm test
+        ```
 2. **Frontend SPA (`web/`)**:
-   ```powershell
-   # Windows PowerShell
-   cd web
-   npm.cmd test
-   npm.cmd run test:e2e
-   npm.cmd run lint
-   ```
-   (En Linux/macOS sustituir `npm.cmd` por `npm`). Debe pasar el 100% de las pruebas Vitest/MSW, E2E Playwright y ESLint con `0` errores y `0` advertencias.
+    ```powershell
+    # Windows PowerShell
+    cd web
+    npm.cmd test
+    npm.cmd run test:e2e
+    npm.cmd run lint
+    ```
+    (En Linux/macOS sustituir `npm.cmd` por `npm`). Debe pasar el 100% de las pruebas Vitest/MSW, E2E Playwright y ESLint con `0` errores y `0` advertencias.
 3. **Auditoría de Archivos en Staging (`git status`)**:
-   - Confirmar rigurosamente que ningún archivo excluido (`.env`, `.env.*`, `.env.test`, `proxies.txt`, `tokens.txt`, `*.lock`, `bot_state.json`, `logs/`, `*.log`, `package-lock.json`, `test-results/`, `playwright-report/`) esté en staging ni tracked.
+    - Confirmar rigurosamente que ningún archivo excluido (`.env`, `.env.*`, `.env.test`, `accounts.txt`, `*.lock`, `bot_state.json`, `logs/`, `*.log`, `package-lock.json`, `test-results/`, `playwright-report/`) esté en staging ni tracked.
 
 ---
 
@@ -70,6 +70,7 @@ Verificación:
 ```
 
 ### Tipos y Ámbitos Recomendados
+
 - **Tipos**: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`.
 - **Ámbitos**: `core`, `api`, `workers`, `web`, `monorepo`, `docs`, `ops`.
 

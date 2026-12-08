@@ -57,7 +57,6 @@ describe('Home Page (MSW Integration)', () => {
             http.get('*/api/sales', () =>
                 HttpResponse.json({
                     success: true,
-                    source: 'snapshot',
                     periodDays: 7,
                     data: [
                         {
@@ -99,7 +98,6 @@ describe('Home Page (MSW Integration)', () => {
 
                 return HttpResponse.json({
                     success: true,
-                    source: 'snapshot',
                     periodDays: Number(url.searchParams.get('days')) || 7,
                     data: mockTrendingProducts,
                     pagination: { prevCursor: null, nextCursor: 'next-cursor-token' }
@@ -142,7 +140,6 @@ describe('Home Page (MSW Integration)', () => {
 
                 return HttpResponse.json({
                     success: true,
-                    source: 'snapshot',
                     periodDays: 7,
                     data: mockTrendingProducts,
                     pagination: {
@@ -202,7 +199,6 @@ describe('Home Page (MSW Integration)', () => {
                 const isCustomRate = url.searchParams.get('deliveryRatePctCod') === '0.85';
                 return HttpResponse.json({
                     success: true,
-                    source: 'snapshot',
                     periodDays: 7,
                     data: mockTrendingProducts.map((item) =>
                         isCustomRate
@@ -264,6 +260,95 @@ describe('Home Page (MSW Integration)', () => {
 
         await waitFor(() => {
             expect(screen.getByText('$ 48.529')).toBeInTheDocument();
+        });
+    });
+
+    it('soporta 15 días, rango personalizado con validación startDate <= endDate y reinicio limpio al volver a preset', async () => {
+        const user = userEvent.setup();
+        const capturedRequests = [];
+
+        server.use(
+            http.get('*/api/sales', ({ request }) => {
+                const url = new URL(request.url);
+                capturedRequests.push({
+                    days: url.searchParams.get('days'),
+                    startDate: url.searchParams.get('startDate'),
+                    endDate: url.searchParams.get('endDate'),
+                    cursor: url.searchParams.get('cursor')
+                });
+
+                return HttpResponse.json({
+                    success: true,
+                    data: mockTrendingProducts,
+                    pagination: { prevCursor: null, nextCursor: 'next-cursor-token' }
+                });
+            })
+        );
+
+        renderHome();
+
+        await waitFor(() => {
+            expect(screen.getByText('Depiladora Láser IPL')).toBeInTheDocument();
+        });
+
+        // 1. Verificar opción 15 días
+        const periodSelect = screen.getByLabelText(/Periodo de tendencia/i);
+        await user.selectOptions(periodSelect, '15');
+
+        await waitFor(() => {
+            expect(capturedRequests.some((req) => req.days === '15' && req.startDate === null)).toBe(true);
+        });
+
+        const requestsBeforeCustom = capturedRequests.length;
+
+        // 2. Cambiar a rango personalizado no dispara petición hasta aplicar rango válido
+        await user.selectOptions(periodSelect, 'custom');
+        expect(screen.getByLabelText(/Fecha inicio/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Fecha fin/i)).toBeInTheDocument();
+        expect(capturedRequests).toHaveLength(requestsBeforeCustom);
+
+        // 3. Validar fechas vacías
+        await user.click(screen.getByRole('button', { name: /Aplicar rango/i }));
+        expect(screen.getByRole('alert')).toHaveTextContent(/Selecciona fecha de inicio y fecha de fin/i);
+        expect(capturedRequests).toHaveLength(requestsBeforeCustom);
+
+        // 4. Validar startDate > endDate
+        await user.type(screen.getByLabelText(/Fecha inicio/i), '2026-03-20');
+        await user.type(screen.getByLabelText(/Fecha fin/i), '2026-03-10');
+        await user.click(screen.getByRole('button', { name: /Aplicar rango/i }));
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            /La fecha de inicio debe ser menor o igual a la fecha de fin/i
+        );
+        expect(capturedRequests).toHaveLength(requestsBeforeCustom);
+
+        // 5. Aplicar rango válido startDate <= endDate
+        const endDateInput = screen.getByLabelText(/Fecha fin/i);
+        await user.clear(endDateInput);
+        await user.type(endDateInput, '2026-03-25');
+        await user.click(screen.getByRole('button', { name: /Aplicar rango/i }));
+
+        await waitFor(() => {
+            expect(
+                capturedRequests.some(
+                    (req) =>
+                        req.startDate === '2026-03-20' &&
+                        req.endDate === '2026-03-25' &&
+                        req.days === null &&
+                        req.cursor === null
+                )
+            ).toBe(true);
+        });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        // 6. Volver a preset limpia el formulario y consulta con days=7 sin startDate/endDate
+        await user.selectOptions(periodSelect, '7');
+        expect(screen.queryByLabelText(/Fecha inicio/i)).not.toBeInTheDocument();
+
+        await waitFor(() => {
+            const lastReq = capturedRequests[capturedRequests.length - 1];
+            expect(lastReq.days).toBe('7');
+            expect(lastReq.startDate).toBeNull();
+            expect(lastReq.endDate).toBeNull();
         });
     });
 });

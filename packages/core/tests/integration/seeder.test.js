@@ -21,7 +21,7 @@ describe('Optimized Bulk Seeder (Integration - PostgreSQL 19)', () => {
         }
     });
 
-    it('seeds all 7 tables in batches quickly and produces valid snapshots for getSalesPerformance', async () => {
+    it('seeds all tables in batches quickly (with ProductVariations and no SalesSnapshots) for getSalesPerformance', async () => {
         const summary = await seedDatabase(db, {
             productCount: 70,
             days: 30,
@@ -31,25 +31,25 @@ describe('Optimized Bulk Seeder (Integration - PostgreSQL 19)', () => {
 
         expect(summary.products).toBe(70);
         expect(summary.stocks).toBe(70);
-        expect(summary.categories).toBeGreaterThanOrEqual(8);
+        expect(summary.productVariations).toBeGreaterThanOrEqual(70);
+        expect(summary.categories).toBeGreaterThanOrEqual(10);
         expect(summary.productCategories).toBeGreaterThanOrEqual(70);
         expect(summary.productSales).toBeGreaterThan(700);
-        expect(summary.salesSnapshots).toBe(70 * 3);
-        expect(summary.workerRuns).toBeGreaterThanOrEqual(2);
+        expect(summary.workerRuns).toBe(1);
         expect(summary.durationMs).toBeLessThan(5000);
 
         expect(await db.Product.count()).toBe(70);
         expect(await db.Stock.count()).toBe(70);
-        expect(await db.SalesSnapshot.count()).toBe(210);
-        expect(await db.WorkerRun.count()).toBe(summary.workerRuns);
+        expect(await db.ProductVariation.count()).toBe(summary.productVariations);
+        expect(await db.WorkerRun.count()).toBe(1);
 
-        const { salesSnapshotRepository, salesRepository } = createRepositories(db);
-        for (const days of [1, 7, 30]) {
+        const { salesRepository } = createRepositories(db);
+        for (const days of [1, 7, 15, 30]) {
             const result = await getSalesPerformance(
                 { days, sortBy: 'profit', limit: 10 },
-                { salesSnapshotRepository, salesRepository }
+                { salesRepository }
             );
-            expect(result.source).toBe('snapshot');
+            expect(result.source).toBe('product_sale');
             expect(result.rows.length).toBeGreaterThan(0);
             expect(result.rows[0].metrics.dailySales).toHaveLength(days);
             expect(result.rows[0].metrics.dropScore).toBeGreaterThanOrEqual(0);
@@ -69,6 +69,6 @@ describe('Optimized Bulk Seeder (Integration - PostgreSQL 19)', () => {
         expect(secondRun.products).toBe(35);
         expect(await db.Product.count()).toBe(35);
         expect(await db.Stock.count()).toBe(35);
-        expect(await db.SalesSnapshot.count()).toBe(35 * 3);
+        expect(await db.ProductVariation.count()).toBe(secondRun.productVariations);
     });
 });

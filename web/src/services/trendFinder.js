@@ -46,13 +46,13 @@ export const getFinancialDefaults = async (options = {}) => {
 };
 
 /**
- * Obtiene la lista paginada de productos en tendencia para una ventana de días.
- * @param {number|string} days - Ventana temporal (1, 7 o 30 días).
+ * Obtiene la lista paginada de productos en tendencia para una ventana de días o rango de fechas personalizado.
+ * @param {number|string|null} days - Ventana temporal (1, 7, 15 o 30 días), omitida cuando se usa rango personalizado.
  * @param {string|null} country - País de Dropi a filtrar.
  * @param {string|null} sortBy - Criterio de ordenamiento.
  * @param {string|null} cursor - Cursor de paginación Base64.
  * @param {Object|null} financialParams - Parámetros financieros para recalcular márgenes.
- * @param {Object} [options] - Opciones adicionales de la solicitud (limit, signal).
+ * @param {Object} [options] - Opciones adicionales de la solicitud (startDate, endDate, limit, signal).
  * @returns {Promise<Object>} Respuesta de la API con datos y paginación.
  */
 export const getTrendingProducts = async (
@@ -66,7 +66,13 @@ export const getTrendingProducts = async (
     try {
         const params = new URLSearchParams();
 
-        if (days) params.append('days', days);
+        if (options.startDate && options.endDate) {
+            params.append('startDate', options.startDate);
+            params.append('endDate', options.endDate);
+        } else if (days) {
+            params.append('days', days);
+        }
+
         if (country) params.append('country', country);
         if (sortBy) params.append('sortBy', sortBy);
         if (cursor) params.append('cursor', cursor);

@@ -35,7 +35,7 @@ describe('HTTP Presenters minimal contract', () => {
 
     it('formats sales performance response with exact minimal fields and zero legacy fields', () => {
         const domainResult = {
-            source: 'snapshot',
+            source: 'product_sale',
             periodDays: 7,
             startDate: null,
             endDate: null,
@@ -81,7 +81,7 @@ describe('HTTP Presenters minimal contract', () => {
 
         expect(response).toEqual({
             success: true,
-            source: 'snapshot',
+            source: 'product_sale',
             periodDays: 7,
             pagination: { prevCursor: null, nextCursor: 'abc' },
             data: [
@@ -177,7 +177,25 @@ describe('HTTP Presenters minimal contract', () => {
                 image: 'img.jpg',
                 url: 'https://dropi.co/9001',
                 stock: 150,
-                rawPrice: 45000
+                rawPrice: 45000,
+                variations: [
+                    {
+                        id: 1,
+                        dropiVariationId: 7001,
+                        sku: 'DEP-BLK',
+                        salePrice: 45000,
+                        stock: 100,
+                        attributes: [{ name: 'Color', value: 'Negro' }]
+                    },
+                    {
+                        id: 2,
+                        dropiVariationId: 7002,
+                        sku: 'DEP-WHT',
+                        salePrice: 48000,
+                        stock: 50,
+                        attributes: [{ name: 'Color', value: 'Blanco' }]
+                    }
+                ]
             },
             period: { startDate: '2026-06-01', endDate: '2026-06-10', daysEvaluated: 10 },
             metrics: {
@@ -208,6 +226,24 @@ describe('HTTP Presenters minimal contract', () => {
             unitProfitCod: '$\u00a024.500',
             suggestedPricePrepaid: '$\u00a079.900',
             unitProfitPrepaid: '$\u00a021.000',
+            variations: [
+                {
+                    id: 1,
+                    dropiVariationId: 7001,
+                    sku: 'DEP-BLK',
+                    price: '$\u00a045.000',
+                    stock: 100,
+                    attributes: [{ name: 'Color', value: 'Negro' }]
+                },
+                {
+                    id: 2,
+                    dropiVariationId: 7002,
+                    sku: 'DEP-WHT',
+                    price: '$\u00a048.000',
+                    stock: 50,
+                    attributes: [{ name: 'Color', value: 'Blanco' }]
+                }
+            ],
             dropScore: 88,
             isHighTicket: false,
             isDeclining: false,

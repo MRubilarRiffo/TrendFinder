@@ -1,5 +1,0 @@
-# Copia este archivo a apps/workers/config/tokens.txt y agrega un token de integración Dropi por línea.
-# Se ignoran líneas en blanco y comentarios #. Se requiere al menos un token (fail-fast).
-
-replace-with-dropi-integration-token-1
-replace-with-dropi-integration-token-2

@@ -1,88 +1,164 @@
 import { ValidationError } from '../../errors/ValidationError.js';
 
 export const DEFAULT_DROPI_IMG_URL = 'https://d39ru7awumhhs2.cloudfront.net/';
+export const DEFAULT_CATEGORY_NAME = 'Otros';
 
-const CATEGORY_KEYWORDS = {
-    moda: ['bolsos', 'ropa', 'accesorios moda', 'moda', 'ropa deportiva', 'bisuteria'],
-    'salud y belleza': [
-        'tobilleras',
-        'salud y belleza',
-        'corporal',
-        'capilar',
-        'belleza y cuidado personal',
-        'cuidado personal',
-        'belleza',
-        'bienestar',
-        'salud',
-        'salud y bienestar',
-        'cuidado personal y salud'
-    ],
-    hogar: [
-        'hogar y accesorios',
-        'aseo',
-        'hogar',
-        'cocina',
-        'natural home',
-        'electrodomestico',
-        'electrodomesticos',
-        'limpieza y aseo'
-    ],
-    'deportes y fitness': ['deportes', 'deporte', 'fitness', 'deportes y fitness'],
-    juguetes: ['jugueteria', 'juguetes', 'pinateria'],
-    automoviles: ['vehiculo', 'vehiculos', 'accesorios para vehiculos (carro, moto, bicicleta)'],
-    'defensa personal': ['defensa personal'],
-    mascotas: ['mascotas'],
-    tecnologia: ['tecnologia', 'vaporizadores', 'gadgets', 'electronica'],
-    otros: ['casual', 'otro', 'combo', 'otra', 'mad', 'novedades'],
-    'entretenimiento adulto': [
-        'sex shop',
-        'lubricantes',
-        'cosmetologia erotica',
-        'dildos',
-        'vibradores',
-        'aceites para masajes',
-        'bienestar sexual'
-    ],
-    'audio y video': ['audio y video'],
-    'smartphones y celulares': ['smartphone y celulares'],
-    calzado: ['sandalias', 'tenis', 'calzado'],
-    'ferreteria y cacharro': ['ferreteria y cacharro', 'herramientas', 'herramienta'],
-    'ninos y bebes': ['bebe', 'bebes y materno'],
-    'camping y pesca': ['camping', 'pesca'],
-    'accesorios y joyeria': ['manillas', 'cadenas', 'accesorios']
+const HTTP_URL_REGEX = /^https?:\/\//i;
+
+const parseOptionalNonNegativeInt = (value) => {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = parseInt(value, 10);
+    if (Number.isNaN(parsed)) return null;
+    return Math.max(0, parsed);
 };
 
+const parseNonNegativePrice = (value) => {
+    if (value === null || value === undefined || value === '') return 0;
+    const parsed = parseFloat(value);
+    if (!Number.isFinite(parsed) || parsed < 0) return 0;
+    return Math.round(parsed * 100) / 100;
+};
+
+const resolveUnitStock = (directStock, warehouses) => {
+    if (Array.isArray(warehouses) && warehouses.length > 0) {
+        let hasNumericWarehouse = false;
+        let warehouseSum = 0;
+
+        for (const warehouse of warehouses) {
+            const parsed = parseOptionalNonNegativeInt(warehouse?.stock);
+            if (parsed !== null) {
+                hasNumericWarehouse = true;
+                warehouseSum += parsed;
+            }
+        }
+
+        if (hasNumericWarehouse) {
+            return warehouseSum;
+        }
+    }
+
+    return parseOptionalNonNegativeInt(directStock) ?? 0;
+};
+
+const normalizeVariationAttributes = (variation) => {
+    if (Array.isArray(variation?.attribute_values)) {
+        return variation.attribute_values
+            .map((entry) => ({
+                name: String(
+                    entry?.attribute?.description ?? entry?.attribute_name ?? entry?.name ?? ''
+                ).trim(),
+                value: String(entry?.value ?? '').trim()
+            }))
+            .filter((entry) => entry.name !== '' || entry.value !== '');
+    }
+
+    if (Array.isArray(variation?.attributes)) {
+        return variation.attributes
+            .map((entry) => {
+                if (entry && typeof entry === 'object') {
+                    return {
+                        name: String(entry.name ?? entry.attribute ?? '').trim(),
+                        value: String(entry.value ?? '').trim()
+                    };
+                }
+                return { name: '', value: String(entry ?? '').trim() };
+            })
+            .filter((entry) => entry.name !== '' || entry.value !== '');
+    }
+
+    if (variation?.attributes && typeof variation.attributes === 'object') {
+        return Object.entries(variation.attributes)
+            .map(([name, value]) => ({
+                name: String(name).trim(),
+                value: String(value ?? '').trim()
+            }))
+            .filter((entry) => entry.name !== '' || entry.value !== '');
+    }
+
+    return [];
+};
+
+/**
+ * Normaliza un nombre de categoría recortando extremos y colapsando espacios repetidos.
+ */
+export const normalizeCategoryName = (rawName) => {
+    if (typeof rawName !== 'string') return '';
+    return rawName.trim().replace(/\s+/g, ' ');
+};
+
+/**
+ * Extrae y deduplica los nombres reales de categorías enviadas por Dropi.
+ * Retorna ['Otros'] únicamente cuando Dropi no envía ninguna categoría válida.
+ *
+ * @param {Array<object|string>} rawCategories - Lista cruda de categorías de Dropi.
+ * @returns {string[]} Lista no vacía de nombres de categorías normalizados.
+ */
+export const extractDropiCategories = (rawCategories) => {
+    if (!Array.isArray(rawCategories) || rawCategories.length === 0) {
+        return [DEFAULT_CATEGORY_NAME];
+    }
+
+    const seen = new Map();
+    for (const item of rawCategories) {
+        const rawName = typeof item === 'string' ? item : item?.name;
+        const normalized = normalizeCategoryName(rawName);
+        if (!normalized) continue;
+
+        const key = normalized.toLowerCase();
+        if (!seen.has(key)) {
+            seen.set(key, normalized);
+        }
+    }
+
+    return seen.size > 0 ? Array.from(seen.values()) : [DEFAULT_CATEGORY_NAME];
+};
+
+/**
+ * Construye una lista de URLs de galería separadas por comas.
+ * Soporta tanto URLs absolutas http(s) como rutas relativas contra imgBaseUrl sin duplicar barras.
+ *
+ * @param {Array<object>} gallery - Galería cruda de Dropi.
+ * @param {string} [imgBaseUrl=DEFAULT_DROPI_IMG_URL] - Prefijo base del CDN de imágenes.
+ * @returns {string} Lista separada por comas de URLs válidas.
+ */
 export const buildGalleryImageList = (gallery, imgBaseUrl = DEFAULT_DROPI_IMG_URL) => {
     if (!Array.isArray(gallery)) return '';
-    return gallery
-        .reduce((acc, item) => {
-            if (item && item.urlS3) acc.push(`${imgBaseUrl}${item.urlS3}`);
-            return acc;
-        }, [])
-        .join(',');
+
+    const normalizedBase = String(imgBaseUrl || DEFAULT_DROPI_IMG_URL)
+        .trim()
+        .replace(/\/+$/, '');
+    const urls = [];
+
+    for (const item of gallery) {
+        const rawUrl = typeof item?.urlS3 === 'string' ? item.urlS3.trim() : '';
+        if (!rawUrl) continue;
+
+        if (HTTP_URL_REGEX.test(rawUrl)) {
+            urls.push(rawUrl);
+        } else {
+            const cleanPath = rawUrl.replace(/^\/+/, '');
+            urls.push(normalizedBase ? `${normalizedBase}/${cleanPath}` : cleanPath);
+        }
+    }
+
+    return urls.join(',');
 };
 
+/**
+ * Genera un slug URL-safe preservando letras acentuadas en ASCII (NFD) y colapsando guiones repetidos.
+ *
+ * @param {string} inputString - Nombre del producto.
+ * @returns {string} Slug normalizado.
+ */
 export const slugifyProductName = (inputString) => {
     if (typeof inputString !== 'string') return '';
     return inputString
-        .toLowerCase()
-        .replace(/ /g, '-')
-        .replace(/[^a-zA-Z0-9-]/g, '');
-};
-
-const normalizeText = (str) =>
-    String(str || '')
-        .toLowerCase()
         .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-
-export const compareCategories = (cat1, cat2) => {
-    const normalizedTarget = normalizeText(cat1);
-    const normalizedSource = normalizeText(cat2);
-    const keywords = CATEGORY_KEYWORDS[normalizedTarget];
-
-    if (!keywords) return false;
-    return keywords.some((keyword) => normalizedSource.includes(keyword));
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
 };
 
 const collectIdAndStockErrors = (id, stock, errors = {}) => {
@@ -109,15 +185,15 @@ export const validateStockUpdate = (id, stock) => {
 };
 
 /**
- * Valida los campos obligatorios de un producto nuevo proveniente de Dropi.
+ * Valida los campos obligatorios de un producto proveniente de Dropi.
  *
- * @param {number|string} id - Identificador Dropi del producto.
+ * @param {number|string} id - Identificador del producto.
  * @param {string} name - Nombre del producto.
  * @param {number} stock - Stock numérico no negativo.
  */
 export const validateDropiProduct = (id, name, stock) => {
     const errors = collectIdAndStockErrors(id, stock);
-    if (name === undefined || name === null || name === '') {
+    if (name === undefined || name === null || String(name).trim() === '') {
         errors.name = 'name is required';
     }
 
@@ -129,55 +205,105 @@ export const validateDropiProduct = (id, name, stock) => {
     }
 };
 
-const parseStockInt = (value) => {
-    if (value === null || value === undefined) return 0;
-    const parsed = parseInt(value, 10);
-    return Number.isNaN(parsed) ? 0 : parsed;
-};
+/**
+ * Extrae la lista normalizada de variaciones de un producto Dropi (siempre >= 1 variación).
+ * Para productos simples sin variaciones crea una única variación con sku, sale_price y stock del producto.
+ * Evita el doble conteo entre stock directo y bodegas (warehouse_product).
+ *
+ * @param {object} rawProduct - Registro crudo de Dropi.
+ * @returns {Array<{ dropiVariationId: number|null, sku: string|null, sale_price: number, stock: number, attributes: Array }>}
+ */
+export const extractDropiVariations = (rawProduct = {}) => {
+    const rawVariations = Array.isArray(rawProduct.variations) ? rawProduct.variations : [];
 
-const sumVariationStock = (variations) => {
-    let totalVariationsStock = 0;
+    if (rawVariations.length > 0) {
+        return rawVariations.map((variation) => {
+            const rawVarId = variation?.id;
+            const parsedVarId =
+                rawVarId !== null && rawVarId !== undefined && rawVarId !== '' ? Number(rawVarId) : null;
+            const dropiVariationId = Number.isInteger(parsedVarId) ? parsedVarId : null;
+            const sku =
+                typeof variation?.sku === 'string' && variation.sku.trim() !== ''
+                    ? variation.sku.trim()
+                    : null;
 
-    for (const variation of variations) {
-        const directStock =
-            variation?.stock !== null && variation?.stock !== undefined
-                ? parseInt(variation.stock, 10)
-                : Number.NaN;
-
-        if (!Number.isNaN(directStock)) {
-            totalVariationsStock += directStock;
-            continue;
-        }
-
-        if (Array.isArray(variation?.warehouse_product_variation)) {
-            for (const warehouse of variation.warehouse_product_variation) {
-                totalVariationsStock += parseStockInt(warehouse?.stock);
-            }
-        }
+            return {
+                dropiVariationId,
+                sku,
+                sale_price: parseNonNegativePrice(variation?.sale_price ?? rawProduct.sale_price),
+                stock: resolveUnitStock(variation?.stock, variation?.warehouse_product_variation),
+                attributes: normalizeVariationAttributes(variation)
+            };
+        });
     }
 
-    return totalVariationsStock;
+    const simpleSku =
+        typeof rawProduct.sku === 'string' && rawProduct.sku.trim() !== '' ? rawProduct.sku.trim() : null;
+
+    return [
+        {
+            dropiVariationId: null,
+            sku: simpleSku,
+            sale_price: parseNonNegativePrice(rawProduct.sale_price),
+            stock: resolveUnitStock(rawProduct.stock, rawProduct.warehouse_product),
+            attributes: []
+        }
+    ];
 };
 
 /**
- * Calcula el stock total efectivo considerando stock base, bodegas y variaciones.
+ * Calcula el stock total efectivo sumando las variaciones normalizadas sin doble conteo.
  *
- * @param {object} product - Registro crudo de Dropi.
+ * @param {object} rawProduct - Registro crudo de Dropi.
  * @returns {number} Stock total efectivo.
  */
-export const extractDropiTotalStock = ({ stock, warehouse_product: warehouses, variations }) => {
-    let totalStock = parseStockInt(stock);
+export const extractDropiTotalStock = (rawProduct = {}) =>
+    extractDropiVariations(rawProduct).reduce((total, variation) => total + variation.stock, 0);
 
-    if (Array.isArray(warehouses) && warehouses.length > 0) {
-        totalStock = warehouses.reduce((acc, curr) => acc + parseStockInt(curr?.stock), totalStock);
+/**
+ * Determina el precio de costo canónico del producto (mínimo sale_price positivo entre variaciones).
+ *
+ * @param {Array<{ sale_price: number }>} variations - Variaciones normalizadas.
+ * @param {number|string} [fallbackRawPrice=0] - Precio base del producto crudo si ninguna variación tiene precio positivo.
+ * @returns {number} Costo canónico no negativo.
+ */
+export const resolveCanonicalSalePrice = (variations, fallbackRawPrice = 0) => {
+    const positivePrices = variations
+        .map((variation) => parseNonNegativePrice(variation.sale_price))
+        .filter((price) => price > 0);
+
+    if (positivePrices.length > 0) {
+        return Math.min(...positivePrices);
     }
 
-    if (Array.isArray(variations) && variations.length > 0) {
-        const totalVariationsStock = sumVariationStock(variations);
-        if (totalStock < totalVariationsStock || totalStock === 0) {
-            totalStock = totalVariationsStock;
-        }
-    }
+    return parseNonNegativePrice(fallbackRawPrice);
+};
 
-    return totalStock;
+/**
+ * Normaliza un producto crudo de Dropi en el DTO canónico de dominio listo para persistencia.
+ *
+ * @param {object} rawProduct - Producto crudo recibido desde la API de Dropi.
+ * @param {object} [context={}] - Contexto del scraper (URL base, país e imágenes).
+ * @returns {object} Producto normalizado con variaciones y categorías reales.
+ */
+export const extractDropiProductData = (
+    rawProduct,
+    { dropiDetailsBaseUrl = '', country = null, imgBaseUrl = DEFAULT_DROPI_IMG_URL } = {}
+) => {
+    const variations = extractDropiVariations(rawProduct);
+    const stock = variations.reduce((total, variation) => total + variation.stock, 0);
+    const salePrice = resolveCanonicalSalePrice(variations, rawProduct?.sale_price);
+    const name = typeof rawProduct?.name === 'string' ? rawProduct.name.trim() : '';
+
+    return {
+        dropiId: rawProduct?.id,
+        name,
+        stock,
+        sale_price: salePrice,
+        image: buildGalleryImageList(rawProduct?.gallery, imgBaseUrl),
+        url: `${dropiDetailsBaseUrl}${rawProduct?.id}/${slugifyProductName(name)}`,
+        country,
+        variations,
+        categories: extractDropiCategories(rawProduct?.categories)
+    };
 };

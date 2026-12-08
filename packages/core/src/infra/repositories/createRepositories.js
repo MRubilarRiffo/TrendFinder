@@ -1,5 +1,4 @@
 import { SalesRepository } from './SalesRepository.js';
-import { SalesSnapshotRepository } from './SalesSnapshotRepository.js';
 import { ProductPerformanceRepository } from './ProductPerformanceRepository.js';
 import { ProductCatalogueRepository } from './ProductCatalogueRepository.js';
 import { ProductSearchRepository } from './ProductSearchRepository.js';
@@ -13,7 +12,6 @@ import { WorkerRunRepository } from './WorkerRunRepository.js';
  */
 export const createRepositories = (db) => ({
     salesRepository: new SalesRepository(db),
-    salesSnapshotRepository: new SalesSnapshotRepository(db),
     productPerformanceRepository: new ProductPerformanceRepository(db),
     productCatalogueRepository: new ProductCatalogueRepository(db),
     productSearchRepository: new ProductSearchRepository(db),

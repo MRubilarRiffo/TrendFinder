@@ -36,6 +36,15 @@ export const formatLatestProductsResponse = (catalogue) => catalogue.map(formatL
  */
 export const formatSearchProductsResponse = (products) => products.map(formatSearchProductItem);
 
+const formatProductVariation = (variation, country) => ({
+    id: variation.id,
+    dropiVariationId: variation.dropiVariationId ?? null,
+    sku: variation.sku ?? null,
+    price: formatPrice(variation.salePrice, country),
+    stock: variation.stock,
+    attributes: variation.attributes ?? []
+});
+
 /**
  * Formatea las métricas detalladas de rendimiento para GET /api/products/stats/:id.
  *
@@ -44,6 +53,9 @@ export const formatSearchProductsResponse = (products) => products.map(formatSea
  */
 export const formatProductStatsResponse = (performanceData) => {
     const { product, metrics, financialBreakdown, salesHistory } = performanceData;
+    const variations = Array.isArray(product.variations)
+        ? product.variations.map((variation) => formatProductVariation(variation, product.country))
+        : [];
 
     return {
         productId: product.id,
@@ -55,6 +67,7 @@ export const formatProductStatsResponse = (performanceData) => {
         stock: product.stock,
         price: formatPrice(product.rawPrice, product.country),
         ...formatSuggestedPricing(financialBreakdown, product.country),
+        variations,
 
         dropScore: metrics.dropScore,
         isHighTicket: metrics.isHighTicket,

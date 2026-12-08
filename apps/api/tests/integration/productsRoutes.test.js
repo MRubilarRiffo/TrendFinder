@@ -117,7 +117,6 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             country: 'Colombia',
             image: ' https://img.test/5001.jpg , https://img.test/5001-b.jpg ',
             sale_price: 45000,
-            suggested_price: 89900,
             url: 'https://dropi.co/5001',
             createdAt: new Date('2026-06-01T10:00:00Z')
         });
@@ -127,7 +126,6 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             country: 'Chile',
             image: 'https://img.test/5002.jpg',
             sale_price: 18000,
-            suggested_price: 38000,
             url: 'https://dropi.cl/5002',
             createdAt: new Date('2026-06-02T10:00:00Z')
         });
@@ -137,7 +135,6 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             country: 'Colombia',
             image: 'https://img.test/5003.jpg',
             sale_price: 25000,
-            suggested_price: 55000,
             url: 'https://dropi.co/5003',
             createdAt: new Date('2026-06-03T10:00:00Z')
         });
@@ -146,6 +143,41 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             { ProductId: p1.id, quantity: 100 },
             { ProductId: p2.id, quantity: 30 },
             { ProductId: p3.id, quantity: 60 }
+        ]);
+
+        await db.ProductVariation.bulkCreate([
+            {
+                ProductId: p1.id,
+                dropiVariationId: 9101,
+                sku: 'DEP-IPL-BLK',
+                sale_price: 45000,
+                stock: 60,
+                attributes: [{ name: 'Color', value: 'Negro' }]
+            },
+            {
+                ProductId: p1.id,
+                dropiVariationId: 9102,
+                sku: 'DEP-IPL-WHT',
+                sale_price: 48000,
+                stock: 40,
+                attributes: [{ name: 'Color', value: 'Blanco' }]
+            },
+            {
+                ProductId: p2.id,
+                dropiVariationId: null,
+                sku: 'SW-ULTRA',
+                sale_price: 18000,
+                stock: 30,
+                attributes: []
+            },
+            {
+                ProductId: p3.id,
+                dropiVariationId: null,
+                sku: 'DEP-FAC',
+                sale_price: 25000,
+                stock: 60,
+                attributes: []
+            }
         ]);
 
         await db.ProductSale.bulkCreate([
@@ -326,11 +358,27 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
                 'suggestedPricePrepaid',
                 'unitProfitCod',
                 'unitProfitPrepaid',
-                'url'
+                'url',
+                'variations'
             ]);
             expect(data.productId).toBe(product.id);
             expect(data.dropiId).toBe(5001);
             expect(data.image).toBe('https://img.test/5001.jpg');
+            expect(data.variations).toHaveLength(2);
+            expect(data.variations[0]).toMatchObject({
+                dropiVariationId: 9101,
+                sku: 'DEP-IPL-BLK',
+                price: '$\u00a045.000',
+                stock: 60,
+                attributes: [{ name: 'Color', value: 'Negro' }]
+            });
+            expect(data.variations[1]).toMatchObject({
+                dropiVariationId: 9102,
+                sku: 'DEP-IPL-WHT',
+                price: '$\u00a048.000',
+                stock: 40,
+                attributes: [{ name: 'Color', value: 'Blanco' }]
+            });
             expect(Object.keys(data.salesInfo).sort()).toEqual([
                 'isBreakout',
                 'maxDailySales',

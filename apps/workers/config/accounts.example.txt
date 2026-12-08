@@ -1,0 +1,13 @@
+# Copia este archivo a apps/workers/config/accounts.txt y agrega tus cuentas/tokens reales.
+# Se ignoran líneas en blanco y comentarios #. Se requiere al menos una cuenta válida (fail-fast).
+#
+# Formatos soportados:
+#   <token>                                   (conexión directa desde la IP del servidor, sin proxy)
+#   |<token>                                  (conexión directa sin proxy)
+#   host:port:username:password|<token>       (token emparejado 1:1 con proxy)
+#   host:port|<token>
+#   http://username:password@host:port|<token>
+#   https://username:password@host:port|<token>
+
+replace-with-dropi-integration-token-1
+198.51.100.10:8080:proxy_user:proxy_pass|replace-with-dropi-integration-token-2

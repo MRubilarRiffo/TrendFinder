@@ -22,78 +22,14 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         }
     });
 
-    it('SalesSnapshotRepository replaces snapshots atomically and paginates with decoded cursors', async () => {
-        const products = [];
-        for (let i = 1; i <= 5; i++) {
-            const p = await db.Product.create({
-                dropiId: 100 + i,
-                name: `Prod ${i}`,
-                country: 'Chile',
-                sale_price: 1000 * i
-            });
-            await db.Stock.create({ ProductId: p.id, quantity: 10 * i });
-            products.push(p);
-        }
-
-        const snapshotsInput = products.map((p, idx) => ({
-            ProductId: p.id,
-            periodDays: 7,
-            totalQuantitySold: (idx + 1) * 5,
-            totalProfit: (idx + 1) * 10000,
-            totalRevenue: (idx + 1) * 20000,
-            performanceRate: 50,
-            trendGrowth: 10 * (idx + 1),
-            breakoutScore: 0,
-            isBreakout: false,
-            calculatedAt: new Date('2026-06-10T00:00:00Z'),
-            dailySales: [1, 2, 3, 4, 5, 6, 7]
-        }));
-
-        await repos.salesSnapshotRepository.replaceSnapshotsForPeriod(7, snapshotsInput);
-        await repos.salesSnapshotRepository.replaceSnapshotsForPeriod(7, snapshotsInput);
-        expect(await db.SalesSnapshot.count({ where: { periodDays: 7 } })).toBe(5);
-
-        const page1 = await repos.salesSnapshotRepository.findSalesPerformance({
-            periodDays: 7,
-            country: 'Chile',
-            orderColumn: 'totalProfit',
-            limit: 2,
-            cursorData: null
-        });
-        expect(page1.snapshots.map((s) => s.Product.name)).toEqual(['Prod 5', 'Prod 4']);
-        expect(page1.hasMore).toBe(true);
-        expect(page1.isPrev).toBe(false);
-
-        const last = page1.snapshots[1];
-        const page2 = await repos.salesSnapshotRepository.findSalesPerformance({
-            periodDays: 7,
-            country: 'Chile',
-            orderColumn: 'totalProfit',
-            limit: 2,
-            cursorData: { value: parseFloat(last.totalProfit), id: last.id, dir: 'next' }
-        });
-        expect(page2.snapshots.map((s) => s.Product.name)).toEqual(['Prod 3', 'Prod 2']);
-        expect(page2.hasMore).toBe(true);
-
-        const firstOnPage2 = page2.snapshots[0];
-        const backToPage1 = await repos.salesSnapshotRepository.findSalesPerformance({
-            periodDays: 7,
-            country: 'Chile',
-            orderColumn: 'totalProfit',
-            limit: 2,
-            cursorData: { value: parseFloat(firstOnPage2.totalProfit), id: firstOnPage2.id, dir: 'prev' }
-        });
-        expect(backToPage1.snapshots.map((s) => s.Product.name)).toEqual(['Prod 5', 'Prod 4']);
-        expect(backToPage1.isPrev).toBe(true);
-    });
-
-    it('SalesRepository executes ANSI aggregation and UTC daily queries on PostgreSQL 19', async () => {
+    it('SalesRepository executes aggregated date-range and UTC daily queries on PostgreSQL 19', async () => {
         const p = await db.Product.create({
             dropiId: 201,
             name: 'Reloj',
             country: 'Chile',
             sale_price: 20000,
-            suggested_price: 35000
+            image: ' https://cdn.test/reloj1.jpg , https://cdn.test/reloj2.jpg ',
+            url: 'https://dropi.cl/201'
         });
         await db.Stock.create({ ProductId: p.id, quantity: 30 });
 
@@ -103,34 +39,35 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         ]);
 
         const startDate = new Date('2026-06-03T00:00:00Z');
-        const endDate = new Date('2026-06-10T00:00:00Z');
+        const endDate = new Date('2026-06-10T23:59:59.999Z');
         const midDate = new Date('2026-06-07T00:00:00Z');
 
-        const agg = await repos.salesRepository.aggregateSalesForPeriod({ startDate, endDate, midDate });
+        const agg = await repos.salesRepository.aggregateSalesByDateRange({
+            startDate,
+            endDate,
+            midDate,
+            country: 'Chile'
+        });
         expect(agg).toHaveLength(1);
         expect(Number(agg[0].totalQuantitySold)).toBe(5);
-        expect(Number(agg[0].totalProfit)).toBe(75000);
-        expect(Number(agg[0].totalRevenue)).toBe(100000);
         expect(Number(agg[0].oldSales)).toBe(3);
         expect(Number(agg[0].recentSales)).toBe(2);
+        expect(agg[0].Product.image).toBe('https://cdn.test/reloj1.jpg');
+        expect(agg[0].Product.Stock.quantity).toBe(30);
 
-        const daily = await repos.salesRepository.findDailySalesForPeriod({ startDate, endDate });
+        const daily = await repos.salesRepository.findDailySalesForPeriod({
+            startDate,
+            endDate,
+            productIds: [p.id]
+        });
         expect(daily).toHaveLength(2);
         expect(daily.map((d) => ({ day: d.saleDay, qty: Number(d.dailyQty) }))).toEqual([
             { day: '2026-06-05', qty: 3 },
             { day: '2026-06-09', qty: 2 }
         ]);
-
-        const rangeRows = await repos.salesRepository.findSalesByDateRange({
-            startDate,
-            endDate,
-            country: 'Chile'
-        });
-        expect(rangeRows).toHaveLength(2);
-        expect(rangeRows[0].Product.Stock.quantity).toBe(30);
     });
 
-    it('ProductPerformanceRepository, ProductCatalogueRepository, and ProductSearchRepository query accurately (case-insensitive)', async () => {
+    it('ProductPerformanceRepository, ProductCatalogueRepository, and ProductSearchRepository query accurately with variations', async () => {
         const p1 = await db.Product.create({
             dropiId: 301,
             name: 'Cepillo Térmico Pro',
@@ -138,6 +75,14 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
             sale_price: 25000
         });
         await db.Stock.create({ ProductId: p1.id, quantity: 15 });
+        await db.ProductVariation.create({
+            ProductId: p1.id,
+            dropiVariationId: 3011,
+            sku: 'CEP-1',
+            sale_price: 25000,
+            stock: 15,
+            attributes: [{ name: 'Color', value: 'Negro' }]
+        });
         await db.ProductSale.create({
             ProductId: p1.id,
             quantitySold: 4,
@@ -160,6 +105,8 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         );
         expect(perf).toHaveLength(1);
         expect(perf[0].ProductSales).toHaveLength(1);
+        expect(perf[0].ProductVariations).toHaveLength(1);
+        expect(perf[0].ProductVariations[0].sku).toBe('CEP-1');
 
         const latest = await repos.productCatalogueRepository.findLatestProducts({
             limit: 10,
@@ -199,7 +146,6 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
             country: 'Colombia',
             image: ' https://cdn.test/first.jpg , https://cdn.test/second.jpg ',
             sale_price: 15000,
-            suggested_price: 30000,
             url: 'https://dropi.co/401'
         });
         await db.Stock.create({ ProductId: pMulti.id, quantity: 20 });
@@ -207,19 +153,6 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
             ProductId: pMulti.id,
             quantitySold: 3,
             saleDate: new Date('2026-06-08T12:00:00Z')
-        });
-        await db.SalesSnapshot.create({
-            ProductId: pMulti.id,
-            periodDays: 7,
-            totalQuantitySold: 3,
-            totalProfit: 45000,
-            totalRevenue: 45000,
-            performanceRate: 100,
-            trendGrowth: 100,
-            breakoutScore: 0,
-            isBreakout: false,
-            calculatedAt: new Date('2026-06-10T00:00:00Z'),
-            dailySales: [0, 0, 0, 0, 0, 3, 0]
         });
 
         const pBlank = await db.Product.create({
@@ -256,36 +189,39 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         expect(perf[0].image).toBe('https://cdn.test/first.jpg');
         expect(perf[0].dropiId).toBe(401);
 
-        const snapRes = await repos.salesSnapshotRepository.findSalesPerformance({
-            periodDays: 7,
-            country: 'Colombia',
-            limit: 10
-        });
-        expect(snapRes.snapshots[0].Product.image).toBe('https://cdn.test/first.jpg');
-        expect(snapRes.snapshots[0].Product.get('dropiId')).toBeUndefined();
-
-        const rangeRes = await repos.salesRepository.findSalesByDateRange({
+        const aggRes = await repos.salesRepository.aggregateSalesByDateRange({
             startDate: new Date('2026-06-01T00:00:00Z'),
             endDate: new Date('2026-06-10T23:59:59Z'),
+            midDate: new Date('2026-06-05T12:00:00Z'),
             country: 'Colombia'
         });
-        expect(rangeRes[0].Product.image).toBe('https://cdn.test/first.jpg');
-        expect(rangeRes[0].Product.get('dropiId')).toBeUndefined();
+        expect(aggRes[0].Product.image).toBe('https://cdn.test/first.jpg');
     });
 
-    it('InventoryRepository & WorkerRunRepository persist products, stocks, categories, and worker runs', async () => {
-        const cat = await db.Category.create({ name: 'Tecnología' });
-        const created = await repos.inventoryRepository.createProductsWithStockAndCategories([
+    it('InventoryRepository & WorkerRunRepository persist products, variations, stocks, categories, and batched updates', async () => {
+        const categories = await repos.inventoryRepository.ensureCategoriesByNames(['Tecnología', 'Audio']);
+        expect(categories).toHaveLength(2);
+        const catIds = categories.map((c) => c.id);
+
+        const created = await repos.inventoryRepository.createProductsWithDetails([
             {
                 dropiId: 901,
                 name: 'Audífonos ANC',
                 stock: 45,
                 image: 'img.jpg',
                 sale_price: 30000,
-                suggested_price: 55000,
                 url: 'https://dropi.cl/901',
                 country: 'Chile',
-                matchedCategoryIds: [cat.id]
+                variations: [
+                    {
+                        dropiVariationId: 9011,
+                        sku: 'ANC-BLK',
+                        sale_price: 30000,
+                        stock: 45,
+                        attributes: [{ name: 'Color', value: 'Negro' }]
+                    }
+                ],
+                matchedCategoryIds: [catIds[0]]
             }
         ]);
         expect(created).toHaveLength(1);
@@ -293,12 +229,51 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         const foundProducts = await repos.inventoryRepository.findProductsByDropiIds([901], 'Chile');
         expect(foundProducts).toHaveLength(1);
 
-        const stocks = await repos.inventoryRepository.findStocksByProductIds([foundProducts[0].id]);
-        expect(stocks[0].quantity).toBe(45);
+        const loaded = await repos.inventoryRepository.findExistingProductsForSync([foundProducts[0].id]);
+        expect(loaded).toHaveLength(1);
+        expect(loaded[0].Stock.quantity).toBe(45);
+        expect(loaded[0].ProductVariations).toHaveLength(1);
+        expect(loaded[0].Categories).toHaveLength(1);
 
-        await repos.inventoryRepository.updateStockQuantity(stocks[0], 40);
-        const updatedStocks = await repos.inventoryRepository.findStocksByProductIds([foundProducts[0].id]);
-        expect(updatedStocks[0].quantity).toBe(40);
+        await repos.inventoryRepository.applyExistingProductUpdates({
+            productUpdates: [
+                {
+                    id: loaded[0].id,
+                    dropiId: 901,
+                    country: 'Chile',
+                    name: 'Audífonos ANC V2',
+                    image: 'img2.jpg',
+                    sale_price: 28000,
+                    url: 'https://dropi.cl/901-v2'
+                }
+            ],
+            stockUpdates: [{ id: loaded[0].Stock.id, ProductId: loaded[0].id, quantity: 40 }],
+            variationReplacements: [
+                {
+                    productId: loaded[0].id,
+                    variations: [
+                        {
+                            dropiVariationId: 9011,
+                            sku: 'ANC-BLK',
+                            sale_price: 28000,
+                            stock: 40,
+                            attributes: [{ name: 'Color', value: 'Negro' }]
+                        }
+                    ]
+                }
+            ],
+            categoryReplacements: [{ productId: loaded[0].id, categoryIds: catIds }],
+            salesToCreate: [
+                { ProductId: loaded[0].id, quantitySold: 5, saleDate: new Date('2026-06-10T10:00:00Z') }
+            ]
+        });
+
+        const reloaded = await repos.inventoryRepository.findExistingProductsForSync([loaded[0].id]);
+        expect(reloaded[0].name).toBe('Audífonos ANC V2');
+        expect(Number(reloaded[0].sale_price)).toBe(28000);
+        expect(reloaded[0].Stock.quantity).toBe(40);
+        expect(reloaded[0].Categories).toHaveLength(2);
+        expect(await db.ProductSale.count({ where: { ProductId: loaded[0].id } })).toBe(1);
 
         const run1 = await repos.workerRunRepository.startRun('scraper');
         expect(run1.status).toBe('running');

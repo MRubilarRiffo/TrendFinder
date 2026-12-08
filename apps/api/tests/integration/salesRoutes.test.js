@@ -4,6 +4,11 @@ import { createRepositories } from '@trendfinder/core/infra/repositories/createR
 import { createServer } from '../../src/server.js';
 import { setupPostgresTestDb, resetPostgresTestDb } from '../helpers/pgTestDb.js';
 
+const daysAgoUtc = (daysAgo) => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysAgo, 12, 0, 0));
+};
+
 describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
     let db;
     let app;
@@ -24,7 +29,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         }
     });
 
-    const seedCatalogWithSnapshotsAndSales = async () => {
+    const seedCatalogWithProductSales = async () => {
         const products = await Promise.all([
             db.Product.create({
                 dropiId: 1001,
@@ -32,7 +37,6 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
                 country: 'Colombia',
                 image: ' https://img.test/1001.jpg , https://img.test/1001-alt.jpg ',
                 sale_price: 45000,
-                suggested_price: 89900,
                 url: 'https://dropi.co/1001'
             }),
             db.Product.create({
@@ -41,7 +45,6 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
                 country: 'Chile',
                 image: 'https://img.test/1002.jpg',
                 sale_price: 22000,
-                suggested_price: 45000,
                 url: 'https://dropi.cl/1002'
             }),
             db.Product.create({
@@ -50,7 +53,6 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
                 country: 'Colombia',
                 image: 'https://img.test/1003.jpg',
                 sale_price: 30000,
-                suggested_price: 65000,
                 url: 'https://dropi.co/1003'
             })
         ]);
@@ -61,64 +63,29 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
             { ProductId: products[2].id, quantity: 80 }
         ]);
 
-        // Seed SalesSnapshots (only for periodDays = 7 and 30; intentionally empty for 1)
-        await db.SalesSnapshot.bulkCreate([
-            {
-                ProductId: products[0].id,
-                periodDays: 7,
-                totalQuantitySold: 100,
-                totalRevenue: 4500000,
-                totalProfit: 2000000,
-                performanceRate: 80,
-                trendGrowth: 40,
-                breakoutScore: 10,
-                isBreakout: false,
-                dailySales: [10, 12, 15, 14, 16, 15, 18],
-                calculatedAt: new Date('2026-06-10T00:00:00Z')
-            },
-            {
-                ProductId: products[1].id,
-                periodDays: 7,
-                totalQuantitySold: 50,
-                totalRevenue: 1100000,
-                totalProfit: 600000,
-                performanceRate: 60,
-                trendGrowth: 120,
-                breakoutScore: 85,
-                isBreakout: true,
-                dailySales: [0, 0, 0, 5, 10, 15, 20],
-                calculatedAt: new Date('2026-06-10T00:00:00Z')
-            },
-            {
-                ProductId: products[2].id,
-                periodDays: 7,
-                totalQuantitySold: 75,
-                totalRevenue: 2250000,
-                totalProfit: 1200000,
-                performanceRate: 70,
-                trendGrowth: 25,
-                breakoutScore: 20,
-                isBreakout: false,
-                dailySales: [8, 9, 10, 11, 12, 12, 13],
-                calculatedAt: new Date('2026-06-10T00:00:00Z')
-            },
-            {
-                ProductId: products[0].id,
-                periodDays: 30,
-                totalQuantitySold: 400,
-                totalRevenue: 18000000,
-                totalProfit: 8000000,
-                performanceRate: 82,
-                trendGrowth: 35,
-                breakoutScore: 0,
-                isBreakout: false,
-                dailySales: [12, 14, 16],
-                calculatedAt: new Date('2026-06-10T00:00:00Z')
-            }
+        await db.ProductVariation.bulkCreate([
+            { ProductId: products[0].id, sku: 'MC-PRO', sale_price: 45000, stock: 120 },
+            { ProductId: products[1].id, sku: 'SW-TITAN', sale_price: 22000, stock: 15 },
+            { ProductId: products[2].id, sku: 'LS-JARDIN', sale_price: 30000, stock: 80 }
         ]);
 
-        // Seed ProductSales with DIFFERENT quantities to verify zero silent fallback
         await db.ProductSale.bulkCreate([
+            // prod[0]: steady high volume (days=1: 30, days=7: 100, days=15: 130, days=30: 150)
+            { ProductId: products[0].id, quantitySold: 30, saleDate: daysAgoUtc(0) },
+            { ProductId: products[0].id, quantitySold: 40, saleDate: daysAgoUtc(2) },
+            { ProductId: products[0].id, quantitySold: 30, saleDate: daysAgoUtc(5) },
+            { ProductId: products[0].id, quantitySold: 30, saleDate: daysAgoUtc(12) },
+            { ProductId: products[0].id, quantitySold: 20, saleDate: daysAgoUtc(25) },
+
+            // prod[1]: breakout (only recent sales in last 2 days, 0 in older half of 7d)
+            { ProductId: products[1].id, quantitySold: 25, saleDate: daysAgoUtc(0) },
+            { ProductId: products[1].id, quantitySold: 25, saleDate: daysAgoUtc(1) },
+
+            // prod[2]: mid volume across 7 days (total 75)
+            { ProductId: products[2].id, quantitySold: 45, saleDate: daysAgoUtc(1) },
+            { ProductId: products[2].id, quantitySold: 30, saleDate: daysAgoUtc(5) },
+
+            // Historical custom date range records
             {
                 ProductId: products[1].id,
                 quantitySold: 999,
@@ -134,18 +101,18 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         return products;
     };
 
-    it('reads standard period (days=7) strictly from SalesSnapshots with exact minimal presenter fields and primary image', async () => {
-        const products = await seedCatalogWithSnapshotsAndSales();
+    it('reads standard period (days=7) directly from ProductSales with exact minimal presenter fields and primary image', async () => {
+        const products = await seedCatalogWithProductSales();
 
         const res = await request(app).get('/api/sales?days=7&sortBy=profit');
 
         expect(res.status).toBe(200);
         expect(res.body.success).toBe(true);
-        expect(res.body.source).toBe('snapshot');
+        expect(res.body.source).toBe('product_sale');
         expect(res.body.periodDays).toBe(7);
         expect(res.body.data).toHaveLength(3);
 
-        // Ordered by totalProfit DESC: prod[0] (2M), prod[2] (1.2M), prod[1] (600k)
+        // Same default desiredProfitCod (8000): ordered by totalQuantitySold -> prod[0] (100), prod[2] (75), prod[1] (50)
         expect(res.body.data.map((d) => d.productId)).toEqual([
             products[0].id,
             products[2].id,
@@ -180,30 +147,34 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         ]);
         expect(first.image).toBe('https://img.test/1001.jpg');
         expect(first.totalQuantitySold).toBe(100);
-        expect(first.performanceRate).toBe(80);
-        expect(first.trendGrowth).toBe(40);
-        expect(first.breakoutScore).toBe(10);
+        expect(first.dailySales).toHaveLength(7);
         expect(first.isHighTicket).toBe(false);
         expect(first.hasLowStock).toBe(false);
         expect(first.isDeclining).toBe(false);
         expect(first.isBreakout).toBe(false);
     });
 
-    it('enforces zero silent fallback: empty SalesSnapshot (days=1) returns [] even when ProductSales exist', async () => {
-        await seedCatalogWithSnapshotsAndSales();
+    it.each([
+        [1, 30],
+        [7, 100],
+        [15, 130],
+        [30, 150]
+    ])('supports standard period days=%i backed by ProductSales', async (days, expectedTopQty) => {
+        const products = await seedCatalogWithProductSales();
 
-        const res = await request(app).get('/api/sales?days=1');
+        const res = await request(app).get(`/api/sales?days=${days}&sortBy=sales`);
 
         expect(res.status).toBe(200);
         expect(res.body.success).toBe(true);
-        expect(res.body.source).toBe('snapshot');
-        expect(res.body.periodDays).toBe(1);
-        expect(res.body.data).toEqual([]);
-        expect(res.body.pagination).toEqual({ prevCursor: null, nextCursor: null });
+        expect(res.body.source).toBe('product_sale');
+        expect(res.body.periodDays).toBe(days);
+        expect(res.body.data[0].productId).toBe(products[0].id);
+        expect(res.body.data[0].totalQuantitySold).toBe(expectedTopQty);
+        expect(res.body.data[0].dailySales).toHaveLength(days);
     });
 
-    it('reads custom date range (startDate+endDate) strictly from ProductSales', async () => {
-        const products = await seedCatalogWithSnapshotsAndSales();
+    it('reads custom date range (startDate+endDate) directly from ProductSales', async () => {
+        const products = await seedCatalogWithProductSales();
 
         const res = await request(app).get('/api/sales?startDate=2026-06-08&endDate=2026-06-09&sortBy=sales');
 
@@ -219,21 +190,21 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         expect(res.body.data[1].totalQuantitySold).toBe(5);
     });
 
-    it('recalculates suggested prices in both snapshot and custom range modes when financial params are provided', async () => {
-        await seedCatalogWithSnapshotsAndSales();
+    it('recalculates suggested prices in both preset days and custom range modes when financial params are provided', async () => {
+        await seedCatalogWithProductSales();
 
-        const defaultSnap = await request(app).get('/api/sales?days=7&sortBy=profit');
-        const customSnap = await request(app).get(
+        const defaultPreset = await request(app).get('/api/sales?days=7&sortBy=profit');
+        const customPreset = await request(app).get(
             '/api/sales?days=7&sortBy=profit&desiredProfitCod=22000&desiredProfitPrepaid=22000'
         );
 
-        expect(customSnap.status).toBe(200);
-        expect(customSnap.body.data[0].suggestedPriceCod).not.toBe(
-            defaultSnap.body.data[0].suggestedPriceCod
+        expect(customPreset.status).toBe(200);
+        expect(customPreset.body.data[0].suggestedPriceCod).not.toBe(
+            defaultPreset.body.data[0].suggestedPriceCod
         );
-        expect(customSnap.body.data[0].unitProfitCod).not.toBe(defaultSnap.body.data[0].unitProfitCod);
-        expect(customSnap.body.data[0].suggestedPricePrepaid).not.toBe(
-            defaultSnap.body.data[0].suggestedPricePrepaid
+        expect(customPreset.body.data[0].unitProfitCod).not.toBe(defaultPreset.body.data[0].unitProfitCod);
+        expect(customPreset.body.data[0].suggestedPricePrepaid).not.toBe(
+            defaultPreset.body.data[0].suggestedPricePrepaid
         );
 
         const defaultCustomRange = await request(app).get(
@@ -346,7 +317,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
     ])(
         'recalculates exact formatted prices on GET /api/sales when %s=%s',
         async (paramKey, paramValue, expectedPricing) => {
-            await seedCatalogWithSnapshotsAndSales();
+            await seedCatalogWithProductSales();
 
             const res = await request(app).get(`/api/sales?days=7&sortBy=profit&${paramKey}=${paramValue}`);
             expect(res.status).toBe(200);
@@ -355,7 +326,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
     );
 
     it('filters by normalized country and supports sortBy=breakout / trend / revenue', async () => {
-        const products = await seedCatalogWithSnapshotsAndSales();
+        const products = await seedCatalogWithProductSales();
 
         const byCountry = await request(app).get('/api/sales?days=7&country=chile');
         expect(byCountry.status).toBe(200);
@@ -371,7 +342,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
     });
 
     it('supports Base64 cursor pagination forward and backward', async () => {
-        const products = await seedCatalogWithSnapshotsAndSales();
+        const products = await seedCatalogWithProductSales();
 
         // Page 1 (limit 2): [products[0], products[2]]
         const page1 = await request(app).get('/api/sales?days=7&limit=2&sortBy=profit');
@@ -401,7 +372,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
 
     it('returns 400 ValidationError for invalid days, sortBy, country, limit, cursor, date ranges, or financial params', async () => {
         const cases = [
-            '/api/sales?days=15',
+            '/api/sales?days=14',
             '/api/sales?days=abc',
             '/api/sales?sortBy=invalid',
             '/api/sales?country=Brasil',

@@ -15,7 +15,7 @@ TrendFinder/
 │   └── core/                    # @trendfinder/core: Dominio puro + Driven Adapters Sequelize
 ├── apps/
 │   ├── api/                     # @trendfinder/api: Driving Adapter HTTP (Express 5)
-│   └── workers/                 # @trendfinder/workers: Driving Adapters CLI / Cron (Dropi + Snapshots)
+│   └── workers/                 # @trendfinder/workers: Driving Adapter CLI / Cron (Dropi Scraper)
 ├── web/                         # Frontend SPA (React 19 + Vite + CSS Modules)
 ├── docs/                        # Documentación técnica y operativa
 └── .env.test.example            # Plantilla PostgreSQL 19 (trendfinder_test) para Vitest
@@ -33,7 +33,6 @@ flowchart TD
         Web["web/ SPA React 19"]
         API["apps/api Express 5 HTTP"]
         Scraper["apps/workers scraperRunner.js"]
-        Snapshots["apps/workers salesSnapshotRunner.js"]
     end
 
     subgraph Core["@trendfinder/core (packages/core)"]
@@ -42,7 +41,7 @@ flowchart TD
     end
 
     subgraph External["Sistemas Externos y Persistencia"]
-        Dropi["Dropi REST API (via HttpsProxyAgent)"]
+        Dropi["Dropi REST API (via HttpsProxyAgent keepAlive)"]
         DB[("PostgreSQL 19 (Única Verdad: Prod, Dev y Tests)")]
     end
 
@@ -52,33 +51,31 @@ flowchart TD
     Scraper -->|syncInventoryBatch| Domain
     Scraper -->|createDatabase / WorkerRun| Infra
     Scraper -->|POST + TCP CONNECT| Dropi
-    Snapshots -->|buildSalesSnapshots| Domain
-    Snapshots -->|createDatabase / WorkerRun| Infra
     Domain -->|Puertos / Repositorios inyectados| Infra
     Infra --> DB
 ```
 
 ### Fronteras por Capa
 
-| Capa / Paquete | Qué Contiene | Qué Está Prohibido |
-| :--- | :--- | :--- |
-| **`packages/core/src/domain/`** | `DomainError`, `ValidationError`, `NotFoundError`; matemáticas puras (`calculateDropScore`, `calculateSuggestedPrices`, `DEFAULT_FINANCIAL_PARAMS`, `FINANCIAL_PARAM_KEYS`, `parseFinancialParams`, `winsorizeDailySales`, `formatPrice`); casos de uso (`getFinancialDefaults`, `getSalesPerformance`, `getProductPerformance`, `getLatestProducts`, `searchProducts`, `syncInventoryBatch`, `buildSalesSnapshots`). | Importar `sequelize`, `express`, `axios`, `fs`, `path`, `pg`, `pg-hstore`, `require()` o módulos de `infra/`. Codificar cursores Base64 o realizar I/O directo. |
-| **`packages/core/src/infra/`** | `loadDbConfig` (fail-fast PostgreSQL 19 en todos los entornos), `createDatabase`, `seedDatabase`, 6 modelos Sequelize, 7 repositorios nativos PostgreSQL (`createRepositories`) con proyección mínima de columnas y extracción SQL de imagen principal (`sqlProjections.js` -> `primaryImageAttribute` vía `SPLIT_PART`). | Lógica de transporte HTTP (`req`/`res`), cursores Base64 o escaneos dinámicos con `fs.readdirSync`. |
-| **`apps/api/`** | `server.js` (`createServer`), `main.js` (`startServer`, `createGracefulShutdown`), `nodemon.json`, `docs/openApiSpec.js` (Swagger `/api/docs` y `/api/docs.json`), `routes/apiRouter.js`, rutas `/api/config/financial-defaults`, `/api/sales` y `/api/products/*`, `queryValidators.js` (`validateFinancialParams`), `cursorPagination.js`, `presenters/`, `limiterMiddleware.js`, `errorMiddleware.js`. | Consultas SQL directas, importar `sequelize`, aceptar alias financieros heredados o mezclar fuentes entre `SalesSnapshots` y `ProductSales`. |
-| **`apps/workers/`** | `workerEnv.js` (fail-fast), `rotationStore.js` (fail-fast para `proxies.txt` y `tokens.txt`), `dropiClient.js` (`HttpsProxyAgent` + `proxy: false`), `scraperRunner.js`, `salesSnapshotRunner.js`, `ops/crontab.example`. | Crear archivos de candado o estado en disco desde JS, o usar fallbacks a IP local / token único en `.env`. |
-| **`web/`** | SPA React 19.3.1 + Vite (`FinancialInputsPanel` alimentado por `GET /api/config/financial-defaults`, `ProductSearch`, `Home`, `ProductDetails`). | Hardcodear defaults financieros (`DEFAULT_FINANCIAL_INPUTS`), usar `axios`/`fetch` fuera de `src/services/trendFinder.js` o usar `React.forwardRef`. |
+| Capa / Paquete                  | Qué Contiene                                                                                                                                                                                                                                                                                                                                                                                                                      | Qué Está Prohibido                                                                                                                                              |
+| :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`packages/core/src/domain/`** | `DomainError`, `ValidationError`, `NotFoundError`; matemáticas puras (`calculateDropScore`, `calculateSuggestedPrices`, `DEFAULT_FINANCIAL_PARAMS`, `FINANCIAL_PARAM_KEYS`, `parseFinancialParams`, `winsorizeDailySales`, `formatPrice`); casos de uso (`getFinancialDefaults`, `getSalesPerformance`, `getProductPerformance`, `getLatestProducts`, `searchProducts`, `syncInventoryBatch`).                                    | Importar `sequelize`, `express`, `axios`, `fs`, `path`, `pg`, `pg-hstore`, `require()` o módulos de `infra/`. Codificar cursores Base64 o realizar I/O directo. |
+| **`packages/core/src/infra/`**  | `loadDbConfig` (fail-fast PostgreSQL 19 en todos los entornos), `createDatabase`, `seedDatabase`, 6 modelos Sequelize (`Product`, `ProductVariation`, `Stock`, `Category`, `ProductSale`, `WorkerRun`), 6 repositorios nativos PostgreSQL (`createRepositories`) con proyección mínima de columnas, operaciones por lotes y extracción SQL de imagen principal (`sqlProjections.js` -> `primaryImageAttribute` vía `SPLIT_PART`). | Lógica de transporte HTTP (`req`/`res`), cursores Base64, consultas N+1 o escaneos dinámicos con `fs.readdirSync`.                                              |
+| **`apps/api/`**                 | `server.js` (`createServer`), `main.js` (`startServer`, `createGracefulShutdown`), `nodemon.json`, `docs/openApiSpec.js` (Swagger `/api/docs` y `/api/docs.json`), `routes/apiRouter.js`, rutas `/api/config/financial-defaults`, `/api/sales` y `/api/products/*`, `queryValidators.js` (`validateFinancialParams`), `cursorPagination.js`, `presenters/`, `limiterMiddleware.js`, `errorMiddleware.js`.                         | Consultas SQL directas, importar `sequelize` o aceptar alias financieros heredados.                                                                             |
+| **`apps/workers/`**             | `workerEnv.js` (fail-fast, foco actual Chile `CL`, `DROPI_PAGE_SIZE` en `1..40`), `rotationStore.js` (fail-fast para `accounts.txt` 1:1 `<proxy>                                                                                                                                                                                                                                                                                  | <token>`), `dropiClient.js` (`HttpsProxyAgent`cacheado con`keepAlive`+`proxy: false`), `scraperRunner.js`, `ops/crontab.example`.                               | Crear archivos de candado o estado en disco desde JS, o usar fallbacks a IP local / token único en `.env`. |
+| **`web/`**                      | SPA React 19.3.1 + Vite (`FinancialInputsPanel` alimentado por `GET /api/config/financial-defaults`, selector de periodos `1/7/15/30` + rango personalizado en `Home`, tabla de `variations` en `ProductDetails`).                                                                                                                                                                                                                | Hardcodear defaults financieros (`DEFAULT_FINANCIAL_INPUTS`), usar `axios`/`fetch` fuera de `src/services/trendFinder.js` o usar `React.forwardRef`.            |
 
 ---
 
 ## 3. Modelo de Persistencia (Sequelize v6)
 
-`createDatabase` registra explícitamente 6 tablas compatibles con el esquema histórico de Dropi más la tabla `WorkerRuns`:
+`createDatabase` registra explícitamente 6 modelos Sequelize (más la tabla pivote `ProductCategory`):
 
 ```mermaid
 erDiagram
     Product ||--o| Stock : "tiene"
+    Product ||--|{ ProductVariation : "posee"
     Product ||--o{ ProductSale : "registra"
-    Product ||--o{ SalesSnapshot : "agrega"
     Product }|--|{ Category : "pertenece"
 
     Product {
@@ -87,9 +84,17 @@ erDiagram
         string name
         text image
         decimal sale_price
-        decimal suggested_price
-        string url
+        text url
         enum country
+    }
+    ProductVariation {
+        int id PK
+        int ProductId FK
+        int dropiVariationId
+        string sku
+        decimal sale_price
+        int stock
+        jsonb attributes
     }
     Stock {
         int id PK
@@ -98,27 +103,13 @@ erDiagram
     }
     Category {
         int id PK
-        string name
+        string name UK
     }
     ProductSale {
         int id PK
         int ProductId FK
         int quantitySold
         datetime saleDate
-    }
-    SalesSnapshot {
-        int id PK
-        int ProductId FK
-        int periodDays
-        int totalQuantitySold
-        decimal totalProfit
-        decimal totalRevenue
-        decimal performanceRate
-        decimal trendGrowth
-        decimal breakoutScore
-        boolean isBreakout
-        datetime calculatedAt
-        json dailySales
     }
     WorkerRun {
         int id PK
@@ -130,24 +121,28 @@ erDiagram
     }
 ```
 
-- **`WorkerRuns`** persiste el historial de corridas en PostgreSQL 19: `scraperRunner.js` y `salesSnapshotRunner.js` llaman `workerRunRepository.startRun`, `finishRun` o `failRun`, permitiendo a `syncInventoryBatch` consultar `getLastFinishedRun(workerName)` para redistribuir ventas tras cortes > 25 horas.
+- **`Products`** cuenta con índice único compuesto `['dropiId', 'country']`, columna `url` tipo `TEXT` y **no almacena precios sugeridos de Dropi**: todos los precios sugeridos, ingresos, utilidades y DropScore se calculan desde `Product.sale_price` (costo canónico) + `financialParams`.
+- **`ProductVariations`** garantiza que todo producto tenga siempre `>= 1` variación (simple o variable).
+- **`Categories`** persiste los nombres reales de categorías de Dropi (`unique`), usando `'Otros'` únicamente cuando Dropi no envía categorías.
+- **`ProductSales`** incluye índices en `saleDate` y `['ProductId', 'saleDate']` para agregaciones SQL directas.
+- **`WorkerRuns`** persiste el historial de corridas del scraper en PostgreSQL 19 (`startRun`, `finishRun`, `failRun`), permitiendo a `syncInventoryBatch` redistribuir ventas tras cortes > 25 horas.
 
 ---
 
-## 4. Contrato Estricto de `GET /api/sales`
+## 4. Contrato Único de `GET /api/sales`
 
 En `apps/api/src/controllers/salesController.js` y `packages/core/src/domain/useCases/getSalesPerformance.js`:
 
-1. **Periodos estándar (`days` $\in \{1, 7, 30\}$)**: Leen **estrictamente** desde `SalesSnapshotRepository` (`SalesSnapshots`).
-2. **Rangos personalizados (`startDate` y `endDate`)**: Leen **estrictamente** desde `SalesRepository` (`ProductSales`), agregando en memoria con winsorización de Tukey.
-3. **Cero fallback silencioso**: Nunca se redirige de `SalesSnapshots` a `ProductSales` ni viceversa ante ausencia de datos.
+1. **Única fuente de verdad (`ProductSales`)**: Tanto los periodos estándar (`days` $\in \{1, 7, 15, 30\}$) como los rangos personalizados (`startDate` y `endDate`) agregan directamente en PostgreSQL sobre `ProductSales` (`source: 'product_sale'`).
+2. **Finanzas en tiempo real**: `totalRevenue`, `totalProfit`, `performanceRate`, precios sugeridos y `DropScore` se calculan exclusivamente desde `Product.sale_price` + `financialParams`.
+3. **Sparklines optimizadas**: Las ventas diarias (`dailySales`) con winsorización de Tukey se consultan únicamente para los `<= 50` productos de la página activa.
 
 ---
 
 ## 5. Despliegue en Producción (VPS Linux)
 
 - **API REST (`@trendfinder/api`)**: Proceso persistente ejecutado con Node 24 (`node --env-file=.env src/main.js`) y gestionado por **PM2** o **systemd** detrás de Nginx (`trust proxy` activado).
-- **Workers (`@trendfinder/workers`)**: Tareas efímeras (*run-and-exit*) ejecutadas desde **crontab** con **`flock -n`** para garantizar exclusión mutua a nivel del kernel Linux. Ver detalle completo en [`docs/workers/vps-cron.md`](workers/vps-cron.md).
+- **Worker (`@trendfinder/workers`)**: Tarea efímera (_run-and-exit_) ejecutada desde **crontab** con **`flock -n`** para garantizar exclusión mutua a nivel del kernel Linux. Ver detalle completo en [`docs/workers/vps-cron.md`](workers/vps-cron.md).
 
 ---
 

@@ -1,7 +1,7 @@
 import { DataTypes } from 'sequelize';
 
 /**
- * Define el modelo Sequelize para la tabla Categories.
+ * Define el modelo Sequelize para la tabla Categories con nombre único.
  */
 export const defineCategory = (sequelize) =>
     sequelize.define('Category', {
@@ -13,6 +13,7 @@ export const defineCategory = (sequelize) =>
         name: {
             type: DataTypes.STRING,
             allowNull: false,
-            defaultValue: 'Otro'
+            unique: true,
+            defaultValue: 'Otros'
         }
     });

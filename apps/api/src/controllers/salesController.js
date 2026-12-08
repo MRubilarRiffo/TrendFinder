@@ -45,10 +45,10 @@ const parseSalesPeriodQuery = ({ days, startDate, endDate }) => {
 /**
  * Crea el controlador HTTP para los endpoints de /api/sales.
  *
- * @param {{ salesSnapshotRepository: object, salesRepository: object }} dependencies - Repositorios inyectados del núcleo.
+ * @param {{ salesRepository: object }} dependencies - Repositorio de ventas inyectado del núcleo.
  * @returns {{ getSalesStats: Function }} Controladores Express de ventas.
  */
-export const createSalesController = ({ salesSnapshotRepository, salesRepository }) => {
+export const createSalesController = ({ salesRepository }) => {
     const getSalesStats = async (req, res, next) => {
         try {
             const {
@@ -77,7 +77,7 @@ export const createSalesController = ({ salesSnapshotRepository, salesRepository
                     cursor: cursorData,
                     financialParams
                 },
-                { salesSnapshotRepository, salesRepository }
+                { salesRepository }
             );
 
             const pagination = buildPaginationCursors({

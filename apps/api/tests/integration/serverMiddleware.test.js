@@ -12,10 +12,10 @@ const apiRoot = path.resolve(__dirname, '../..');
 
 describe('Server Middleware, Config, Swagger, 404, 500 Sanitization, and Entrypoint Lifecycle', () => {
     const createMinimalRepos = (overrides = {}) => ({
-        salesSnapshotRepository: {
-            findSalesPerformance: vi.fn().mockResolvedValue({ snapshots: [], hasMore: false, isPrev: false })
+        salesRepository: {
+            aggregateSalesByDateRange: vi.fn().mockResolvedValue([]),
+            findDailySalesForPeriod: vi.fn().mockResolvedValue([])
         },
-        salesRepository: { findSalesByDateRange: vi.fn().mockResolvedValue([]) },
         productCatalogueRepository: { findLatestProducts: vi.fn().mockResolvedValue([]) },
         productSearchRepository: {
             searchProducts: vi.fn().mockResolvedValue({

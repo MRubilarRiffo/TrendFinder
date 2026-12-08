@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { createDatabase } from '@trendfinder/core/infra/database.js';
-import { extractDropiTotalStock } from '@trendfinder/core/domain/useCases/shared/dropiNormalization.js';
 import { isMainModule, main, runScraper } from '../../src/scraper/scraperRunner.js';
 import { setupPostgresTestDb, resetPostgresTestDb } from '../helpers/pgTestDb.js';
 
@@ -28,8 +27,6 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
 
     beforeEach(async () => {
         await resetPostgresTestDb(db);
-        await db.Category.create({ name: 'Tecnología' });
-        await db.Category.create({ name: 'Otros' });
     });
 
     afterAll(async () => {
@@ -38,13 +35,12 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
         }
     });
 
-    it('syncs new and existing products, records organic sales, and marks WorkerRun as finished', async () => {
+    it('syncs new and existing products with full metadata, variations and real categories, and stops immediately when data.length < pageSize', async () => {
         const existingProduct = await db.Product.create({
             dropiId: 1001,
             name: 'Existing Watch',
             country: 'Chile',
             sale_price: 15000,
-            suggested_price: 35000,
             url: 'https://app.dropi.cl/product/1001/existing-watch'
         });
         await db.Stock.create({ ProductId: existingProduct.id, quantity: 50 });
@@ -58,21 +54,25 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
                         data: [
                             {
                                 id: 1001,
-                                name: 'Existing Watch',
+                                name: 'Existing Watch Pro',
+                                sku: 'WATCH-1001',
                                 stock: 38,
+                                sale_price: 16500,
                                 warehouse_product: [],
-                                variations: []
+                                variations: [],
+                                gallery: [{ urlS3: 'watch-pro.png' }],
+                                categories: [{ name: 'Accesorios' }]
                             },
                             {
                                 id: 1002,
                                 name: 'Nuevo Gadget',
+                                sku: 'GADGET-1002',
                                 stock: 0,
                                 warehouse_product: [{ stock: 12 }, { stock: 8 }],
                                 variations: [],
                                 gallery: [{ urlS3: 'gadget.png' }],
                                 categories: [{ name: 'Tecnología' }],
-                                sale_price: 12000,
-                                suggested_price: 29990
+                                sale_price: 12000
                             }
                         ]
                     };
@@ -92,9 +92,14 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
 
         expect(result.status).toBe('finished');
         expect(result.countries[0].productsSynced).toBe(2);
+        // Only 1 batch of 2 pages fetched; stopped immediately because page 1 had 2 < 40 items (no trailing batch)
+        expect(mockDropiClient.fetchProductsPage).toHaveBeenCalledTimes(2);
 
         const products = await db.Product.findAll({ order: [['dropiId', 'ASC']] });
         expect(products).toHaveLength(2);
+        expect(products[0].name).toBe('Existing Watch Pro');
+        expect(Number(products[0].sale_price)).toBe(16500);
+        expect(products[0].image).toBe('https://cdn.dropi.test/watch-pro.png');
         expect(products[1].name).toBe('Nuevo Gadget');
         expect(products[1].image).toBe('https://cdn.dropi.test/gadget.png');
 
@@ -103,6 +108,9 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
 
         const newStock = await db.Stock.findOne({ where: { ProductId: products[1].id } });
         expect(newStock.quantity).toBe(20);
+
+        const variations = await db.ProductVariation.findAll({ order: [['ProductId', 'ASC']] });
+        expect(variations).toHaveLength(2);
 
         const sales = await db.ProductSale.findAll({ where: { ProductId: existingProduct.id } });
         expect(sales).toHaveLength(1);
@@ -114,6 +122,81 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
         expect(runs[0].status).toBe('finished');
         expect(runs[0].finishedAt).toBeTruthy();
         expect(runs[0].errorMessage).toBeNull();
+    });
+
+    it('pipelines multi-batch pagination and queries WorkerRuns lastFinishedRun only once per run', async () => {
+        const p1 = await db.Product.create({
+            dropiId: 2001,
+            name: 'Item A',
+            country: 'Chile',
+            sale_price: 5000,
+            url: 'https://app.dropi.cl/product/2001/item-a'
+        });
+        await db.Stock.create({ ProductId: p1.id, quantity: 20 });
+
+        const p3 = await db.Product.create({
+            dropiId: 2003,
+            name: 'Item C',
+            country: 'Chile',
+            sale_price: 7000,
+            url: 'https://app.dropi.cl/product/2003/item-c'
+        });
+        await db.Stock.create({ ProductId: p3.id, quantity: 12 });
+
+        const multiBatchConfig = {
+            ...workerConfig,
+            pagesPerBatch: 1,
+            pageSize: 2
+        };
+
+        const findOneSpy = vi.spyOn(db.WorkerRun, 'findOne');
+
+        const mockDropiClient = {
+            fetchProductsPage: vi.fn(async ({ startData }) => {
+                if (startData === 0) {
+                    // Full page (length === pageSize) -> triggers prefetch of batch 2
+                    return {
+                        success: true,
+                        count: 3,
+                        data: [
+                            { id: 2001, name: 'Item A', stock: 10, sale_price: 5000, variations: [] },
+                            { id: 2002, name: 'Item B', stock: 15, sale_price: 6000, variations: [] }
+                        ]
+                    };
+                }
+                if (startData === 2) {
+                    // Partial page (length < pageSize) -> stops pagination immediately (no batch 3!)
+                    return {
+                        success: true,
+                        count: 3,
+                        data: [{ id: 2003, name: 'Item C', stock: 8, sale_price: 7000, variations: [] }]
+                    };
+                }
+                throw new Error(`Unexpected trailing batch request at startData=${startData}`);
+            })
+        };
+
+        const result = await runScraper({
+            db,
+            workerConfig: multiBatchConfig,
+            dropiClient: mockDropiClient,
+            now: new Date('2026-06-10T11:00:00Z'),
+            staggerMs: 0,
+            logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+        });
+
+        expect(result.status).toBe('finished');
+        expect(result.countries[0].pagesProcessed).toBe(2);
+        expect(result.countries[0].productsSynced).toBe(3);
+        // Only 2 pages requested; zero trailing empty page request
+        expect(mockDropiClient.fetchProductsPage).toHaveBeenCalledTimes(2);
+        // lastFinishedRun (status: 'finished') queried once per run, not per batch even with existing products in both batches
+        const lastFinishedQueries = findOneSpy.mock.calls.filter(
+            ([query]) => query?.where?.status === 'finished'
+        );
+        expect(lastFinishedQueries).toHaveLength(1);
+
+        findOneSpy.mockRestore();
     });
 
     it('marks WorkerRun as failed and closes db.conn.close() in finally on error', async () => {
@@ -160,19 +243,6 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
 
         expect(result.status).toBe('finished');
         expect(closeSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('extracts total stock across base, warehouse, and variation stocks', () => {
-        expect(extractDropiTotalStock({ stock: 10 })).toBe(10);
-        expect(extractDropiTotalStock({ stock: 2, warehouse_product: [{ stock: 5 }, { stock: 3 }] })).toBe(
-            10
-        );
-        expect(
-            extractDropiTotalStock({
-                stock: 0,
-                variations: [{ stock: 7 }, { warehouse_product_variation: [{ stock: 4 }, { stock: 2 }] }]
-            })
-        ).toBe(13);
     });
 
     it('main() exits with 0 on success and 1 on failure, and isMainModule defaults false under Vitest', async () => {

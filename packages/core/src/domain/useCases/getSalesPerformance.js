@@ -2,12 +2,11 @@ import { ValidationError } from '../errors/ValidationError.js';
 import { parseFinancialParams } from '../math/financialCalculations.js';
 import {
     calculateBreakoutMetrics,
-    calculatePerformanceRate,
     calculateTrendGrowth,
     winsorizeDailySales
 } from '../math/salesCalculations.js';
 import { buildSalesPerformanceRow } from './shared/productMapper.js';
-import { MS_PER_DAY, buildUtcDateKeys, toUtcDateKey, toUtcEndOfDay } from './shared/utcDate.js';
+import { MS_PER_DAY, buildUtcDateKeys, toUtcEndOfDay, toUtcStartOfDay } from './shared/utcDate.js';
 import {
     assertDependencyMethod,
     clampLimit,
@@ -16,7 +15,7 @@ import {
     validateDecodedCursor
 } from './shared/validators.js';
 
-export const VALID_SALES_PERIODS = [1, 7, 30];
+export const VALID_SALES_PERIODS = [1, 7, 15, 30];
 
 export const SALES_SORT_OPTIONS = {
     profit: 'totalProfit',
@@ -27,86 +26,37 @@ export const SALES_SORT_OPTIONS = {
     breakout: 'breakoutScore'
 };
 
-const aggregateCustomRangeSales = ({ salesRows, start, end, financialParams }) => {
+const resolveSalesWindow = ({ days, startDate, endDate, now }) => {
+    const hasCustomStart = startDate !== undefined && startDate !== null && startDate !== '';
+    const hasCustomEnd = endDate !== undefined && endDate !== null && endDate !== '';
+
+    if (hasCustomStart || hasCustomEnd) {
+        if (!hasCustomStart || !hasCustomEnd) {
+            throw new ValidationError('Both startDate and endDate are required for custom date ranges');
+        }
+        validateDateRange(startDate, endDate);
+
+        const start = parseIsoDateUtc(startDate, 'startDate').date;
+        const end = toUtcEndOfDay(parseIsoDateUtc(endDate, 'endDate').date);
+        const timeDiff = end.getTime() - start.getTime();
+        const periodDays = Math.max(1, Math.round(timeDiff / MS_PER_DAY));
+        const midDate = new Date(start.getTime() + timeDiff / 2);
+
+        return { start, end, midDate, periodDays, startDate, endDate };
+    }
+
+    const periodDays = Number(days);
+    if (!Number.isInteger(periodDays) || !VALID_SALES_PERIODS.includes(periodDays)) {
+        throw new ValidationError(`Invalid period. Allowed values: ${VALID_SALES_PERIODS.join(', ')}`);
+    }
+
+    const end = toUtcEndOfDay(now);
+    const start = toUtcStartOfDay(end);
+    start.setUTCDate(start.getUTCDate() - (periodDays - 1));
     const timeDiff = end.getTime() - start.getTime();
-    const daysEvaluated = Math.max(1, Math.round(timeDiff / MS_PER_DAY));
-    const midDateLimit = new Date(start.getTime() + timeDiff / 2);
-    const dateKeys = buildUtcDateKeys(start, end);
+    const midDate = new Date(start.getTime() + timeDiff / 2);
 
-    const grouped = new Map();
-
-    for (const row of salesRows) {
-        const product = row.Product;
-        if (!product) continue;
-
-        const productId = row.ProductId ?? product.id;
-        if (!grouped.has(productId)) {
-            grouped.set(productId, {
-                product,
-                totalQuantitySold: 0,
-                recentSales: 0,
-                oldSales: 0,
-                dailyMap: {}
-            });
-        }
-
-        const bucket = grouped.get(productId);
-        const qty = parseInt(row.quantitySold, 10) || 0;
-        const saleDate = new Date(row.saleDate);
-
-        bucket.totalQuantitySold += qty;
-        if (saleDate.getTime() >= midDateLimit.getTime()) {
-            bucket.recentSales += qty;
-        } else {
-            bucket.oldSales += qty;
-        }
-
-        const dayKey = toUtcDateKey(saleDate);
-        bucket.dailyMap[dayKey] = (bucket.dailyMap[dayKey] || 0) + qty;
-    }
-
-    const rows = [];
-
-    for (const [, entry] of grouped) {
-        const { product, totalQuantitySold, recentSales, oldSales, dailyMap } = entry;
-        const salePrice = parseFloat(product.sale_price) || 0;
-        const suggestedPrice = parseFloat(product.suggested_price) || 0;
-        const unitMargin = Math.max(0, suggestedPrice - salePrice);
-
-        const totalRevenue = totalQuantitySold * salePrice;
-        const totalProfit = totalQuantitySold * unitMargin;
-        const performanceRate = calculatePerformanceRate(totalProfit, totalRevenue);
-
-        const trendGrowth = calculateTrendGrowth(recentSales, oldSales);
-        const { isBreakout, breakoutScore } = calculateBreakoutMetrics(
-            recentSales,
-            oldSales,
-            Math.floor(daysEvaluated / 2)
-        );
-
-        const rawDailySales = dateKeys.map((day) => dailyMap[day] || 0);
-        const dailySales = winsorizeDailySales(rawDailySales);
-
-        rows.push(
-            buildSalesPerformanceRow({
-                cursorId: product.id,
-                product,
-                totalQuantitySold,
-                totalRevenue,
-                totalProfit,
-                performanceRate,
-                trendGrowth,
-                breakoutScore,
-                isBreakout,
-                dailySales,
-                calculatedAt: end,
-                periodDays: daysEvaluated,
-                financialParams
-            })
-        );
-    }
-
-    return { rows, daysEvaluated };
+    return { start, end, midDate, periodDays, startDate: null, endDate: null };
 };
 
 const paginatePerformanceRows = (rows, { orderColumn, limit, cursorData }) => {
@@ -137,103 +87,25 @@ const paginatePerformanceRows = (rows, { orderColumn, limit, cursorData }) => {
     return { rows: paged, hasMore, isPrev };
 };
 
-const getCustomRangeSalesPerformance = async (
-    { startDate, endDate, country, orderColumn, limitInt, cursorData, financialParams },
-    salesRepository
-) => {
-    validateDateRange(startDate, endDate);
-    assertDependencyMethod(salesRepository, 'findSalesByDateRange', 'salesRepository');
-
-    const start = parseIsoDateUtc(startDate, 'startDate').date;
-    const end = toUtcEndOfDay(parseIsoDateUtc(endDate, 'endDate').date);
-
-    const salesRows = await salesRepository.findSalesByDateRange({
-        startDate: start,
-        endDate: end,
-        country
-    });
-
-    const { rows: aggregatedRows, daysEvaluated } = aggregateCustomRangeSales({
-        salesRows,
-        start,
-        end,
-        financialParams
-    });
-
-    const { rows, hasMore, isPrev } = paginatePerformanceRows(aggregatedRows, {
-        orderColumn,
-        limit: limitInt,
-        cursorData
-    });
-
-    return {
-        source: 'product_sale',
-        periodDays: daysEvaluated,
-        startDate,
-        endDate,
-        orderColumn,
-        hasMore,
-        isPrev,
-        rows
-    };
-};
-
-const getSnapshotSalesPerformance = async (
-    { days, country, orderColumn, limitInt, cursorData, financialParams },
-    salesSnapshotRepository
-) => {
-    const periodDays = Number(days);
-    if (!Number.isInteger(periodDays) || !VALID_SALES_PERIODS.includes(periodDays)) {
-        throw new ValidationError(`Invalid period. Allowed values: ${VALID_SALES_PERIODS.join(', ')}`);
+const buildSparklineMap = (dailyRows) => {
+    const sparklineMap = new Map();
+    for (const row of dailyRows) {
+        const productId = Number(row.ProductId);
+        if (!sparklineMap.has(productId)) {
+            sparklineMap.set(productId, {});
+        }
+        sparklineMap.get(productId)[row.saleDay] = parseInt(row.dailyQty, 10) || 0;
     }
-
-    assertDependencyMethod(salesSnapshotRepository, 'findSalesPerformance', 'salesSnapshotRepository');
-
-    const { snapshots, hasMore, isPrev } = await salesSnapshotRepository.findSalesPerformance({
-        periodDays,
-        country,
-        orderColumn,
-        limit: limitInt,
-        cursorData
-    });
-
-    const rows = snapshots.map((snapshot) =>
-        buildSalesPerformanceRow({
-            cursorId: snapshot.id,
-            product: snapshot.Product,
-            totalQuantitySold: snapshot.totalQuantitySold,
-            totalRevenue: snapshot.totalRevenue,
-            totalProfit: snapshot.totalProfit,
-            performanceRate: snapshot.performanceRate,
-            trendGrowth: snapshot.trendGrowth,
-            breakoutScore: snapshot.breakoutScore,
-            isBreakout: snapshot.isBreakout,
-            dailySales: snapshot.dailySales,
-            calculatedAt: snapshot.calculatedAt,
-            periodDays,
-            financialParams
-        })
-    );
-
-    return {
-        source: 'snapshot',
-        periodDays,
-        startDate: null,
-        endDate: null,
-        orderColumn,
-        hasMore,
-        isPrev,
-        rows
-    };
+    return sparklineMap;
 };
 
 /**
- * Obtiene métricas de desempeño de ventas separadas estrictamente por fuente de datos:
- * - Periodos estándar [1, 7, 30] leen únicamente desde SalesSnapshotRepository.
- * - Rangos personalizados (startDate, endDate) leen únicamente desde SalesRepository (ProductSale).
+ * Obtiene métricas de desempeño de ventas directamente desde ProductSales (única fuente de verdad)
+ * para periodos estándar [1, 7, 15, 30] o rangos personalizados (startDate, endDate),
+ * con agregación en PostgreSQL y finanzas calculadas desde Product.sale_price + financialParams.
  *
  * @param {object} [params={}] - Filtros de periodo, ordenamiento, cursor decodificado y parámetros financieros.
- * @param {object} deps - Repositorios inyectados.
+ * @param {object} deps - Repositorios inyectados (`salesRepository`).
  * @returns {Promise<object>} Respuesta de dominio paginada sin cursores Base64.
  */
 export const getSalesPerformance = async (
@@ -245,9 +117,10 @@ export const getSalesPerformance = async (
         sortBy = 'profit',
         limit = 10,
         cursor = null,
-        financialParams = {}
+        financialParams = {},
+        now = new Date()
     } = {},
-    { salesSnapshotRepository, salesRepository } = {}
+    { salesRepository } = {}
 ) => {
     const orderColumn = SALES_SORT_OPTIONS[sortBy];
     if (!orderColumn) {
@@ -260,36 +133,85 @@ export const getSalesPerformance = async (
     const cursorData = validateDecodedCursor(cursor);
     const validatedFinancialParams = parseFinancialParams(financialParams);
 
-    const hasCustomStart = startDate !== undefined && startDate !== null && startDate !== '';
-    const hasCustomEnd = endDate !== undefined && endDate !== null && endDate !== '';
+    const window = resolveSalesWindow({ days, startDate, endDate, now });
 
-    if (hasCustomStart || hasCustomEnd) {
-        if (!hasCustomStart || !hasCustomEnd) {
-            throw new ValidationError('Both startDate and endDate are required for custom date ranges');
-        }
-        return getCustomRangeSalesPerformance(
-            {
-                startDate,
-                endDate,
-                country,
-                orderColumn,
-                limitInt,
-                cursorData,
+    assertDependencyMethod(salesRepository, 'aggregateSalesByDateRange', 'salesRepository');
+    assertDependencyMethod(salesRepository, 'findDailySalesForPeriod', 'salesRepository');
+
+    const aggregatedRows = await salesRepository.aggregateSalesByDateRange({
+        startDate: window.start,
+        endDate: window.end,
+        midDate: window.midDate,
+        country
+    });
+
+    const halfPeriod = Math.floor(window.periodDays / 2);
+    const candidateRows = [];
+
+    for (const entry of aggregatedRows) {
+        const product = entry.Product;
+        if (!product) continue;
+
+        const totalQuantitySold = parseInt(entry.totalQuantitySold, 10) || 0;
+        if (totalQuantitySold <= 0) continue;
+
+        const recentSales = parseInt(entry.recentSales, 10) || 0;
+        const oldSales = parseInt(entry.oldSales, 10) || 0;
+        const trendGrowth = calculateTrendGrowth(recentSales, oldSales);
+        const { isBreakout, breakoutScore } = calculateBreakoutMetrics(recentSales, oldSales, halfPeriod);
+
+        candidateRows.push(
+            buildSalesPerformanceRow({
+                cursorId: product.id,
+                product,
+                totalQuantitySold,
+                trendGrowth,
+                breakoutScore,
+                isBreakout,
+                dailySales: [],
+                calculatedAt: window.end,
+                periodDays: window.periodDays,
                 financialParams: validatedFinancialParams
-            },
-            salesRepository
+            })
         );
     }
 
-    return getSnapshotSalesPerformance(
-        {
-            days,
-            country,
-            orderColumn,
-            limitInt,
-            cursorData,
-            financialParams: validatedFinancialParams
-        },
-        salesSnapshotRepository
-    );
+    const {
+        rows: pagedRows,
+        hasMore,
+        isPrev
+    } = paginatePerformanceRows(candidateRows, {
+        orderColumn,
+        limit: limitInt,
+        cursorData
+    });
+
+    if (pagedRows.length > 0) {
+        const pageProductIds = pagedRows.map((row) => row.product.id);
+        const dailyData = await salesRepository.findDailySalesForPeriod({
+            startDate: window.start,
+            endDate: window.end,
+            productIds: pageProductIds
+        });
+
+        const sparklineMap = buildSparklineMap(dailyData);
+        const dateKeys = buildUtcDateKeys(window.start, window.end);
+
+        for (const row of pagedRows) {
+            const productDailyMap = sparklineMap.get(row.product.id) || {};
+            const rawDailySales = dateKeys.map((day) => productDailyMap[day] || 0);
+            row.metrics.dailySales = winsorizeDailySales(rawDailySales);
+        }
+    }
+
+    return {
+        source: 'product_sale',
+        periodDays: window.periodDays,
+        startDate: window.startDate,
+        endDate: window.endDate,
+        orderColumn,
+        hasMore,
+        isPrev,
+        rows: pagedRows
+    };
 };

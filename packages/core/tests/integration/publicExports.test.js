@@ -35,7 +35,6 @@ describe('Subpath Exports & Hygiene', () => {
         const getFinancialDefaultsMod =
             await import('@trendfinder/core/domain/useCases/getFinancialDefaults.js');
         const syncInventoryMod = await import('@trendfinder/core/domain/useCases/syncInventoryBatch.js');
-        const buildSnapshotsMod = await import('@trendfinder/core/domain/useCases/buildSalesSnapshots.js');
         const utcDateMod = await import('@trendfinder/core/domain/useCases/shared/utcDate.js');
         const validatorsMod = await import('@trendfinder/core/domain/useCases/shared/validators.js');
         const dropiNormMod = await import('@trendfinder/core/domain/useCases/shared/dropiNormalization.js');
@@ -50,31 +49,31 @@ describe('Subpath Exports & Hygiene', () => {
         expect(typeof financialCalcMod.calculateSuggestedPrices).toBe('function');
         expect(typeof formatPriceMod.formatPrice).toBe('function');
         expect(typeof getSalesPerfMod.getSalesPerformance).toBe('function');
+        expect(getSalesPerfMod.VALID_SALES_PERIODS).toEqual([1, 7, 15, 30]);
         expect(typeof getProductPerfMod.getProductPerformance).toBe('function');
         expect(typeof getLatestMod.getLatestProducts).toBe('function');
         expect(typeof searchProductsMod.searchProducts).toBe('function');
         expect(typeof getFinancialDefaultsMod.getFinancialDefaults).toBe('function');
         expect(typeof syncInventoryMod.syncInventoryBatch).toBe('function');
-        expect(typeof buildSnapshotsMod.buildSalesSnapshots).toBe('function');
-        expect(Array.isArray(buildSnapshotsMod.SNAPSHOT_PERIODS)).toBe(true);
         expect(typeof utcDateMod.toUtcStartOfDay).toBe('function');
         expect(typeof validatorsMod.clampLimit).toBe('function');
-        expect(typeof dropiNormMod.validateStockUpdate).toBe('function');
+        expect(typeof dropiNormMod.extractDropiProductData).toBe('function');
+        expect(typeof dropiNormMod.extractDropiVariations).toBe('function');
+        expect(typeof dropiNormMod.extractDropiCategories).toBe('function');
         expect(typeof productMapperMod.mapLatestProduct).toBe('function');
         expect(typeof productMapperMod.mapSearchProduct).toBe('function');
+        expect(typeof productMapperMod.mapProductVariation).toBe('function');
         expect(typeof productMapperMod.buildSalesPerformanceRow).toBe('function');
 
         const dbConfigMod = await import('@trendfinder/core/infra/config/dbConfig.js');
         const databaseMod = await import('@trendfinder/core/infra/database.js');
         const categoryModelMod = await import('@trendfinder/core/infra/models/Category.js');
         const productModelMod = await import('@trendfinder/core/infra/models/Product.js');
+        const productVarModelMod = await import('@trendfinder/core/infra/models/ProductVariation.js');
         const productSaleModelMod = await import('@trendfinder/core/infra/models/ProductSale.js');
-        const salesSnapshotModelMod = await import('@trendfinder/core/infra/models/SalesSnapshot.js');
         const stockModelMod = await import('@trendfinder/core/infra/models/Stock.js');
         const workerRunModelMod = await import('@trendfinder/core/infra/models/WorkerRun.js');
         const salesRepoMod = await import('@trendfinder/core/infra/repositories/SalesRepository.js');
-        const salesSnapshotRepoMod =
-            await import('@trendfinder/core/infra/repositories/SalesSnapshotRepository.js');
         const productPerfRepoMod =
             await import('@trendfinder/core/infra/repositories/ProductPerformanceRepository.js');
         const productCatRepoMod =
@@ -92,12 +91,11 @@ describe('Subpath Exports & Hygiene', () => {
         expect(typeof databaseMod.createDatabase).toBe('function');
         expect(typeof categoryModelMod.defineCategory).toBe('function');
         expect(typeof productModelMod.defineProduct).toBe('function');
+        expect(typeof productVarModelMod.defineProductVariation).toBe('function');
         expect(typeof productSaleModelMod.defineProductSale).toBe('function');
-        expect(typeof salesSnapshotModelMod.defineSalesSnapshot).toBe('function');
         expect(typeof stockModelMod.defineStock).toBe('function');
         expect(typeof workerRunModelMod.defineWorkerRun).toBe('function');
         expect(typeof salesRepoMod.SalesRepository).toBe('function');
-        expect(typeof salesSnapshotRepoMod.SalesSnapshotRepository).toBe('function');
         expect(typeof productPerfRepoMod.ProductPerformanceRepository).toBe('function');
         expect(typeof productCatRepoMod.ProductCatalogueRepository).toBe('function');
         expect(typeof productSearchRepoMod.ProductSearchRepository).toBe('function');
@@ -115,9 +113,14 @@ describe('Subpath Exports & Hygiene', () => {
         expect(indexFiles).toEqual([]);
     });
 
-    it('contains zero residual dotenv, sqlite, mysql, lockManager, bot_state, readdirSync, or transactionHelper references in src/', () => {
+    it('contains zero residual SalesSnapshot, suggested_price, CATEGORY_KEYWORDS, dotenv, sqlite, lockManager, or bot_state references in src/', () => {
         const files = collectJsFiles(srcRoot);
         const forbidden = [
+            /SalesSnapshot/i,
+            /buildSalesSnapshots/,
+            /suggested_price/,
+            /CATEGORY_KEYWORDS/,
+            /compareCategories/,
             /dotenv/i,
             /sqlite/i,
             /getDialect/,

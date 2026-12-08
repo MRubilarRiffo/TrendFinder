@@ -25,7 +25,7 @@ packages/core/src/
 └── infra/                             # DRIVEN ADAPTERS (Sequelize v6 + PostgreSQL 19, sin index.js)
     ├── config/dbConfig.js             # loadDbConfig() con fail-fast en todos los entornos
     ├── database.js                    # createDatabase() con registro explícito de modelos y asociaciones
-    ├── models/                        # 6 tablas Dropi + WorkerRun (reemplazo de bot_state.json)
+    ├── models/                        # Product, ProductVariation, Stock, Category, ProductSale, WorkerRun
     ├── repositories/                  # Adaptadores SQL con proyección mínima + sqlProjections.js + createRepositories.js
     └── seeders/                       # seedDatabase() y runSeed.js (carga masiva por lotes)
 ```
@@ -37,54 +37,48 @@ Verificadas automáticamente por `tests/unit/domainPurity.test.js`:
 3. **Sin Transporte HTTP ni Cursores Base64**:
    - Los casos de uso reciben objetos limpios y dependencias inyectadas (repositorios), y retornan DTOs de dominio o lanzan `DomainError` / `ValidationError` / `NotFoundError`.
    - La codificación/decodificación Base64 de cursores pertenece exclusivamente a la capa HTTP (`apps/api`).
-4. **Separación Estricta de Fuentes en `getSalesPerformance`**:
-   - Periodos estándar (`VALID_SALES_PERIODS = [1, 7, 30]`): leen **únicamente** desde `SalesSnapshotRepository`.
-   - Rangos personalizados (`startDate`, `endDate`): leen **únicamente** desde `SalesRepository` (`ProductSale`).
-   - **PROHIBIDO** hacer fallback silencioso entre ambas fuentes.
+4. **Única Fuente de Verdad en `getSalesPerformance`**:
+   - Tanto los periodos estándar (`VALID_SALES_PERIODS = [1, 7, 15, 30]`) como los rangos personalizados (`startDate`, `endDate`) leen **únicamente** desde `SalesRepository` (`ProductSales`), agregando en PostgreSQL.
+   - `SalesSnapshots` fue eliminado por completo.
 5. **Parámetros Financieros Canónicos y Validación Estricta**:
    - `financialCalculations.js` exporta las 9 claves canónicas `FINANCIAL_PARAM_KEYS` y `DEFAULT_FINANCIAL_PARAMS` congelado (`Object.freeze`).
-   - `parseFinancialParams` rechaza con `ValidationError` valores no numéricos, con caracteres residuales, no finitos, negativos, `commissionPctPrepaid >= 1` o `deliveryRatePctCod <= 0 || deliveryRatePctCod > 1` (cero alias heredados, cero fallback silencioso).
+   - `Product` no almacena precios sugeridos de Dropi: todos los precios sugeridos, `totalRevenue`, `totalProfit`, `performanceRate` y `DropScore` se calculan exclusivamente desde `Product.sale_price` (costo) + `financialParams`.
+   - `parseFinancialParams` rechaza con `ValidationError` valores no numéricos, con caracteres residuales, no finitos, negativos, `commissionPctPrepaid >= 1` o `deliveryRatePctCod <= 0 || deliveryRatePctCod > 1`.
    - `getFinancialDefaults.js` expone `{ ...DEFAULT_FINANCIAL_PARAMS }` como única fuente de verdad.
-   - `productMapper.js` separa `mapLatestProduct` (catálogo mínimo sin cálculo financiero), `mapSearchProduct` y `buildSalesPerformanceRow`.
-6. **Sin Candados ni Estado en Disco**:
+6. **Variaciones Obligatorias y Categorías Reales de Dropi**:
+   - Todo producto tiene siempre `>= 1` `ProductVariation` (simple o variable). `Product.sale_price` guarda el mínimo precio de venta positivo entre variaciones y `Stock.quantity` la suma de stock sin doble conteo de `warehouse_product`.
+   - Categorías reales de Dropi sincronizadas en BD; `'Otros'` se usa únicamente cuando Dropi no envía categorías.
+7. **Sin Candados ni Estado en Disco**:
    - **PROHIBIDO** referenciar `lockManager`, archivos `*.lock` o `bot_state.json`.
-   - `syncInventoryBatch` usa `WorkerRunRepository.getLastFinishedRun(workerName)` en base de datos para la redistribución retroactiva tras inactividad.
+   - `syncInventoryBatch` acepta `lastFinishedRun` pre-cargado o consulta `WorkerRunRepository.getLastFinishedRun(workerName)` para redistribución retroactiva.
 
 ### Reglas de `src/infra/`
 1. **Fail-Fast en `loadDbConfig` (Única Verdad PostgreSQL 19)**:
-   - Exige `DB_HOST`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` (y valida `DB_PORT`, defecto `5432`, más `DB_SSL` opcional) en todos los entornos, lanzando un `Error` explícito si faltan. Sin SQLite ni condicionales de dialecto.
+   - Exige `DB_HOST`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` (y valida `DB_PORT`, defecto `5432`, más `DB_SSL` opcional) en todos los entornos.
 2. **Registro Explícito de Modelos (`createDatabase`)**:
-   - No usar escaneos dinámicos de sistema de archivos (`fs.readdirSync`). Todos los modelos (`Product`, `Stock`, `Category`, `ProductSale`, `SalesSnapshot`, `WorkerRun`) y sus relaciones se registran explícitamente en `database.js`.
-   - Las transacciones se ejecutan directamente con `db.sequelize.transaction(...)` (sin módulo `transactionHelper.js`).
-3. **Repositorios, Proyecciones Mínimas y Queries Nativas PostgreSQL 19**:
-   - Usar `DataTypes.JSONB` en `SalesSnapshot.dailySales`, `Op.iLike` en búsquedas, `TO_CHAR("saleDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD')` en agregación diaria e identificadores camelCase entre comillas dobles.
-   - Todos los repositorios de lectura (`ProductCatalogueRepository`, `ProductSearchRepository`, `ProductPerformanceRepository`, `SalesSnapshotRepository`, `SalesRepository`) seleccionan únicamente columnas mínimas requeridas y extraen solo la primera imagen mediante `primaryImageAttribute(this.sequelize, 'Product')` (`src/infra/repositories/sqlProjections.js`: `NULLIF(BTRIM(SPLIT_PART("<alias>"."image", ',', 1)), '')`).
-   - `createRepositories(db)` vive en `src/infra/repositories/createRepositories.js` e inyecta `sequelize` en todos los repositorios que requieren proyecciones SQL.
-   - `SalesRepository` expone ingesta individual (`createSale`) y consultas analíticas (sin `createBulkSales`; usar `db.ProductSale.bulkCreate` directamente para inserciones masivas).
+   - Registra explícitamente `Product` (con índice único compuesto `['dropiId', 'country']` y `url: TEXT`), `ProductVariation` (`attributes: JSONB`), `Stock`, `Category` (`name: unique`), `ProductSale` (índices en `saleDate` y `['ProductId', 'saleDate']`) y `WorkerRun`.
+3. **Repositorios, Proyecciones Mínimas y Operaciones por Lotes**:
+   - Todos los repositorios de lectura seleccionan columnas mínimas y extraen la primera imagen vía `primaryImageAttribute(this.sequelize, 'Product')`.
+   - `InventoryRepository` ejecuta todas las mutaciones de sincronización en operaciones por lotes dentro de transacciones (cero N+1).
 
 ---
 
 ## 📦 Subpath Exports (`package.json`)
 
-`@trendfinder/core` no expone barrels raíz ni `index.js`. Toda importación debe usar subpath exports explícitos con extensión `.js`:
-
 - **`@trendfinder/core/domain/*`** (`./src/domain/*`):
   - Errores: `domain/errors/DomainError.js`, `domain/errors/ValidationError.js`, `domain/errors/NotFoundError.js`
   - Matemáticas: `domain/math/salesCalculations.js`, `domain/math/financialCalculations.js`, `domain/math/formatPrice.js`
-  - Casos de uso: `domain/useCases/getFinancialDefaults.js`, `domain/useCases/getSalesPerformance.js`, `domain/useCases/getProductPerformance.js`, `domain/useCases/getLatestProducts.js`, `domain/useCases/searchProducts.js`, `domain/useCases/syncInventoryBatch.js`, `domain/useCases/buildSalesSnapshots.js`
+  - Casos de uso: `domain/useCases/getFinancialDefaults.js`, `domain/useCases/getSalesPerformance.js`, `domain/useCases/getProductPerformance.js`, `domain/useCases/getLatestProducts.js`, `domain/useCases/searchProducts.js`, `domain/useCases/syncInventoryBatch.js`
   - Utilidades compartidas: `domain/useCases/shared/utcDate.js`, `domain/useCases/shared/validators.js`, `domain/useCases/shared/dropiNormalization.js`, `domain/useCases/shared/productMapper.js`
 - **`@trendfinder/core/infra/*`** (`./src/infra/*`):
-  - Configuración y BD: `infra/config/dbConfig.js` (`loadDbConfig`), `infra/database.js` (`createDatabase`)
-  - Modelos: `infra/models/Product.js`, `infra/models/Stock.js`, `infra/models/Category.js`, `infra/models/ProductSale.js`, `infra/models/SalesSnapshot.js`, `infra/models/WorkerRun.js`
-  - Repositorios y fábrica: `infra/repositories/sqlProjections.js` (`primaryImageAttribute`), `infra/repositories/createRepositories.js` (`createRepositories`), `infra/repositories/SalesRepository.js`, `infra/repositories/SalesSnapshotRepository.js`, `infra/repositories/ProductPerformanceRepository.js`, `infra/repositories/ProductCatalogueRepository.js`, `infra/repositories/ProductSearchRepository.js`, `infra/repositories/InventoryRepository.js`, `infra/repositories/WorkerRunRepository.js`
+  - Configuración y BD: `infra/config/dbConfig.js`, `infra/database.js`
+  - Modelos: `infra/models/Product.js`, `infra/models/ProductVariation.js`, `infra/models/Stock.js`, `infra/models/Category.js`, `infra/models/ProductSale.js`, `infra/models/WorkerRun.js`
+  - Repositorios y fábrica: `infra/repositories/sqlProjections.js`, `infra/repositories/createRepositories.js`, `infra/repositories/SalesRepository.js`, `infra/repositories/ProductPerformanceRepository.js`, `infra/repositories/ProductCatalogueRepository.js`, `infra/repositories/ProductSearchRepository.js`, `infra/repositories/InventoryRepository.js`, `infra/repositories/WorkerRunRepository.js`
   - Seeders: `infra/seeders/seedDatabase.js`, `infra/seeders/runSeed.js`
 
 ---
 
-## 🧪 Flujo TDD y Verificación
+## 🧪 Verificación
 
-- **Pruebas unitarias (`tests/unit/`)**: Prueban matemáticas, pureza de dominio y casos de uso con repositorios en memoria (0 acceso a BD).
-- **Pruebas de integración (`tests/integration/`)**: Prueban `dbConfig`, `database`, repositorios, seeder, casos de uso reales contra PostgreSQL 19 (`trendfinder_test` configurado en `.env.test` en la raíz) e higiene de subpath exports (`publicExports.test.js`).
-- **Ejecución**:
-  - Windows PowerShell: `npm.cmd run test:core` (desde la raíz) o `npm.cmd test` (en `packages/core/`).
-  - Linux / macOS: `npm run test:core` o `npm test`.
+- Windows PowerShell: `npm.cmd run test:core`
+- Linux / macOS: `npm run test:core`

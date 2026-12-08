@@ -4,7 +4,6 @@ import { getProductPerformance } from '../../src/domain/useCases/getProductPerfo
 import { getLatestProducts } from '../../src/domain/useCases/getLatestProducts.js';
 import { searchProducts } from '../../src/domain/useCases/searchProducts.js';
 import { syncInventoryBatch } from '../../src/domain/useCases/syncInventoryBatch.js';
-import { buildSalesSnapshots } from '../../src/domain/useCases/buildSalesSnapshots.js';
 import { createRepositories } from '../../src/infra/repositories/createRepositories.js';
 import { setupPostgresTestDb, resetPostgresTestDb } from '../helpers/pgTestDb.js';
 
@@ -19,7 +18,6 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
 
     beforeEach(async () => {
         await resetPostgresTestDb(db);
-        await db.Category.create({ name: 'Otros' });
     });
 
     afterAll(async () => {
@@ -28,7 +26,7 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
         }
     });
 
-    it('runs full pipeline: syncInventoryBatch -> buildSalesSnapshots -> getSalesPerformance -> getProductPerformance -> catalogue', async () => {
+    it('runs full pipeline: syncInventoryBatch -> getSalesPerformance -> getProductPerformance -> catalogue', async () => {
         const now = new Date('2026-06-10T12:00:00Z');
         const threeDaysAgo = new Date(now.getTime() - 72 * 3600 * 1000);
 
@@ -40,23 +38,43 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
             name: 'Smartwatch Ultra',
             country: 'Chile',
             sale_price: 20000,
-            suggested_price: 38000,
-            url: 'https://dropi.cl/7001'
+            url: 'https://dropi.cl/product/7001/smartwatch-ultra'
         });
         await db.Stock.create({ ProductId: existingProd.id, quantity: 60 });
+        await db.ProductVariation.create({
+            ProductId: existingProd.id,
+            dropiVariationId: null,
+            sku: 'SW-7001',
+            sale_price: 20000,
+            stock: 60,
+            attributes: []
+        });
 
         const syncResult = await syncInventoryBatch(
             {
-                existingProductsWithStock: [{ id: existingProd.id, stock: 30 }],
+                existingProducts: [
+                    {
+                        id: existingProd.id,
+                        rawProduct: {
+                            id: 7001,
+                            name: 'Smartwatch Ultra Pro',
+                            sku: 'SW-7001',
+                            sale_price: 21000,
+                            stock: 30,
+                            gallery: [{ urlS3: 'https://cdn.dropi.cl/sw.jpg' }],
+                            categories: [{ name: 'Relojes Inteligentes' }]
+                        }
+                    }
+                ],
                 nonexistentProducts: [
                     {
                         id: 7002,
                         name: 'Auriculares Pro',
                         stock: 25,
+                        sku: 'AUR-7002',
                         gallery: [{ urlS3: 'audifonos.jpg' }],
-                        categories: [{ name: 'Otro' }],
-                        sale_price: 15000,
-                        suggested_price: 29990
+                        categories: [],
+                        sale_price: 15000
                     }
                 ],
                 dropiDetailsBaseUrl: 'https://dropi.cl/product/',
@@ -66,20 +84,17 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
             repos
         );
 
+        expect(syncResult.updatedCount).toBe(1);
         expect(syncResult.redistributedCount).toBe(1);
         expect(syncResult.salesCreatedCount).toBe(3);
         expect(syncResult.createdProductsCount).toBe(1);
 
-        const snapshotNow = new Date('2026-06-11T04:00:00Z');
-        const snapSummary = await buildSalesSnapshots({ now: snapshotNow }, repos);
-        expect(snapSummary.periods[1]).toBe(1);
-        expect(snapSummary.periods[7]).toBe(1);
-        expect(snapSummary.periods[30]).toBe(1);
-
-        const snapPerf = await getSalesPerformance({ days: 7, country: 'Chile' }, repos);
-        expect(snapPerf.source).toBe('snapshot');
-        expect(snapPerf.rows).toHaveLength(1);
-        expect(snapPerf.rows[0].metrics.totalQuantitySold).toBe(30);
+        const salesPerf7d = await getSalesPerformance({ days: 7, country: 'Chile', now }, repos);
+        expect(salesPerf7d.source).toBe('product_sale');
+        expect(salesPerf7d.rows).toHaveLength(1);
+        expect(salesPerf7d.rows[0].product.name).toBe('Smartwatch Ultra Pro');
+        expect(salesPerf7d.rows[0].metrics.totalQuantitySold).toBe(30);
+        expect(salesPerf7d.rows[0].metrics.dailySales).toHaveLength(7);
 
         const customPerf = await getSalesPerformance(
             {
@@ -102,11 +117,11 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
             },
             repos
         );
+        expect(prodPerf.product.name).toBe('Smartwatch Ultra Pro');
+        expect(prodPerf.product.variations).toHaveLength(1);
+        expect(prodPerf.product.variations[0].salePrice).toBe(21000);
         expect(prodPerf.metrics.totalQuantitySold).toBe(30);
         expect(prodPerf.metrics.maxDailySales).toBe(10);
-        expect(prodPerf.metrics.totalProfit).toBeUndefined();
-        expect(prodPerf.metrics.salesAverage).toBeUndefined();
-        expect(prodPerf.metrics.breakoutScore).toBeUndefined();
 
         const latest = await getLatestProducts({ limit: 10, country: 'Chile' }, repos);
         expect(latest).toHaveLength(2);

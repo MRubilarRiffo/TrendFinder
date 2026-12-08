@@ -12,9 +12,9 @@ Esta regla define los límites arquitectónicos obligatorios del monorepo **Tren
 ## 1. Topología del Monorepo y Runtime
 
 - **Workspaces npm** (definidos en el `package.json` raíz):
-  - `packages/core` (`@trendfinder/core`): Dominio puro + adaptadores Sequelize.
-  - `apps/api` (`@trendfinder/api`): Driving Adapter HTTP REST (Express 5).
-  - `apps/workers` (`@trendfinder/workers`): Driving Adapters CLI / Cron para VPS.
+    - `packages/core` (`@trendfinder/core`): Dominio puro + adaptadores Sequelize.
+    - `apps/api` (`@trendfinder/api`): Driving Adapter HTTP REST (Express 5).
+    - `apps/workers` (`@trendfinder/workers`): Driving Adapters CLI / Cron para VPS.
 - **Frontend**: `web/` (SPA React 19 + Vite, independiente en raíz).
 - **Runtime**: **Node.js 24+** en **JavaScript ESM** (`"type": "module"`). Carga de variables de entorno nativa (`--env-file=.env` / `--env-file-if-exists=.env` / `process.loadEnvFile`), con **CERO `dotenv`**.
 
@@ -23,26 +23,25 @@ Esta regla define los límites arquitectónicos obligatorios del monorepo **Tren
 ## 2. Fronteras Hexagonales y Clean Architecture
 
 1. **Núcleo Puro (`packages/core/src/domain/`)**:
-   - Contiene únicamente `errors/`, `math/` y `useCases/`.
-   - **PROHIBIDO** importar `sequelize`, `express`, `axios`, `fs`, `path`, `dotenv`, `pg`, `pg-hstore` o cualquier módulo de `infra/`.
-   - **PROHIBIDO** codificar/decodificar cursores Base64 o manipular objetos HTTP (`req`, `res`).
+    - Contiene únicamente `errors/`, `math/` y `useCases/`.
+    - **PROHIBIDO** importar `sequelize`, `express`, `axios`, `fs`, `path`, `dotenv`, `pg`, `pg-hstore` o cualquier módulo de `infra/`.
+    - **PROHIBIDO** codificar/decodificar cursores Base64 o manipular objetos HTTP (`req`, `res`).
 2. **Infraestructura / Driven Adapters (`packages/core/src/infra/`)**:
-   - **Única base de datos**: Sequelize v6 + **PostgreSQL 19** (`pg` + `pg-hstore`, puerto `5432`, pool `max: 10, min: 0`, `DB_SSL` opcional) en todos los entornos (producción, desarrollo y tests de integración vía `.env.test` con `trendfinder_test`). Sin SQLite ni dualidad de dialectos.
-   - 6 tablas compatibles con Dropi (`Products`, `Stocks`, `Categories`, `ProductCategory`, `ProductSales`, `SalesSnapshots`) + tabla `WorkerRuns` (reemplaza `bot_state.json`).
-   - **Proyección mínima DB/API**: Los 5 repositorios de consulta (`ProductCatalogueRepository`, `ProductSearchRepository`, `ProductPerformanceRepository`, `SalesSnapshotRepository`, `SalesRepository`) seleccionan únicamente las columnas requeridas y extraen la imagen principal única desde SQL mediante `primaryImageAttribute` (`packages/core/src/infra/repositories/sqlProjections.js` usando `NULLIF(BTRIM(SPLIT_PART("<alias>"."image", ',', 1)), '')`).
-   - Registro explícito de modelos y relaciones en `database.js` (sin `fs.readdirSync`).
+    - **Única base de datos**: Sequelize v6 + **PostgreSQL 19** (`pg` + `pg-hstore`, puerto `5432`, pool `max: 10, min: 0`, `DB_SSL` opcional) en todos los entornos (producción, desarrollo y tests de integración vía `.env.test` con `trendfinder_test`). Sin SQLite ni dualidad de dialectos.
+    - 6 modelos Sequelize (`Product`, `ProductVariation`, `Stock`, `Category`, `ProductSale`, `WorkerRun`) más la tabla pivote `ProductCategory`. Todo producto tiene siempre `>= 1` `ProductVariation`, categorías reales de Dropi (`'Otros'` únicamente cuando Dropi no envía categorías) y **nunca** almacena `suggested_price` de Dropi.
+    - **Proyección mínima DB/API**: Los repositorios de consulta (`ProductCatalogueRepository`, `ProductSearchRepository`, `ProductPerformanceRepository`, `SalesRepository`) seleccionan únicamente las columnas requeridas y extraen la imagen principal única desde SQL mediante `primaryImageAttribute` (`packages/core/src/infra/repositories/sqlProjections.js` usando `NULLIF(BTRIM(SPLIT_PART("<alias>"."image", ',', 1)), '')`).
+    - Registro explícito de modelos y relaciones en `database.js` (sin `fs.readdirSync`).
 3. **Driving Adapter HTTP (`apps/api/`)**:
-   - Expone exactamente `GET /api/config/financial-defaults`, `GET /api/sales`, `GET /api/products/search`, `GET /api/products/latest` y `GET /api/products/stats/:id`.
-   - **Documentación OpenAPI / Swagger**: `apps/api/src/docs/openApiSpec.js` (OpenAPI `3.1.0`) servido en `/api/docs` (Swagger UI) y `/api/docs.json` (sin rate limiter; habilitado fuera de producción o cuando `ENABLE_SWAGGER=true` / `enableSwagger`).
-   - **Recarga en desarrollo**: `apps/api/nodemon.json` observa `src` y `../../packages/core/src` para `npm --workspace=@trendfinder/api run dev`.
-   - **`GET /api/sales` sin fallback silencioso**:
-     - Con `days` $\in \{1, 7, 30\}$ lee **estrictamente** de `SalesSnapshots`.
-     - Con `startDate` + `endDate` lee **estrictamente** de `ProductSales`.
-   - Cursores Base64 (`encodeCursor`, `decodeCursor`) viven exclusivamente en `apps/api/src/pagination/cursorPagination.js`.
-4. **Driving Adapters Workers (`apps/workers/`)**:
-   - Entrypoints `scraperRunner.js` y `salesSnapshotRunner.js`.
-   - **Fail-fast total**: `loadWorkerEnv` valida variables de entorno Dropi al arrancar y `createRotationStore` exige `proxies.txt` y `tokens.txt` existentes y no vacíos (**cero fallback** a IP local ni a token único).
-   - **Túneles TCP `CONNECT`**: `dropiClient.js` usa `Axios` + `HttpsProxyAgent` con `proxy: false` para evitar errores `HTTP 405`.
+    - Expone exactamente `GET /api/config/financial-defaults`, `GET /api/sales`, `GET /api/products/search`, `GET /api/products/latest` y `GET /api/products/stats/:id`.
+    - **Documentación OpenAPI / Swagger**: `apps/api/src/docs/openApiSpec.js` (OpenAPI `3.1.0`) servido en `/api/docs` (Swagger UI) y `/api/docs.json` (sin rate limiter; habilitado fuera de producción o cuando `ENABLE_SWAGGER=true` / `enableSwagger`).
+    - **Recarga en desarrollo**: `apps/api/nodemon.json` observa `src` y `../../packages/core/src` para `npm --workspace=@trendfinder/api run dev`.
+    - **`GET /api/sales` con única fuente de verdad (`ProductSales`)**:
+        - Tanto `days` $\in \{1, 7, 15, 30\}$ como rangos personalizados (`startDate` + `endDate`) consultan **estrictamente** `ProductSales` agregando en PostgreSQL (`source: 'product_sale'`), con ingresos, utilidades, rendimiento y `DropScore` calculados exclusivamente desde `Product.sale_price` + `financialParams`.
+    - Cursores Base64 (`encodeCursor`, `decodeCursor`) viven exclusivamente en `apps/api/src/pagination/cursorPagination.js`.
+4. **Driving Adapter Worker (`apps/workers/`)**:
+    - Entrypoint único `scraperRunner.js` (foco actual en Chile `CL`, estructurado para escalar a más países).
+    - **Fail-fast total**: `loadWorkerEnv` valida variables de entorno Dropi al arrancar (incluyendo `DROPI_PAGE_SIZE` en `1..40`) y `createRotationStore` exige `accounts.txt` existente, no vacío y en formato estricto 1:1 `<proxy>|<token>` (**cero fallback** a IP local ni a token único).
+    - **Túneles TCP `CONNECT`**: `dropiClient.js` usa `Axios` + `HttpsProxyAgent` cacheado por proxy con `keepAlive: true` y `proxy: false` para evitar errores `HTTP 405`.
 
 ---
 
@@ -50,7 +49,7 @@ Esta regla define los límites arquitectónicos obligatorios del monorepo **Tren
 
 - **PROHIBIDO** reintroducir `lockManager.js`, archivos `*.lock` gestionados desde JavaScript o `bot_state.json`.
 - **API (`@trendfinder/api`)**: Proceso persistente gestionado con **PM2** o **systemd** detrás de Nginx (`trust proxy`), con apagado elegante (`SIGINT`/`SIGTERM` $\to$ `serverInstance.close()` + `db.conn.close()`).
-- **Workers (`@trendfinder/workers`)**: Tareas programadas en **crontab de Linux** usando **`flock -n`** (`/tmp/trendfinder-scraper.lock` y `/tmp/trendfinder-snapshots.lock`) para prevenir ejecuciones solapadas a nivel del kernel, e invocando `node --env-file=.env` (ver `apps/workers/ops/crontab.example` y `docs/workers/vps-cron.md`).
+- **Workers (`@trendfinder/workers`)**: Tarea programada en **crontab de Linux** usando **`flock -n`** (`/tmp/trendfinder-scraper.lock`) para prevenir ejecuciones solapadas a nivel del kernel, e invocando `node --env-file=.env` (ver `apps/workers/ops/crontab.example` y `docs/workers/vps-cron.md`).
 
 ---
 

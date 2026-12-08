@@ -71,14 +71,16 @@ describe('Infra Config, PostgreSQL Database & Transactions (Integration)', () =>
     });
 
     describe('createDatabase & sequelize.transaction', () => {
-        it('registers all 6 models and associations explicitly in PostgreSQL 19', async () => {
+        it('registers all 6 models (incl. ProductVariation, without SalesSnapshot or suggested_price) and composite unique index', async () => {
             expect(db.sequelize.getDialect()).toBe('postgres');
-            expect(db.SalesSnapshot.rawAttributes.dailySales.type.key).toBe('JSONB');
+            expect(db.ProductVariation.rawAttributes.attributes.type.key).toBe('JSONB');
+            expect(db.Product.rawAttributes.url.type.key).toBe('TEXT');
+            expect(db.Product.rawAttributes.suggested_price).toBeUndefined();
             expect(Object.keys(db.models).sort()).toEqual([
                 'Category',
                 'Product',
                 'ProductSale',
-                'SalesSnapshot',
+                'ProductVariation',
                 'Stock',
                 'WorkerRun'
             ]);
@@ -87,18 +89,38 @@ describe('Infra Config, PostgreSQL Database & Transactions (Integration)', () =>
                 dropiId: 101,
                 name: 'Producto Test',
                 country: 'Chile',
-                sale_price: 15000
+                sale_price: 15000,
+                url: `https://dropi.cl/product/101/${'a'.repeat(300)}`
             });
             await db.Stock.create({ ProductId: prod.id, quantity: 25 });
+            await db.ProductVariation.create({
+                ProductId: prod.id,
+                dropiVariationId: 5001,
+                sku: 'SKU-101',
+                sale_price: 15000,
+                stock: 25,
+                attributes: [{ name: 'Color', value: 'Azul' }]
+            });
             const cat = await db.Category.create({ name: 'Tecnología' });
             await prod.addCategory(cat);
 
+            await expect(
+                db.Product.create({
+                    dropiId: 101,
+                    name: 'Duplicado',
+                    country: 'Chile',
+                    sale_price: 15000
+                })
+            ).rejects.toThrow();
+
             const loaded = await db.Product.findByPk(prod.id, {
-                include: [db.Stock, db.Category]
+                include: [db.Stock, db.Category, db.ProductVariation]
             });
             expect(loaded.Stock.quantity).toBe(25);
             expect(loaded.Categories).toHaveLength(1);
             expect(loaded.Categories[0].name).toBe('Tecnología');
+            expect(loaded.ProductVariations).toHaveLength(1);
+            expect(loaded.ProductVariations[0].attributes).toEqual([{ name: 'Color', value: 'Azul' }]);
         });
 
         it('commits on success and rolls back atomically on error via db.sequelize.transaction', async () => {

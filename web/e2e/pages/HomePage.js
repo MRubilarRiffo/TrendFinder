@@ -13,6 +13,10 @@ export class HomePage {
         this.closeSearchResultsBtn = page.getByRole('button', { name: /Cerrar Resultados/i });
         this.recalculatePricesBtn = page.getByRole('button', { name: /Recalcular Precios/i });
         this.deliveryRateInput = page.getByLabel(/Efectividad Entrega/i);
+        this.periodSelect = page.getByRole('combobox', { name: /Periodo de tendencia/i });
+        this.startDateInput = page.getByLabel(/Fecha inicio/i);
+        this.endDateInput = page.getByLabel(/Fecha fin/i);
+        this.applyRangeBtn = page.getByRole('button', { name: /Aplicar rango/i });
     }
 
     /**
