@@ -3,6 +3,8 @@ import morgan from 'morgan';
 import cors from 'cors';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
+import { createDatabase } from '@trendfinder/core/infra/database.js';
+import { createRepositories } from '@trendfinder/core/infra/repositories/createRepositories.js';
 import { openApiSpec } from './docs/openApiSpec.js';
 import { createApiRouter } from './routes/apiRouter.js';
 import { createErrorMiddleware } from './middleware/errorMiddleware.js';
@@ -69,3 +71,52 @@ export const createServer = ({ repositories, nodeEnv, logger, limiter, enableSwa
 
     return app;
 };
+
+/**
+ * Crea un handler HTTP serverless que inicializa la base de datos y los repositorios
+ * una sola vez de forma perezosa por instancia, compatible con Vercel Express.
+ *
+ * @param {object} [options]
+ * @param {Function} [options.createDb]
+ * @param {Function} [options.createRepos]
+ * @param {NodeJS.ProcessEnv} [options.env]
+ * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
+ */
+export const createServerlessHandler = ({
+    createDb = createDatabase,
+    createRepos = createRepositories,
+    env = process.env
+} = {}) => {
+    let cachedAppPromise;
+
+    const getApp = () => {
+        if (!cachedAppPromise) {
+            cachedAppPromise = Promise.resolve().then(() => {
+                const db = createDb(env);
+                const repositories = createRepos(db);
+                return createServer({ repositories, nodeEnv: env.NODE_ENV });
+            });
+        }
+        return cachedAppPromise;
+    };
+
+    return async (req, res) => {
+        let app;
+        try {
+            app = await getApp();
+        } catch (error) {
+            cachedAppPromise = undefined;
+            throw error;
+        }
+
+        await new Promise((resolve, reject) => {
+            res.once('finish', resolve);
+            res.once('close', resolve);
+            app(req, res, (err) => {
+                if (err) reject(err);
+            });
+        });
+    };
+};
+
+export default createServerlessHandler();
