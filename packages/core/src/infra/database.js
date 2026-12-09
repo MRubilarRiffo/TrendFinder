@@ -1,4 +1,5 @@
 import { Sequelize } from 'sequelize';
+import pg from 'pg';
 import { loadDbConfig } from './config/dbConfig.js';
 import { defineProduct } from './models/Product.js';
 import { defineProductVariation } from './models/ProductVariation.js';
@@ -33,6 +34,7 @@ export const createDatabase = (env = process.env) => {
         host: dbConfig.host,
         port: dbConfig.port,
         dialect: 'postgres',
+        dialectModule: pg,
         logging: dbConfig.logging,
         pool: dbConfig.pool,
         ...(dbConfig.dialectOptions ? { dialectOptions: dbConfig.dialectOptions } : {})
