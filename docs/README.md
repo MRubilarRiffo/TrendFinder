@@ -15,7 +15,7 @@ Bienvenido a la base de conocimiento técnico y arquitectura de **TrendFinder**.
 ### 2. 🌐 API REST ([`docs/api/`](api/README.md))
 
 - [`api/sales-stats.md`](api/sales-stats.md): Especificación de `GET /api/sales` (`ProductSales` como fuente única para `1/7/15/30` días y rangos personalizados) y cursores Base64.
-- [`api/product-stats.md`](api/product-stats.md): Especificación de `GET /api/products/stats/:id` con desglose financiero e historial diario winsorizado.
+- [`api/product-stats.md`](api/product-stats.md): Especificación de `GET /api/products/stats/:id` con desglose financiero e historial diario real de ventas.
 - [`api/product-search.md`](api/product-search.md): Especificación de `GET /api/products/search`.
 - [`api/latest-products.md`](api/latest-products.md): Especificación de `GET /api/products/latest`.
 - [Puerta de entrada de `@trendfinder/api`](../apps/api/README.md): Variables de entorno, comandos locales y despliegue PM2 / `systemd`.
@@ -24,7 +24,7 @@ Bienvenido a la base de conocimiento técnico y arquitectura de **TrendFinder**.
 
 - [`workers/vps-cron.md`](workers/vps-cron.md): Despliegue en VPS Linux con `crontab`, `flock`, `node --env-file=.env` y auditoría en `WorkerRuns`.
 - [`workers/resilience-proxies.md`](workers/resilience-proxies.md): Fail-fast de `accounts.txt` (`<proxy>|<token>`), túneles TCP `HttpsProxyAgent` (`keepAlive`) y rotación Round-Robin (`HTTP 429`).
-- [`workers/inventory-guardrails.md`](workers/inventory-guardrails.md): Guardrails contra _Stock Zeroing_, retiros de lote, redistribución con `WorkerRuns` y Winsorización de Tukey.
+- [`workers/inventory-guardrails.md`](workers/inventory-guardrails.md): Guardrails contra _Stock Zeroing_, retiros de lote y redistribución con `WorkerRuns`.
 - [`workers/troubleshooting.md`](workers/troubleshooting.md): Matriz de incidentes frecuentes y comandos de diagnóstico por SSH en VPS.
 - [Puerta de entrada de `@trendfinder/workers`](../apps/workers/README.md): Configuración fail-fast y ejecución manual de `scraperRunner`.
 

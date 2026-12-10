@@ -5,7 +5,7 @@
 Endpoint para consultar tendencias de ventas con paginación por cursores Base64 y cálculo financiero en tiempo real sobre los 9 parámetros canónicos COD/Prepago. Opera con **una única fuente de verdad (`ProductSales`)**:
 
 - **Periodos estándar (`days` $\in \{1, 7, 15, 30\}$)** y **rangos personalizados (`startDate` + `endDate`)**: Agregan directamente en PostgreSQL sobre `ProductSales` (`source: 'product_sale'`), calculando `totalRevenue`, `totalProfit`, `performanceRate`, `suggestedPriceCod`, `unitProfitCod`, `suggestedPricePrepaid`, `unitProfitPrepaid` y `dropScore` exclusivamente desde `Product.sale_price` (costo) + `financialParams`.
-- Las series diarias (`dailySales`) con winsorización de Tukey se consultan únicamente para los productos de la página activa.
+- Las series diarias reales (`dailySales`) desde `ProductSales` se consultan únicamente para los productos de la página activa.
 
 - **Método:** `GET`
 - **Ruta:** `/api/sales`

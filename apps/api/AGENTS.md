@@ -51,7 +51,7 @@ apps/api/
 ### Reglas Estrictas del Adaptador HTTP:
 1. **Sin Lógica de Dominio ni SQL Directo**:
    - **PROHIBIDO** importar `sequelize` o definir modelos/consultas SQL en `apps/api/`. Toda persistencia entra vía `repositories` creados con `createRepositories(db)` (`@trendfinder/core/infra/repositories/createRepositories.js`).
-   - **PROHIBIDO** duplicar fórmulas de DropScore, márgenes COD/prepago o winsorización; invocar los casos de uso de `@trendfinder/core/domain/useCases/*` (`getFinancialDefaults`, `getSalesPerformance`, `getProductPerformance`, `getLatestProducts`, `searchProducts`).
+   - **PROHIBIDO** duplicar fórmulas de DropScore o márgenes COD/prepago; invocar los casos de uso de `@trendfinder/core/domain/useCases/*` (`getFinancialDefaults`, `getSalesPerformance`, `getProductPerformance`, `getLatestProducts`, `searchProducts`).
 2. **Fuente Única de Verdad en `GET /api/sales`**:
    - Si se envían `startDate` y `endDate`, consulta `ProductSales` en ese rango personalizado.
    - En caso contrario, valida `days` en `VALID_SALES_PERIODS` (`[1, 7, 15, 30]`) y consulta `ProductSales` (a través de `salesRepository`).

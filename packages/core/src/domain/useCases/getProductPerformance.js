@@ -2,8 +2,7 @@ import { NotFoundError } from '../errors/NotFoundError.js';
 import {
     calculateTrendGrowth,
     calculateBreakoutMetrics,
-    calculateDropScore,
-    winsorizeDailySales
+    calculateDropScore
 } from '../math/salesCalculations.js';
 import { calculateSuggestedPrices, parseFinancialParams } from '../math/financialCalculations.js';
 import { buildProductStatusFlags, mapProductVariation } from './shared/productMapper.js';
@@ -84,22 +83,19 @@ const aggregateProductSales = (productSales, midDateLimit) => {
     return { totalQuantitySold, recentSalesCount, oldSalesCount, salesHistoryMap };
 };
 
-const buildWinsorizedSalesHistory = (start, end, salesHistoryMap) => {
-    const dateKeys = buildUtcDateKeys(start, end);
-    const rawQuantities = dateKeys.map((dateKey) => salesHistoryMap[dateKey] || 0);
-    const cleanQuantities = winsorizeDailySales(rawQuantities);
-
-    const salesHistory = dateKeys.map((date, idx) => ({
-        date,
-        quantity: cleanQuantities[idx]
-    }));
-    const maxDailySales = cleanQuantities.length > 0 ? Math.max(...cleanQuantities) : 0;
+const buildSalesHistory = (start, end, salesHistoryMap) => {
+    let maxDailySales = 0;
+    const salesHistory = buildUtcDateKeys(start, end).map((date) => {
+        const quantity = salesHistoryMap[date] || 0;
+        if (quantity > maxDailySales) maxDailySales = quantity;
+        return { date, quantity };
+    });
 
     return { salesHistory, maxDailySales };
 };
 
 /**
- * Calcula métricas integrales de desempeño, variaciones e historial diario winsorizado para un producto.
+ * Calcula métricas integrales de desempeño, variaciones e historial diario real para un producto.
  *
  * @param {object} [params={}] - Identificador del producto, rango de fechas, país y parámetros financieros.
  * @param {object} deps - Repositorios inyectados.
@@ -143,7 +139,7 @@ export const getProductPerformance = async (
     );
 
     const totalRevenue = round2(totalQuantitySold * financial.cod.suggestedPrice);
-    const { salesHistory, maxDailySales } = buildWinsorizedSalesHistory(start, end, salesHistoryMap);
+    const { salesHistory, maxDailySales } = buildSalesHistory(start, end, salesHistoryMap);
 
     const trendGrowth = calculateTrendGrowth(recentSalesCount, oldSalesCount);
     const { isBreakout } = calculateBreakoutMetrics(

@@ -2,7 +2,7 @@
 
 ## Obtener Estadísticas de un Producto
 
-Endpoint que retorna las estadísticas detalladas de ventas para un producto específico dentro de un rango de fechas. Incluye historial diario winsorizado, cálculo de DropScore, desglose financiero COD/Prepago calculado con los 9 parámetros canónicos (o sus defaults) y stock actual.
+Endpoint que retorna las estadísticas detalladas de ventas para un producto específico dentro de un rango de fechas. Incluye historial diario real de ventas, cálculo de DropScore, desglose financiero COD/Prepago calculado con los 9 parámetros canónicos (o sus defaults) y stock actual.
 
 - **Método:** `GET`
 - **Ruta:** `/api/products/stats/:id`
@@ -46,7 +46,7 @@ Request GET /api/products/stats/:id
   │   ├─ Valida parámetros financieros estrictos (parseFinancialParams)
   │   ├─ Resuelve ventana temporal UTC (resolveEvaluationPeriod)
   │   ├─ Consulta ProductPerformanceRepository.findProductPerformance (throws NotFoundError 404 si no existe)
-  │   └─ Ejecuta funciones puras: calculateDropScore, calculateSuggestedPrices, winsorizeDailySales
+  │   └─ Ejecuta funciones puras: calculateDropScore, calculateSuggestedPrices
   │
   └─ Repository: ProductPerformanceRepository (packages/core/src/infra/repositories/ProductPerformanceRepository.js)
       └─ Consulta PostgreSQL 19 con proyección mínima + primaryImageAttribute (SPLIT_PART): Product + Stock + ProductSales en el rango UTC

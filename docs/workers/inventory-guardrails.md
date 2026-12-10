@@ -1,6 +1,6 @@
 # Algoritmos de Guardrails e Integridad de Inventario
 
-Esta guía documenta los filtros matemáticos y reglas de negocio implementadas en [`syncInventoryBatch.js`](../../packages/core/src/domain/useCases/syncInventoryBatch.js) y [`getSalesPerformance.js`](../../packages/core/src/domain/useCases/getSalesPerformance.js) para diferenciar ventas reales de ajustes manuales o pausas de proveedor en Dropi.
+Esta guía documenta los filtros matemáticos y reglas de negocio implementadas en [`syncInventoryBatch.js`](../../packages/core/src/domain/useCases/syncInventoryBatch.js) para diferenciar ventas reales de ajustes manuales o pausas de proveedor en Dropi.
 
 ---
 
@@ -46,17 +46,3 @@ Si el scraper estuvo detenido por más de 25 horas (por mantenimiento o caída d
     2. Calcula los días transcurridos ($\text{daysOffline} = \lfloor \text{hoursOffline} / 24 \rfloor$).
     3. Distribuye las ventas equitativamente entre esos días con un techo de seguridad diario (`MAX_DAILY_OFFLINE_SALES = 250`).
     4. Inserta los registros en `ProductSales` con la fecha retroactiva de cada día.
-
----
-
-## 📈 3. Suavizado Estadístico de Series Diarias: Winsorización de Tukey
-
-En `getSalesPerformance` y `getProductPerformance`, al generar las series diarias (`dailySales` y `salesHistory`) sobre `ProductSales`, se aplica [`winsorizeDailySales()`](../../packages/core/src/domain/math/salesCalculations.js):
-
-1. **Cuartiles**: Calcula percentil 25 ($Q1$) y percentil 75 ($Q3$) de las ventas diarias.
-2. **Rango Intercuartílico**: $IQR = Q3 - Q1$.
-3. **Valla Superior de Tukey**:
-   $$\text{upperFence} = \max\left(15, \, Q3 + (3 \times \max(1, IQR))\right)$$
-4. **Acotamiento Determinista**:
-    - Solo actúa sobre días donde `quantitySold > 30` (`minOutlierThreshold = 30`) **y** `quantitySold > upperFence`.
-    - Topa los valores extremos en las series diarias preservando intactos los totales de unidades, ingresos y profit.

@@ -16,11 +16,6 @@ const TARGET_GROWTH_PERCENT = 150;
 const DEFAULT_DROPSCORE_PERIOD_DAYS = 7;
 const BREAKOUT_BONUS_POINTS = 15;
 
-const MIN_WINSORIZE_SERIES_LENGTH = 4;
-const DEFAULT_MIN_OUTLIER_THRESHOLD = 30;
-const DEFAULT_IQR_MULTIPLIER = 3;
-const MIN_UPPER_FENCE = 15;
-
 const resolveFirstActivityDate = (productSales, createdAt) => {
     if (Array.isArray(productSales) && productSales.length > 0) {
         const timestamps = productSales.map((sale) => new Date(sale.saleDate || sale.createdAt).getTime());
@@ -169,37 +164,4 @@ export const calculateDropScore = ({
     }
 
     return Math.min(100, Math.max(0, Math.round(computedScore)));
-};
-
-/**
- * Aplica winsorización por valla superior de Tukey para acotar picos estadísticos aislados
- * sin distorsionar productos ganadores de alto volumen sostenido.
- *
- * @param {number[]} [dailySales=[]] - Serie diaria de unidades vendidas.
- * @param {object} [options={}] - Opciones de umbral mínimo y multiplicador IQR.
- * @returns {number[]} Serie diaria suavizada.
- */
-export const winsorizeDailySales = (dailySales = [], options = {}) => {
-    if (!Array.isArray(dailySales) || dailySales.length < MIN_WINSORIZE_SERIES_LENGTH) {
-        return Array.isArray(dailySales) ? [...dailySales] : [];
-    }
-
-    const { minOutlierThreshold = DEFAULT_MIN_OUTLIER_THRESHOLD, iqrMultiplier = DEFAULT_IQR_MULTIPLIER } =
-        options;
-
-    const values = dailySales.map((v) => Math.max(0, parseInt(v, 10) || 0));
-    const sorted = [...values].sort((a, b) => a - b);
-
-    const q1 = sorted[Math.floor(sorted.length * 0.25)];
-    const q3 = sorted[Math.floor(sorted.length * 0.75)];
-    const iqr = q3 - q1;
-
-    const upperFence = Math.max(MIN_UPPER_FENCE, q3 + iqrMultiplier * Math.max(1, iqr));
-
-    return values.map((val) => {
-        if (val > minOutlierThreshold && val > upperFence) {
-            return upperFence;
-        }
-        return val;
-    });
 };

@@ -4,8 +4,7 @@ import {
     calculatePerformanceRate,
     calculateTrendGrowth,
     calculateBreakoutMetrics,
-    calculateDropScore,
-    winsorizeDailySales
+    calculateDropScore
 } from '../../src/domain/math/salesCalculations.js';
 
 describe('Sales Calculations', () => {
@@ -147,26 +146,6 @@ describe('Sales Calculations', () => {
             const regular = calculateDropScore({ ...base, isBreakout: false });
             const breakout = calculateDropScore({ ...base, isBreakout: true });
             expect(breakout).toBe(Math.min(100, regular + 15));
-        });
-    });
-
-    describe('winsorizeDailySales', () => {
-        it('returns copy unchanged when length < 4', () => {
-            expect(winsorizeDailySales([])).toEqual([]);
-            expect(winsorizeDailySales([5])).toEqual([5]);
-            expect(winsorizeDailySales([5, 10, 15])).toEqual([5, 10, 15]);
-        });
-
-        it('preserves organic high-volume winners', () => {
-            const winner = [300, 350, 320, 290, 310, 340, 330];
-            expect(winsorizeDailySales(winner)).toEqual(winner);
-        });
-
-        it('caps isolated statistical outliers', () => {
-            const spike = [0, 0, 2, 1, 897, 0, 0];
-            const winsorized = winsorizeDailySales(spike);
-            expect(winsorized[4]).toBeLessThanOrEqual(15);
-            expect(winsorized[2]).toBe(2);
         });
     });
 });

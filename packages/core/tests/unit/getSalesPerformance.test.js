@@ -103,6 +103,49 @@ describe('getSalesPerformance useCase (Unit - In-Memory Repo)', () => {
         expect(result.rows[0].metrics.hasLowStock).toBe(true);
     });
 
+    it('preserves exact dailySales in sparse 30-day sparkline windows without capping high-volume days', async () => {
+        const now = new Date('2026-12-10T18:00:00Z');
+        const product = {
+            id: 118,
+            name: 'Pack 30 Bolsas Herméticas Reutilizables',
+            country: 'Chile',
+            image: 'bolsas.jpg',
+            sale_price: '3800.00',
+            url: 'https://dropi.cl/118',
+            Stock: { quantity: 120 }
+        };
+        const repos = createInMemoryRepos({
+            sales: [
+                {
+                    ProductId: 118,
+                    quantitySold: 30,
+                    saleDate: new Date('2026-12-08T12:00:00Z'),
+                    Product: product
+                },
+                {
+                    ProductId: 118,
+                    quantitySold: 273,
+                    saleDate: new Date('2026-12-09T12:00:00Z'),
+                    Product: product
+                },
+                {
+                    ProductId: 118,
+                    quantitySold: 77,
+                    saleDate: new Date('2026-12-10T12:00:00Z'),
+                    Product: product
+                }
+            ]
+        });
+
+        const result = await getSalesPerformance({ days: 30, sortBy: 'sales', limit: 10, now }, repos);
+
+        expect(result.rows).toHaveLength(1);
+        expect(result.rows[0].metrics.totalQuantitySold).toBe(380);
+        expect(result.rows[0].metrics.dailySales).toHaveLength(30);
+        expect(result.rows[0].metrics.dailySales.slice(0, 27)).toEqual(new Array(27).fill(0));
+        expect(result.rows[0].metrics.dailySales.slice(-3)).toEqual([30, 273, 77]);
+    });
+
     it('recalculates totalRevenue, totalProfit, performanceRate, and dropScore from financialParams', async () => {
         const product = {
             id: 101,

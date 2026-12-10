@@ -17,7 +17,7 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         expect(custom.end.toISOString()).toBe('2026-05-10T23:59:59.999Z');
     });
 
-    it('computes continuous daily history with Tukey winsorization, financial revenue, and exposes variations', async () => {
+    it('computes continuous daily history with exact ProductSales quantities, financial revenue, and exposes variations', async () => {
         const mockProduct = {
             id: 1,
             dropiId: 1001,
@@ -89,7 +89,11 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
             '2026-06-04',
             '2026-06-05'
         ]);
-        expect(result.metrics.maxDailySales).toBeLessThanOrEqual(15);
+        expect(result.salesHistory.map((d) => d.quantity)).toEqual([2, 1, 500, 2, 1]);
+        expect(result.metrics.maxDailySales).toBe(500);
+        expect(result.salesHistory.reduce((acc, d) => acc + d.quantity, 0)).toBe(
+            result.metrics.totalQuantitySold
+        );
         expect(result.metrics.hasLowStock).toBe(true);
         expect(result.metrics.isHighTicket).toBe(true);
         expect(result.metrics.totalRevenue).toBe(
@@ -106,6 +110,44 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
             'totalRevenue',
             'trendGrowthPercentage'
         ]);
+    });
+
+    it('preserves exact daily quantities in sparse 30-day breakout windows without capping to 15', async () => {
+        const mockProduct = {
+            id: 118,
+            dropiId: 11800,
+            name: 'Pack 30 Bolsas Herméticas Reutilizables',
+            country: 'Chile',
+            image: 'bolsas.jpg',
+            url: 'https://dropi.cl/118',
+            sale_price: 3800,
+            Stock: { quantity: 120 },
+            ProductVariations: [],
+            createdAt: new Date('2026-12-08T00:00:00Z'),
+            ProductSales: [
+                { quantitySold: 30, saleDate: new Date('2026-12-08T12:00:00Z') },
+                { quantitySold: 273, saleDate: new Date('2026-12-09T12:00:00Z') },
+                { quantitySold: 77, saleDate: new Date('2026-12-10T12:00:00Z') }
+            ]
+        };
+        const productPerformanceRepository = {
+            findProductPerformance: vi.fn(async () => [mockProduct])
+        };
+
+        const result = await getProductPerformance(
+            { productId: 118, country: 'Chile', now: new Date('2026-12-10T18:00:00Z') },
+            { productPerformanceRepository }
+        );
+
+        expect(result.salesHistory).toHaveLength(30);
+        expect(result.salesHistory.slice(-3)).toEqual([
+            { date: '2026-12-08', quantity: 30 },
+            { date: '2026-12-09', quantity: 273 },
+            { date: '2026-12-10', quantity: 77 }
+        ]);
+        expect(result.metrics.totalQuantitySold).toBe(380);
+        expect(result.metrics.maxDailySales).toBe(273);
+        expect(result.salesHistory.reduce((acc, d) => acc + d.quantity, 0)).toBe(380);
     });
 
     it('recalculates financialBreakdown, totalRevenue, and dropScore using custom financialParams', async () => {

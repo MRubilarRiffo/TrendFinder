@@ -10,7 +10,7 @@ Esta sección reúne las guías técnicas sobre operación en VPS, resiliencia d
 | :------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
 | ⏰ **VPS Crontab y `flock`**     | Exclusión mutua con `flock -n`, carga nativa de `.env` en Node 24 (`--env-file=.env`) y estado en `WorkerRuns`.              | [`vps-cron.md`](vps-cron.md)                                                                   |
 | 🛡️ **Resiliencia y Proxies**     | Validación fail-fast de `accounts.txt` (`<proxy>                                                                             | <token>`), túneles TCP `HttpsProxyAgent` (`keepAlive`), Round-Robin (`HTTP 429`) y reintentos. | [`resilience-proxies.md`](resilience-proxies.md) |
-| 📊 **Guardrails de Ingesta**     | Discriminación de ventas reales: _Stock Zeroing_, retiros de lote, redistribución con `WorkerRuns` y Winsorización de Tukey. | [`inventory-guardrails.md`](inventory-guardrails.md)                                           |
+| 📊 **Guardrails de Ingesta**     | Discriminación de ventas reales: _Stock Zeroing_, retiros de lote y redistribución con `WorkerRuns`.                      | [`inventory-guardrails.md`](inventory-guardrails.md)                                           |
 | 🚨 **Troubleshooting Operativo** | Matriz de incidentes frecuentes (`429`, `401`, proxies caídos, bloqueos `flock`, PostgreSQL 19) y comandos SSH.              | [`troubleshooting.md`](troubleshooting.md)                                                     |
 
 ---

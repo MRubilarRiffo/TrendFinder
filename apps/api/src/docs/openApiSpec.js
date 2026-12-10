@@ -221,7 +221,7 @@ export const openApiSpec = {
                 ],
                 responses: {
                     200: {
-                        description: 'Analítica completa del producto e historial winsorizado.',
+                        description: 'Analítica completa del producto e historial diario real de ventas.',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/ProductStatsResponse' }

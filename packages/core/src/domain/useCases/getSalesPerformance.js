@@ -1,10 +1,6 @@
 import { ValidationError } from '../errors/ValidationError.js';
 import { parseFinancialParams } from '../math/financialCalculations.js';
-import {
-    calculateBreakoutMetrics,
-    calculateTrendGrowth,
-    winsorizeDailySales
-} from '../math/salesCalculations.js';
+import { calculateBreakoutMetrics, calculateTrendGrowth } from '../math/salesCalculations.js';
 import { buildSalesPerformanceRow } from './shared/productMapper.js';
 import { MS_PER_DAY, buildUtcDateKeys, toUtcEndOfDay, toUtcStartOfDay } from './shared/utcDate.js';
 import {
@@ -199,8 +195,7 @@ export const getSalesPerformance = async (
 
         for (const row of pagedRows) {
             const productDailyMap = sparklineMap.get(row.product.id) || {};
-            const rawDailySales = dateKeys.map((day) => productDailyMap[day] || 0);
-            row.metrics.dailySales = winsorizeDailySales(rawDailySales);
+            row.metrics.dailySales = dateKeys.map((day) => productDailyMap[day] || 0);
         }
     }
 

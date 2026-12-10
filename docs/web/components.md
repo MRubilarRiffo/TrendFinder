@@ -100,4 +100,4 @@ Ubicado en `web/src/components/domain/ProductSearch/`.
 ### 3.4 Gráfica Unificada de Tendencias: `LineChart`
 Ubicada en `web/src/components/domain/LineChart/` (`LineChart.jsx`, `LineChart.module.css`, `chartUtils.js`):
 - Admite una serie simple (`data`), múltiples series comparativas (`series` con soporte `color`, `dashed`, `fill`, `isCurrency`), modo compacto (`sparkline`), altura configurable (`42px` sparkline, `200px` estándar, `280px` detalle) y formateador de valores personalizado.
-- Genera IDs únicos de `<linearGradient>` mediante `useId()`, muestra tooltip flotante Soft-UI con sombras `--shadow-floating`, soporta navegación por teclado (`ArrowLeft`, `ArrowRight`, `Escape`) y formatea fechas `DD/MM` sobre la serie diaria winsorizada (Tukey) entregada por el backend.
+- Genera IDs únicos de `<linearGradient>` mediante `useId()`, muestra tooltip flotante Soft-UI con sombras `--shadow-floating`, soporta navegación por teclado (`ArrowLeft`, `ArrowRight`, `Escape`) y formatea fechas `DD/MM` sobre la serie diaria real entregada por el backend.

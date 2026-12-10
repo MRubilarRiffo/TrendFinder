@@ -100,7 +100,7 @@ const api = axios.create({
 3. **`getLatestProducts(options = {})`**:
    - Consulta `GET /api/products/latest` para obtener las incorporaciones más recientes del catálogo (proyección mínima sin parámetros financieros).
 4. **`getProductStats(productId, startDate, endDate, country, financialParams = null, options = {})`**:
-   - Consulta `GET /api/products/stats/:id` con historial diario winsorizado, DropScore y desglose COD/Prepago.
+   - Consulta `GET /api/products/stats/:id` con historial diario real de ventas, DropScore y desglose COD/Prepago.
 5. **`searchProducts(query, { country, page, limit, sortBy, financialParams, signal } = {})`**:
    - Consulta `GET /api/products/search` con paginación tradicional por página, recálculo financiero opcional y cancelación mediante `AbortSignal`.
 

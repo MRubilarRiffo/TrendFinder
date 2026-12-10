@@ -101,17 +101,9 @@ $$\text{suggestedPrice}_{\text{cod}} = \text{costPrice} + \text{shippingCostCod}
 
 ---
 
-## 5. Tratamiento Estadístico de Picos y Winsorización (`winsorizeDailySales`)
+## 5. Series Diarias y Fuente Única de Verdad (`ProductSales`)
 
-Para evitar que picos aislados de ventas o anomalías históricas distorsionen las sparklines, gráficos de evolución temporal y métricas de escala visual en el frontend:
+Las series diarias de ventas (`dailySales` en `getSalesPerformance.js` y `salesHistory` / `maxDailySales` en `getProductPerformance.js`) reflejan **directamente los valores reales** agregados desde `ProductSales`, garantizando consistencia matemática exacta (`sum(salesHistory) === totalQuantitySold`).
 
-- **Algoritmo de Winsorización (Valla Superior de Tukey)**:
-    - Sobre la serie temporal de ventas diarias, se ordenan los valores y se calculan el percentil 25 ($Q1$) y el percentil 75 ($Q3$).
-    - Se obtiene el rango intercuartílico ($IQR = Q3 - Q1$).
-    - La cota superior de corte (valla de Tukey para valores extremos severos) se define como:
-      $$\text{upperFence} = Q3 + (3 \times IQR)$$
-    - Con un umbral mínimo de seguridad ($\ge 10$) para no truncar variaciones naturales en productos de baja rotación.
-- **Topado Determinista**:
-    - Todo valor diario que exceda $\text{upperFence}$ es acotado al valor del límite superior: `Math.min(val, upperFence)`.
-    - Es una función 100% pura en `packages/core/src/domain/math/salesCalculations.js` que no altera la suma total acumulada si no se requiere, pero suaviza la serie gráfica entregada al cliente HTTP.
-- **Aplicación**: Integrada tanto en `getSalesPerformance.js` (generación de sparklines para `days` en `[1, 7, 15, 30]` y rangos personalizados sobre `ProductSales`) como en `getProductPerformance.js` (historial diario para gráficos de detalle y `maxDailySales`).
+- La prevención y filtrado de anomalías de inventario (vaciado de stock, retiros en lote y redistribución offline) vive exclusivamente en la capa de ingesta (`packages/core/src/domain/useCases/syncInventoryBatch.js`), donde existe contexto operativo (`previousStock`, `newStock`, `hoursOffline`, `WorkerRuns`).
+- **PROHIBIDO** aplicar recorte o suavizado estadístico en tiempo de lectura/consulta sobre `dailySales` o `salesHistory`.
