@@ -1,17 +1,7 @@
-import { startTransition, useEffect, useId, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-    FiArrowRight,
-    FiCalendar,
-    FiClock,
-    FiCreditCard,
-    FiEye,
-    FiTrendingUp,
-    FiTruck
-} from 'react-icons/fi';
+import { FiArrowRight, FiClock, FiCreditCard, FiEye, FiTrendingUp, FiTruck } from 'react-icons/fi';
 import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
-import CustomButton from '../../components/ui/CustomButton/CustomButton.jsx';
-import CustomInput from '../../components/ui/CustomInput/CustomInput.jsx';
 import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
 import DataTable from '../../components/ui/DataTable/DataTable.jsx';
 import ProductImage from '../../components/ui/ProductImage/ProductImage.jsx';
@@ -19,20 +9,12 @@ import SkeletonLoader from '../../components/ui/SkeletonLoader/SkeletonLoader.js
 import StatusBadge from '../../components/ui/StatusBadge/StatusBadge.jsx';
 import FinancialInputsPanel from '../../components/domain/FinancialInputsPanel/FinancialInputsPanel.jsx';
 import LineChart from '../../components/domain/LineChart/LineChart.jsx';
+import PeriodFilter from '../../components/domain/PeriodFilter/PeriodFilter.jsx';
+import ProductCard from '../../components/domain/ProductCard/ProductCard.jsx';
 import ProductSearch from '../../components/domain/ProductSearch/ProductSearch.jsx';
 import SmartBadges from '../../components/domain/SmartBadges/SmartBadges.jsx';
 import { getLatestProducts, getTrendingProducts } from '../../services/trendFinder.js';
 import styles from './Home.module.css';
-
-const CUSTOM_PERIOD = 'custom';
-
-const PERIOD_OPTIONS = [
-    { value: '1', label: 'Último Día' },
-    { value: '7', label: 'Últimos 7 Días' },
-    { value: '15', label: 'Últimos 15 Días' },
-    { value: '30', label: 'Últimos 30 Días' },
-    { value: CUSTOM_PERIOD, label: 'Rango personalizado' }
-];
 
 const SORT_OPTIONS = [
     { value: 'profit', label: 'Ordenar por: Ganancia' },
@@ -72,14 +54,11 @@ function Home() {
     const [loadingLatest, setLoadingLatest] = useState(true);
     const [loadingTrending, setLoadingTrending] = useState(true);
 
-    const startDateId = useId();
-    const endDateId = useId();
-
-    const [period, setPeriod] = useState('7');
-    const [draftStartDate, setDraftStartDate] = useState('');
-    const [draftEndDate, setDraftEndDate] = useState('');
-    const [appliedRange, setAppliedRange] = useState(null);
-    const [dateRangeError, setDateRangeError] = useState('');
+    const [periodQuery, setPeriodQuery] = useState({
+        days: 7,
+        startDate: null,
+        endDate: null
+    });
     const [sortBy, setSortBy] = useState('profit');
     const [cursor, setCursor] = useState(null);
     const [pagination, setPagination] = useState({ prevCursor: null, nextCursor: null });
@@ -116,18 +95,14 @@ function Home() {
     }, []);
 
     useEffect(() => {
-        if (period === CUSTOM_PERIOD && !appliedRange) {
-            return undefined;
-        }
-
         const controller = new AbortController();
 
         const fetchTrending = async () => {
             setLoadingTrending(true);
             try {
-                const isCustomRange = period === CUSTOM_PERIOD && appliedRange;
+                const isCustomRange = Boolean(periodQuery.startDate && periodQuery.endDate);
                 const trendingData = await getTrendingProducts(
-                    isCustomRange ? null : Number(period),
+                    isCustomRange ? null : periodQuery.days,
                     null,
                     sortBy,
                     cursor,
@@ -135,8 +110,8 @@ function Home() {
                     {
                         ...(isCustomRange
                             ? {
-                                  startDate: appliedRange.startDate,
-                                  endDate: appliedRange.endDate
+                                  startDate: periodQuery.startDate,
+                                  endDate: periodQuery.endDate
                               }
                             : {}),
                         signal: controller.signal
@@ -159,7 +134,7 @@ function Home() {
 
         fetchTrending();
         return () => controller.abort();
-    }, [period, appliedRange, sortBy, cursor, financialParams]);
+    }, [periodQuery, sortBy, cursor, financialParams]);
 
     const handleApplyFinancialParams = (newParams) => {
         startTransition(() => {
@@ -176,38 +151,9 @@ function Home() {
         });
     };
 
-    const handlePeriodChange = (event) => {
-        const nextPeriod = event.target.value;
-        setDateRangeError('');
+    const handlePeriodChange = (nextPeriodQuery) => {
         startTransition(() => {
-            setPeriod(nextPeriod);
-            if (nextPeriod === CUSTOM_PERIOD) {
-                setAppliedRange(null);
-            } else {
-                setDraftStartDate('');
-                setDraftEndDate('');
-                setAppliedRange(null);
-                setCursor(null);
-            }
-        });
-    };
-
-    const handleApplyCustomRange = (event) => {
-        event.preventDefault();
-
-        if (!draftStartDate || !draftEndDate) {
-            setDateRangeError('Selecciona fecha de inicio y fecha de fin.');
-            return;
-        }
-
-        if (draftStartDate > draftEndDate) {
-            setDateRangeError('La fecha de inicio debe ser menor o igual a la fecha de fin.');
-            return;
-        }
-
-        setDateRangeError('');
-        startTransition(() => {
-            setAppliedRange({ startDate: draftStartDate, endDate: draftEndDate });
+            setPeriodQuery(nextPeriodQuery);
             setCursor(null);
         });
     };
@@ -421,13 +367,7 @@ function Home() {
     const tableControls = (
         <div className={styles.controlsContainer}>
             <div className={styles.controlsRow}>
-                <CustomSelect
-                    aria-label="Periodo de tendencia"
-                    value={period}
-                    onChange={handlePeriodChange}
-                    options={PERIOD_OPTIONS}
-                    className={styles.controlSelect}
-                />
+                <PeriodFilter onChange={handlePeriodChange} selectAriaLabel="Periodo de tendencia" />
                 <CustomSelect
                     aria-label="Ordenar por criterio"
                     value={sortBy}
@@ -436,56 +376,6 @@ function Home() {
                     className={styles.controlSelect}
                 />
             </div>
-
-            {period === CUSTOM_PERIOD && (
-                <form
-                    className={styles.customRangeForm}
-                    onSubmit={handleApplyCustomRange}
-                    noValidate
-                    aria-label="Filtro por rango de fechas personalizado"
-                >
-                    <div className={styles.customRangeInputs}>
-                        <CustomInput
-                            id={startDateId}
-                            label="Fecha inicio"
-                            type="date"
-                            value={draftStartDate}
-                            max={draftEndDate || undefined}
-                            onChange={(event) => {
-                                setDraftStartDate(event.target.value);
-                                if (dateRangeError) setDateRangeError('');
-                            }}
-                            className={styles.dateInputField}
-                        />
-                        <CustomInput
-                            id={endDateId}
-                            label="Fecha fin"
-                            type="date"
-                            value={draftEndDate}
-                            min={draftStartDate || undefined}
-                            onChange={(event) => {
-                                setDraftEndDate(event.target.value);
-                                if (dateRangeError) setDateRangeError('');
-                            }}
-                            className={styles.dateInputField}
-                        />
-                        <CustomButton
-                            type="submit"
-                            variant="primary"
-                            size="sm"
-                            className={styles.applyRangeBtn}
-                        >
-                            <FiCalendar aria-hidden="true" />
-                            Aplicar rango
-                        </CustomButton>
-                    </div>
-                    {dateRangeError && (
-                        <p role="alert" className={styles.dateRangeError}>
-                            {dateRangeError}
-                        </p>
-                    )}
-                </form>
-            )}
         </div>
     );
 
@@ -537,42 +427,12 @@ function Home() {
                         <div className={styles.carouselContainer}>
                             <div className={styles.carouselTrack}>
                                 {latestProducts.map((product, index) => (
-                                    <Link
-                                        to={`/product/${product.productId}`}
+                                    <ProductCard
                                         key={product.productId || index}
-                                        className={styles.card}
-                                    >
-                                        <div className={styles.cardImageWrapper}>
-                                            <ProductImage
-                                                src={product.image}
-                                                alt={product.name || 'Producto'}
-                                                size="md"
-                                            />
-                                        </div>
-                                        <div className={styles.cardContent}>
-                                            <div className={styles.cardHeader}>
-                                                <h3 className={styles.cardTitle}>
-                                                    {product.name || 'Producto Sin Nombre'}
-                                                </h3>
-                                                {product.country && (
-                                                    <StatusBadge
-                                                        status="neutral"
-                                                        label={product.country}
-                                                        className={styles.cardCountryBadge}
-                                                    />
-                                                )}
-                                            </div>
-                                            <div className={styles.cardFooter}>
-                                                <p className={styles.cardPrice}>{product.price}</p>
-                                                {product.stock > 0 && (
-                                                    <StatusBadge
-                                                        status="success"
-                                                        label={`Stock: ${product.stock}`}
-                                                    />
-                                                )}
-                                            </div>
-                                        </div>
-                                    </Link>
+                                        product={product}
+                                        variant="compact"
+                                        className={styles.carouselCard}
+                                    />
                                 ))}
                                 {latestProducts.length === 0 && (
                                     <p className={styles.emptyText}>No hay productos recientes.</p>

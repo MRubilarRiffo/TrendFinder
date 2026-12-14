@@ -17,17 +17,22 @@ Este archivo define las reglas arquitectónicas, fronteras hexagonales y estánd
 ## 🏛️ Arquitectura Hexagonal y Fronteras Estrictas
 
 ```text
-packages/core/src/
-├── domain/                            # NÚCLEO PURO (0 dependencias de frameworks o I/O, sin index.js)
-│   ├── errors/                        # DomainError, ValidationError (400), NotFoundError (404)
-│   ├── math/                          # salesCalculations (DropScore, calculatePerformanceRate), financialCalculations (FINANCIAL_PARAM_KEYS, DEFAULT_FINANCIAL_PARAMS, parseFinancialParams), formatPrice
-│   └── useCases/                      # Casos de uso (incl. getFinancialDefaults.js) y shared/ (utcDate, validators, dropiNormalization, productMapper)
-└── infra/                             # DRIVEN ADAPTERS (Sequelize v6 + PostgreSQL 19, sin index.js)
-    ├── config/dbConfig.js             # loadDbConfig() con fail-fast en todos los entornos
-    ├── database.js                    # createDatabase() con registro explícito de modelos y asociaciones
-    ├── models/                        # Product, ProductVariation, Stock, Category, ProductSale, WorkerRun
-    ├── repositories/                  # Adaptadores SQL con proyección mínima + sqlProjections.js + createRepositories.js
-    └── seeders/                       # seedDatabase() y runSeed.js (carga masiva por lotes)
+packages/core/
+├── .sequelizerc                       # Rutas de config y migrations para sequelize-cli
+└── src/
+    ├── domain/                        # NÚCLEO PURO (0 dependencias de frameworks o I/O, sin index.js)
+    │   ├── errors/                    # DomainError, ValidationError (400), NotFoundError (404)
+    │   ├── math/                      # salesCalculations, financialCalculations, formatPrice
+    │   └── useCases/                  # Casos de uso (incl. getFinancialDefaults, getSellers, getSellerDetails, getSellerProducts, searchProducts por cursor) y shared/ (utcDate, dateWindow, validators, dropiNormalization, productMapper)
+    └── infra/                         # DRIVEN ADAPTERS (Sequelize v6 + PostgreSQL 19, sin index.js)
+        ├── config/
+        │   ├── dbConfig.js            # loadDbConfig() con fail-fast en todos los entornos
+        │   └── sequelizeCliConfig.cjs # Configuración CJS fail-fast para sequelize-cli
+        ├── migrations/                # Migraciones versionadas sequelize-cli (.cjs)
+        ├── database.js                # createDatabase() con registro explícito de 7 modelos y asociaciones
+        ├── models/                    # Product, Seller, ProductVariation, Stock, Category, ProductSale, WorkerRun
+        ├── repositories/              # Adaptadores SQL con proyección mínima + sqlProjections.js + sqlSearch.js + SellerRepository.js + createRepositories.js
+        └── seeders/                   # seedDatabase() y runSeed.js (carga masiva por lotes con vendedores sintéticos)
 ```
 
 ### Reglas Inquebrantables de `src/domain/`
@@ -36,30 +41,39 @@ Verificadas automáticamente por `tests/unit/domainPurity.test.js`:
 2. **Sin CommonJS ni Barrels `index.js`**: **PROHIBIDO** usar `require()` o archivos `index.js` bajo `src/`. Todo el código usa `import`/`export` ESM con extensiones `.js` explícitas.
 3. **Sin Transporte HTTP ni Cursores Base64**:
    - Los casos de uso reciben objetos limpios y dependencias inyectadas (repositorios), y retornan DTOs de dominio o lanzan `DomainError` / `ValidationError` / `NotFoundError`.
-   - La codificación/decodificación Base64 de cursores pertenece exclusivamente a la capa HTTP (`apps/api`).
-4. **Única Fuente de Verdad en `getSalesPerformance`**:
-   - Tanto los periodos estándar (`VALID_SALES_PERIODS = [1, 7, 15, 30]`) como los rangos personalizados (`startDate`, `endDate`) leen **únicamente** desde `SalesRepository` (`ProductSales`), agregando en PostgreSQL.
+   - `validators.js` valida cursores ya decodificados mediante `validateDecodedCursor(cursor, { allowStringValue })` (admitiendo strings acotados de `1..255` caracteres para ordenamientos alfabéticos como `name_asc`/`name_desc`). La codificación/decodificación Base64 pertenece exclusivamente a la capa HTTP (`apps/api`).
+4. **Única Fuente de Verdad en `ProductSales` y Ventana Temporal Compartida (`dateWindow.js`)**:
+   - `shared/dateWindow.js` centraliza `VALID_SALES_PERIODS = [1, 7, 15, 30]` y `resolveSalesWindow`, reutilizado por `getSalesPerformance`, `getSellers` y `getSellerDetails`.
+   - Tanto los periodos estándar como los rangos personalizados (`startDate`, `endDate`) leen **únicamente** desde `SalesRepository` y `SellerRepository` (`ProductSales`), agregando en PostgreSQL.
    - `SalesSnapshots` fue eliminado por completo.
 5. **Parámetros Financieros Canónicos y Validación Estricta**:
    - `financialCalculations.js` exporta las 9 claves canónicas `FINANCIAL_PARAM_KEYS` y `DEFAULT_FINANCIAL_PARAMS` congelado (`Object.freeze`).
    - `Product` no almacena precios sugeridos de Dropi: todos los precios sugeridos, `totalRevenue`, `totalProfit`, `performanceRate` y `DropScore` se calculan exclusivamente desde `Product.sale_price` (costo) + `financialParams`.
    - `parseFinancialParams` rechaza con `ValidationError` valores no numéricos, con caracteres residuales, no finitos, negativos, `commissionPctPrepaid >= 1` o `deliveryRatePctCod <= 0 || deliveryRatePctCod > 1`.
    - `getFinancialDefaults.js` expone `{ ...DEFAULT_FINANCIAL_PARAMS }` como única fuente de verdad.
-6. **Variaciones Obligatorias y Categorías Reales de Dropi**:
+   - `getSellerProducts.js` (`mapSellerProduct`) entrega una proyección mínima pura de catálogo con categorías y **no** acepta ni calcula `financialParams`.
+6. **Vendedores (`Seller`), Variaciones Obligatorias y Categorías Reales de Dropi**:
+   - `dropiNormalization.js` extrae el vendedor real desde `rawProduct.user` (`extractDropiSeller`, tomando `user.id` y nunca `category_user.user_id`) y genera `buildSellerFingerprint` para detectar cambios de metadatos sin upserts redundantes.
    - Todo producto tiene siempre `>= 1` `ProductVariation` (simple o variable). `Product.sale_price` guarda el mínimo precio de venta positivo entre variaciones y `Stock.quantity` la suma de stock sin doble conteo de `warehouse_product`.
    - Categorías reales de Dropi sincronizadas en BD; `'Otros'` se usa únicamente cuando Dropi no envía categorías.
-7. **Sin Candados ni Estado en Disco**:
+7. **Búsqueda y Listados 100% por Cursor (Cero `page` / `offset`)**:
+   - `searchProducts.js`, `getSellers.js` y `getSellerProducts.js` operan exclusivamente por paginación keyset/cursor (`LIMIT limit + 1`, `hasMore`, `isPrev`). No existe paginación por número de página (`page`/`offset`/`totalMatches`/`totalPages`).
+8. **Sin Candados ni Estado en Disco**:
    - **PROHIBIDO** referenciar `lockManager`, archivos `*.lock` o `bot_state.json`.
-   - `syncInventoryBatch` acepta `lastFinishedRun` pre-cargado o consulta `WorkerRunRepository.getLastFinishedRun(workerName)` para redistribución retroactiva.
+   - `syncInventoryBatch` acepta `lastFinishedRun` pre-cargado o consulta `WorkerRunRepository.getLastFinishedRun(workerName)` para redistribución retroactiva, y `sellerIdCache` para evitar `Seller.bulkCreate` repetidos entre lotes.
 
 ### Reglas de `src/infra/`
-1. **Fail-Fast en `loadDbConfig` (Única Verdad PostgreSQL 19)**:
-   - Exige `DB_HOST`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` (y valida `DB_PORT`, defecto `5432`, más `DB_SSL` opcional) en todos los entornos.
-2. **Registro Explícito de Modelos (`createDatabase`)**:
-   - Registra explícitamente `Product` (con índice único compuesto `['dropiId', 'country']` y `url: TEXT`), `ProductVariation` (`attributes: JSONB`), `Stock`, `Category` (`name: unique`), `ProductSale` (índices en `saleDate` y `['ProductId', 'saleDate']`) y `WorkerRun`.
+1. **Fail-Fast en `loadDbConfig` y `sequelizeCliConfig.cjs` (Única Verdad PostgreSQL 19)**:
+   - Exigen `DB_HOST`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` (y validan `DB_PORT`, defecto `5432`, más `DB_SSL` opcional) en todos los entornos.
+   - Las migraciones de esquema se gestionan con `sequelize-cli` (`npm.cmd run migrate`, `migrate:undo`, `migrate:status` usando `--env-file-if-exists=../../.env`, sin `dotenv`).
+2. **Registro Explícito de los 7 Modelos (`createDatabase`)**:
+   - Registra explícitamente `Product` (índice único compuesto `['dropiId', 'country']`, `url: TEXT`, FK nullable `SellerId` con índice), `Seller` (índice único compuesto `['dropiId', 'country']` e índices en `country`, `badge`, `name`), `ProductVariation` (`attributes: JSONB`), `Stock`, `Category` (`name: unique`), `ProductSale` (índices en `saleDate` y `['ProductId', 'saleDate']`) y `WorkerRun` (más tabla pivote `ProductCategory`).
 3. **Repositorios, Proyecciones Mínimas y Operaciones por Lotes**:
    - Todos los repositorios de lectura seleccionan columnas mínimas y extraen la primera imagen vía `primaryImageAttribute(this.sequelize, 'Product')`.
-   - `InventoryRepository` ejecuta todas las mutaciones de sincronización en operaciones por lotes dentro de transacciones (cero N+1).
+   - `sqlSearch.js` centraliza `extractSearchTokens` y `buildKeysetClause` para `ProductSearchRepository` y `SellerRepository`.
+   - `SellerRepository` utiliza dos CTEs independientes (`catalog_stats` y `sales_stats`) para evitar fan-out entre `Stocks` (1:1) y `ProductSales` (1:N), y carga `Categories` por lote en `findSellerProducts`.
+   - `ProductPerformanceRepository` incluye `Seller` (opcional, `required: false`) junto con `Stock`, `ProductVariation` y `ProductSale`.
+   - `InventoryRepository` ejecuta todas las mutaciones de sincronización en operaciones por lotes dentro de transacciones (incluyendo `ensureSellers`, `conflictAttributes: ['dropiId', 'country']`, cero N+1).
 
 ---
 
@@ -68,17 +82,18 @@ Verificadas automáticamente por `tests/unit/domainPurity.test.js`:
 - **`@trendfinder/core/domain/*`** (`./src/domain/*`):
   - Errores: `domain/errors/DomainError.js`, `domain/errors/ValidationError.js`, `domain/errors/NotFoundError.js`
   - Matemáticas: `domain/math/salesCalculations.js`, `domain/math/financialCalculations.js`, `domain/math/formatPrice.js`
-  - Casos de uso: `domain/useCases/getFinancialDefaults.js`, `domain/useCases/getSalesPerformance.js`, `domain/useCases/getProductPerformance.js`, `domain/useCases/getLatestProducts.js`, `domain/useCases/searchProducts.js`, `domain/useCases/syncInventoryBatch.js`
-  - Utilidades compartidas: `domain/useCases/shared/utcDate.js`, `domain/useCases/shared/validators.js`, `domain/useCases/shared/dropiNormalization.js`, `domain/useCases/shared/productMapper.js`
+  - Casos de uso: `domain/useCases/getFinancialDefaults.js`, `domain/useCases/getSalesPerformance.js`, `domain/useCases/getProductPerformance.js`, `domain/useCases/getLatestProducts.js`, `domain/useCases/searchProducts.js`, `domain/useCases/getSellers.js`, `domain/useCases/getSellerDetails.js`, `domain/useCases/getSellerProducts.js`, `domain/useCases/syncInventoryBatch.js`
+  - Utilidades compartidas: `domain/useCases/shared/utcDate.js`, `domain/useCases/shared/dateWindow.js`, `domain/useCases/shared/validators.js`, `domain/useCases/shared/dropiNormalization.js`, `domain/useCases/shared/productMapper.js`
 - **`@trendfinder/core/infra/*`** (`./src/infra/*`):
-  - Configuración y BD: `infra/config/dbConfig.js`, `infra/database.js`
-  - Modelos: `infra/models/Product.js`, `infra/models/ProductVariation.js`, `infra/models/Stock.js`, `infra/models/Category.js`, `infra/models/ProductSale.js`, `infra/models/WorkerRun.js`
-  - Repositorios y fábrica: `infra/repositories/sqlProjections.js`, `infra/repositories/createRepositories.js`, `infra/repositories/SalesRepository.js`, `infra/repositories/ProductPerformanceRepository.js`, `infra/repositories/ProductCatalogueRepository.js`, `infra/repositories/ProductSearchRepository.js`, `infra/repositories/InventoryRepository.js`, `infra/repositories/WorkerRunRepository.js`
+  - Configuración, BD y migraciones: `infra/config/dbConfig.js`, `infra/config/sequelizeCliConfig.cjs`, `infra/database.js`, `infra/migrations/*.cjs`
+  - Modelos: `infra/models/Product.js`, `infra/models/Seller.js`, `infra/models/ProductVariation.js`, `infra/models/Stock.js`, `infra/models/Category.js`, `infra/models/ProductSale.js`, `infra/models/WorkerRun.js`
+  - Repositorios y fábrica: `infra/repositories/sqlProjections.js`, `infra/repositories/sqlSearch.js`, `infra/repositories/createRepositories.js`, `infra/repositories/SalesRepository.js`, `infra/repositories/ProductPerformanceRepository.js`, `infra/repositories/ProductCatalogueRepository.js`, `infra/repositories/ProductSearchRepository.js`, `infra/repositories/SellerRepository.js`, `infra/repositories/InventoryRepository.js`, `infra/repositories/WorkerRunRepository.js`
   - Seeders: `infra/seeders/seedDatabase.js`, `infra/seeders/runSeed.js`
 
 ---
 
-## 🧪 Verificación
+## 🧪 Verificación y Migraciones
 
-- Windows PowerShell: `npm.cmd run test:core`
-- Linux / macOS: `npm run test:core`
+- Tests Windows PowerShell: `npm.cmd run test:core`
+- Tests Linux / macOS: `npm run test:core`
+- Migraciones (`sequelize-cli`): `npm.cmd run migrate`, `npm.cmd run migrate:undo`, `npm.cmd --workspace=@trendfinder/core run migrate:status`

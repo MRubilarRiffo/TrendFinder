@@ -164,6 +164,14 @@ export async function setupMockApi(page) {
                     country: 'Colombia',
                     image: 'https://via.placeholder.com/200',
                     url: 'https://dropi.co/products/e2e-1',
+                    seller: {
+                        id: 12,
+                        dropiId: 2563,
+                        name: 'Importadora Glopi',
+                        storeName: 'glopi.cl',
+                        badge: 'PREMIUM',
+                        planName: 'SUPPLIER PREMIUM'
+                    },
                     stock: 120,
                     price: '$ 45.000',
                     ...pricing,
@@ -199,8 +207,22 @@ export async function setupMockApi(page) {
 
     await page.route('**/api/products/search*', async (route) => {
         const url = new URL(route.request().url());
+        if (url.searchParams.get('page') !== null) {
+            await route.fulfill({
+                status: 400,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: false,
+                    error: 'El parámetro "page" fue eliminado. Utiliza paginación por "cursor".'
+                })
+            });
+            return;
+        }
+
         const query = url.searchParams.get('q') || '';
         const country = url.searchParams.get('country') || 'Colombia';
+        const cursor = url.searchParams.get('cursor');
+        const limit = Number(url.searchParams.get('limit')) || 12;
         const pricing = computeDynamicPricing(30000, url.searchParams, {
             suggestedPriceCod: '$ 65.000',
             unitProfitCod: '$ 18.000',
@@ -213,9 +235,10 @@ export async function setupMockApi(page) {
             contentType: 'application/json',
             body: JSON.stringify({
                 success: true,
+                query,
                 data: [
                     {
-                        productId: 'e2e-search-1',
+                        productId: cursor ? 'e2e-search-2' : 'e2e-search-1',
                         name: `Producto E2E ${query}`,
                         country,
                         image: 'https://via.placeholder.com/200',
@@ -225,10 +248,170 @@ export async function setupMockApi(page) {
                     }
                 ],
                 pagination: {
-                    totalMatches: 1,
-                    totalPages: 1,
-                    hasNextPage: false,
-                    hasPrevPage: false
+                    nextCursor: null,
+                    prevCursor: cursor ? 'e2e-search-prev' : null,
+                    hasMore: false,
+                    limit
+                }
+            })
+        });
+    });
+
+    const sellersCatalog = [
+        {
+            id: 12,
+            dropiId: 2563,
+            country: 'Chile',
+            name: 'Importadora Glopi',
+            storeName: 'glopi.cl',
+            badge: 'PREMIUM',
+            planName: 'SUPPLIER PREMIUM',
+            productCount: 24,
+            totalStock: 1450,
+            totalUnitsSold: 380
+        },
+        {
+            id: 18,
+            dropiId: 4102,
+            country: 'Colombia',
+            name: 'Comercializadora Andes',
+            storeName: 'andesdirect.co',
+            badge: 'VERIFICADO',
+            planName: 'SUPPLIER PRO',
+            productCount: 15,
+            totalStock: 820,
+            totalUnitsSold: 210
+        }
+    ];
+
+    const sellerProductsCatalog = [
+        {
+            productId: 'e2e-prod-1',
+            name: 'Depiladora Láser E2E',
+            country: 'Chile',
+            image: 'https://via.placeholder.com/200',
+            price: '$ 45.000',
+            stock: 120,
+            categories: ['Belleza', 'Cuidado Personal']
+        },
+        {
+            productId: 'e2e-prod-2',
+            name: 'Reloj Deportivo E2E',
+            country: 'Chile',
+            image: 'https://via.placeholder.com/200',
+            price: '$ 18.990',
+            stock: 42,
+            categories: ['Tecnología']
+        }
+    ];
+
+    await page.route(/\/api\/sellers(\?.*)?$/, async (route) => {
+        const url = new URL(route.request().url());
+        const country = url.searchParams.get('country');
+        const badge = url.searchParams.get('badge');
+        const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+        const sortBy = url.searchParams.get('sortBy') || 'sales_desc';
+        const cursor = url.searchParams.get('cursor');
+        const startDate = url.searchParams.get('startDate');
+        const endDate = url.searchParams.get('endDate');
+        const daysParam = url.searchParams.get('days');
+        const limit = Number(url.searchParams.get('limit')) || 10;
+
+        let filtered = [...sellersCatalog];
+        if (country) {
+            filtered = filtered.filter((seller) => seller.country === country);
+        }
+        if (badge) {
+            filtered = filtered.filter((seller) => seller.badge === badge);
+        }
+        if (q) {
+            filtered = filtered.filter(
+                (seller) =>
+                    seller.name.toLowerCase().includes(q) ||
+                    (seller.storeName && seller.storeName.toLowerCase().includes(q)) ||
+                    String(seller.dropiId) === q
+            );
+        }
+
+        if (sortBy === 'products_desc') {
+            filtered.sort((a, b) => b.productCount - a.productCount);
+        } else if (sortBy === 'stock_desc') {
+            filtered.sort((a, b) => b.totalStock - a.totalStock);
+        } else if (sortBy === 'name_asc') {
+            filtered.sort((a, b) => a.name.localeCompare(b.name));
+        } else {
+            filtered.sort((a, b) => b.totalUnitsSold - a.totalUnitsSold);
+        }
+
+        const isSecondCursor = cursor === 'e2e-sellers-next';
+        const hasFilters = Boolean(country || badge || q);
+        const pageItems = hasFilters ? filtered : isSecondCursor ? [sellersCatalog[1]] : [sellersCatalog[0]];
+
+        const pagination = hasFilters
+            ? { nextCursor: null, prevCursor: null, hasMore: false, limit }
+            : isSecondCursor
+              ? { nextCursor: null, prevCursor: 'e2e-sellers-prev', hasMore: false, limit }
+              : { nextCursor: 'e2e-sellers-next', prevCursor: null, hasMore: true, limit };
+
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                success: true,
+                ...(startDate && endDate
+                    ? { periodDays: null, startDate, endDate }
+                    : { periodDays: Number(daysParam) || 7 }),
+                pagination,
+                data: pageItems
+            })
+        });
+    });
+
+    await page.route(/\/api\/sellers\/[^/]+\/products(\?.*)?$/, async (route) => {
+        const url = new URL(route.request().url());
+        const cursor = url.searchParams.get('cursor');
+        const limit = Number(url.searchParams.get('limit')) || 12;
+        const isSecondPage = cursor === 'e2e-seller-products-next';
+
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                success: true,
+                sellerId: 12,
+                pagination: {
+                    nextCursor: isSecondPage ? null : 'e2e-seller-products-next',
+                    prevCursor: isSecondPage ? 'e2e-seller-products-prev' : null,
+                    hasMore: !isSecondPage,
+                    limit
+                },
+                data: isSecondPage ? [sellerProductsCatalog[1]] : [sellerProductsCatalog[0]]
+            })
+        });
+    });
+
+    await page.route(/\/api\/sellers\/[^/?]+(\?.*)?$/, async (route) => {
+        const url = new URL(route.request().url());
+        const idMatch = url.pathname.match(/\/api\/sellers\/([^/]+)$/);
+        const sellerId = Number(idMatch?.[1]) || 12;
+        const startDate = url.searchParams.get('startDate');
+        const endDate = url.searchParams.get('endDate');
+        const daysParam = url.searchParams.get('days');
+        const baseSeller = sellersCatalog.find((item) => item.id === sellerId) || sellersCatalog[0];
+        const totalUnitsSold =
+            startDate && endDate ? 512 : Number(daysParam) === 30 ? 890 : baseSeller.totalUnitsSold;
+
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                success: true,
+                ...(startDate && endDate
+                    ? { periodDays: null, startDate, endDate }
+                    : { periodDays: Number(daysParam) || 7 }),
+                data: {
+                    ...baseSeller,
+                    totalUnitsSold
                 }
             })
         });

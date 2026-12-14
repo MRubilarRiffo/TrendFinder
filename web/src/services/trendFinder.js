@@ -152,21 +152,21 @@ export const getProductStats = async (
 };
 
 /**
- * Busca productos por nombre o Dropi ID con filtros y paginación.
+ * Busca productos por nombre o Dropi ID con filtros y paginación por cursor.
  * @param {string} query - Término de búsqueda.
- * @param {Object} [options] - Parámetros de filtrado y paginación.
- * @returns {Promise<Object>} Coincidencias encontradas y metadatos de paginación.
+ * @param {Object} [options] - Parámetros de filtrado y paginación por cursor.
+ * @returns {Promise<Object>} Coincidencias encontradas y metadatos de paginación por cursor.
  */
 export const searchProducts = async (
     query,
-    { country, page, limit, sortBy, financialParams, signal } = {}
+    { country, cursor, limit, sortBy, financialParams, signal } = {}
 ) => {
     try {
         const params = new URLSearchParams();
         if (query) params.append('q', query);
         if (country) params.append('country', country);
-        if (page) params.append('page', page);
-        if (limit) params.append('limit', limit);
+        if (cursor) params.append('cursor', cursor);
+        if (limit) params.append('limit', String(limit));
         if (sortBy) params.append('sortBy', sortBy);
 
         appendFinancialParams(params, financialParams);
@@ -178,6 +178,116 @@ export const searchProducts = async (
         if (!axios.isCancel(error)) {
             console.error('Error al buscar productos:', error);
         }
-        return { success: false, data: [], pagination: { totalMatches: 0, totalPages: 0 } };
+        return {
+            success: false,
+            data: [],
+            pagination: { nextCursor: null, prevCursor: null, hasMore: false, limit: limit ?? 12 }
+        };
+    }
+};
+
+/**
+ * Obtiene el listado paginado por cursor de vendedores con métricas agregadas por periodo.
+ * @param {Object} [options] - Filtros de periodo, país, insignia, búsqueda, ordenamiento, cursor y señal.
+ * @returns {Promise<Object>} Lista de vendedores y metadatos de paginación por cursor.
+ */
+export const getSellers = async ({
+    days,
+    startDate,
+    endDate,
+    country,
+    badge,
+    q,
+    sortBy,
+    cursor,
+    limit,
+    signal
+} = {}) => {
+    try {
+        const params = new URLSearchParams();
+
+        if (startDate && endDate) {
+            params.append('startDate', startDate);
+            params.append('endDate', endDate);
+        } else if (days) {
+            params.append('days', String(days));
+        }
+
+        if (country) params.append('country', country);
+        if (badge) params.append('badge', badge);
+        if (q) params.append('q', q);
+        if (sortBy) params.append('sortBy', sortBy);
+        if (cursor) params.append('cursor', cursor);
+        params.append('limit', String(limit ?? 10));
+
+        const requestConfig = signal ? { signal } : undefined;
+        const { data } = await api.get(`sellers?${params.toString()}`, requestConfig);
+        return data;
+    } catch (error) {
+        if (!axios.isCancel(error)) {
+            console.error('Error al obtener vendedores:', error);
+        }
+        return {
+            success: false,
+            data: [],
+            pagination: { nextCursor: null, prevCursor: null, hasMore: false, limit: limit ?? 10 }
+        };
+    }
+};
+
+/**
+ * Obtiene la ficha detallada de un vendedor y sus métricas agregadas para la ventana temporal indicada.
+ * @param {string|number} id - Identificador interno del vendedor.
+ * @param {Object} [options] - Ventana temporal (days o startDate/endDate) y signal.
+ * @returns {Promise<Object>} Ficha del vendedor o fallback controlado.
+ */
+export const getSellerDetails = async (id, { days, startDate, endDate, signal } = {}) => {
+    try {
+        const params = new URLSearchParams();
+
+        if (startDate && endDate) {
+            params.append('startDate', startDate);
+            params.append('endDate', endDate);
+        } else if (days) {
+            params.append('days', String(days));
+        }
+
+        const qs = params.toString();
+        const requestConfig = signal ? { signal } : undefined;
+        const { data } = await api.get(`sellers/${id}${qs ? `?${qs}` : ''}`, requestConfig);
+        return data;
+    } catch (error) {
+        if (!axios.isCancel(error)) {
+            console.error('Error al obtener detalle del vendedor:', error);
+        }
+        return { success: false, data: null };
+    }
+};
+
+/**
+ * Obtiene los productos de un vendedor paginados por cursor (sin parámetros financieros).
+ * @param {string|number} id - Identificador interno del vendedor.
+ * @param {Object} [options] - Criterio de ordenamiento, cursor, límite y signal.
+ * @returns {Promise<Object>} Productos del vendedor y metadatos de paginación por cursor.
+ */
+export const getSellerProducts = async (id, { cursor, limit, sortBy, signal } = {}) => {
+    try {
+        const params = new URLSearchParams();
+        if (sortBy) params.append('sortBy', sortBy);
+        if (cursor) params.append('cursor', cursor);
+        params.append('limit', String(limit ?? 12));
+
+        const requestConfig = signal ? { signal } : undefined;
+        const { data } = await api.get(`sellers/${id}/products?${params.toString()}`, requestConfig);
+        return data;
+    } catch (error) {
+        if (!axios.isCancel(error)) {
+            console.error('Error al obtener productos del vendedor:', error);
+        }
+        return {
+            success: false,
+            data: [],
+            pagination: { nextCursor: null, prevCursor: null, hasMore: false, limit: limit ?? 12 }
+        };
     }
 };

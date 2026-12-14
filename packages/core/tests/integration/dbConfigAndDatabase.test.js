@@ -71,7 +71,7 @@ describe('Infra Config, PostgreSQL Database & Transactions (Integration)', () =>
     });
 
     describe('createDatabase & sequelize.transaction', () => {
-        it('registers all 6 models (incl. ProductVariation, without SalesSnapshot or suggested_price) and composite unique index', async () => {
+        it('registers all 7 models (incl. Seller and ProductVariation, without SalesSnapshot or suggested_price) and composite unique indexes', async () => {
             expect(db.sequelize.getDialect()).toBe('postgres');
             expect(db.ProductVariation.rawAttributes.attributes.type.key).toBe('JSONB');
             expect(db.Product.rawAttributes.url.type.key).toBe('TEXT');
@@ -81,15 +81,33 @@ describe('Infra Config, PostgreSQL Database & Transactions (Integration)', () =>
                 'Product',
                 'ProductSale',
                 'ProductVariation',
+                'Seller',
                 'Stock',
                 'WorkerRun'
             ]);
+
+            const seller = await db.Seller.create({
+                dropiId: 2563,
+                country: 'Chile',
+                name: 'Jesus',
+                storeName: 'glopi.cl',
+                badge: 'PREMIUM',
+                planName: 'SUPPLIER PREMIUM'
+            });
+            await expect(
+                db.Seller.create({
+                    dropiId: 2563,
+                    country: 'Chile',
+                    name: 'Duplicado'
+                })
+            ).rejects.toThrow();
 
             const prod = await db.Product.create({
                 dropiId: 101,
                 name: 'Producto Test',
                 country: 'Chile',
                 sale_price: 15000,
+                SellerId: seller.id,
                 url: `https://dropi.cl/product/101/${'a'.repeat(300)}`
             });
             await db.Stock.create({ ProductId: prod.id, quantity: 25 });

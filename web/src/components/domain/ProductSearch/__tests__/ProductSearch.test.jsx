@@ -78,34 +78,37 @@ describe('ProductSearch Component (MSW Integration)', () => {
         expect(detailLink).toHaveAttribute('href', '/product/search-1');
     });
 
-    it('soporta paginación por página ("Anterior", "Siguiente" y "Página X de Y")', async () => {
+    it('soporta paginación por cursor ("Anterior" y "Siguiente") sin botones numerados ni page', async () => {
+        const capturedCursors = [];
         server.use(
             http.get('*/api/products/search', ({ request }) => {
                 const url = new URL(request.url);
-                const page = Number(url.searchParams.get('page')) || 1;
+                const cursor = url.searchParams.get('cursor');
+                capturedCursors.push(cursor);
+                expect(url.searchParams.get('page')).toBeNull();
+
+                const isSecondPage = cursor === 'cursor-page-2';
                 return HttpResponse.json({
                     success: true,
                     query: 'reloj',
                     data: [
                         {
-                            productId: `p-${page}`,
-                            name: `Reloj Página ${page}`,
+                            productId: isSecondPage ? 'p-2' : 'p-1',
+                            name: isSecondPage ? 'Reloj Cursor 2' : 'Reloj Cursor 1',
                             country: 'Colombia',
                             price: '$ 20.000',
                             suggestedPriceCod: '$ 50.000',
                             unitProfitCod: '$ 12.000',
                             suggestedPricePrepaid: '$ 45.000',
                             unitProfitPrepaid: '$ 10.000',
-                            stock: page === 1 ? 0 : 120
+                            stock: isSecondPage ? 120 : 0
                         }
                     ],
                     pagination: {
-                        page,
-                        limit: 12,
-                        totalMatches: 24,
-                        totalPages: 2,
-                        hasNextPage: page < 2,
-                        hasPrevPage: page > 1
+                        nextCursor: isSecondPage ? null : 'cursor-page-2',
+                        prevCursor: isSecondPage ? 'cursor-page-1' : null,
+                        hasMore: !isSecondPage,
+                        limit: 12
                     }
                 });
             })
@@ -118,21 +121,23 @@ describe('ProductSearch Component (MSW Integration)', () => {
         await user.click(screen.getByRole('button', { name: /Buscar/i }));
 
         await waitFor(() => {
-            expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+            expect(screen.getByText('Reloj Cursor 1')).toBeInTheDocument();
         });
         expect(screen.getByText('Sin stock')).toBeInTheDocument();
 
         const prevBtn = screen.getByRole('button', { name: /Página anterior/i });
         const nextBtn = screen.getByRole('button', { name: /Página siguiente/i });
         expect(prevBtn).toBeDisabled();
-        expect(nextBtn).not.toBeDisabled();
+        expect(nextBtn).toBeEnabled();
 
         await user.click(nextBtn);
         await waitFor(() => {
-            expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+            expect(screen.getByText('Reloj Cursor 2')).toBeInTheDocument();
         });
-        expect(screen.getByText('Reloj Página 2')).toBeInTheDocument();
         expect(screen.getByText('Stock: 120')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Página anterior/i })).toBeEnabled();
+        expect(screen.getByRole('button', { name: /Página siguiente/i })).toBeDisabled();
+        expect(capturedCursors).toEqual([null, 'cursor-page-2']);
     });
 
     it('re-ejecuta la búsqueda al cambiar el filtro de país cuando hay una búsqueda activa', async () => {
@@ -178,7 +183,9 @@ describe('ProductSearch Component (MSW Integration)', () => {
         });
 
         await user.click(screen.getByRole('button', { name: /Cerrar Resultados/i }));
-        expect(screen.queryByText(/Resultados para “reloj”/i)).not.toBeInTheDocument();
+        await waitFor(() => {
+            expect(screen.queryByText(/Resultados para “reloj”/i)).not.toBeInTheDocument();
+        });
 
         await user.click(screen.getByRole('button', { name: /Limpiar texto/i }));
         expect(searchInput).toHaveValue('');
@@ -211,12 +218,10 @@ describe('ProductSearch Component (MSW Integration)', () => {
                         }
                     ],
                     pagination: {
-                        page: 1,
-                        limit: 12,
-                        totalMatches: 1,
-                        totalPages: 1,
-                        hasNextPage: false,
-                        hasPrevPage: false
+                        nextCursor: null,
+                        prevCursor: null,
+                        hasMore: false,
+                        limit: 12
                     }
                 });
             })

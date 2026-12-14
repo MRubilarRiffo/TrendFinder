@@ -127,15 +127,18 @@ const haveCategoryNamesChanged = (existingCategories, nextCategoryNames) => {
     return existingNames.some((name, idx) => name !== nextNames[idx]);
 };
 
-const hasProductMetadataChanged = (existingProduct, extracted) => {
+const hasProductMetadataChanged = (existingProduct, extracted, nextSellerId = null) => {
     const currentPrice = Number(parseFloat(existingProduct.sale_price) || 0);
     const nextPrice = Number(extracted.sale_price || 0);
+    const currentSellerId = existingProduct.SellerId ?? null;
+    const sellerChanged = nextSellerId !== null && currentSellerId !== nextSellerId;
 
     return (
         existingProduct.name !== extracted.name ||
         (existingProduct.image ?? '') !== extracted.image ||
         (existingProduct.url ?? '') !== extracted.url ||
-        currentPrice !== nextPrice
+        currentPrice !== nextPrice ||
+        sellerChanged
     );
 };
 
@@ -202,7 +205,42 @@ const resolveCategoryIds = (categoryNames, categoryIdCache) => {
     return ids;
 };
 
-const diffExistingProducts = ({ preparedExisting, existingById, lastFinishedRun, now }) => {
+const resolveCachedSellerId = (seller, sellerIdCache) => {
+    if (!seller) return null;
+    const key = `${seller.country}:${seller.dropiId}`;
+    const cached = sellerIdCache.get(key);
+    if (cached === undefined || cached === null) return null;
+    return typeof cached === 'object' ? (cached.id ?? null) : cached;
+};
+
+const ensureUncachedSellers = async (entries, sellerIdCache, inventoryRepository) => {
+    const missingByKey = new Map();
+
+    for (const item of entries) {
+        const seller = item?.seller;
+        if (!seller) continue;
+
+        const key = `${seller.country}:${seller.dropiId}`;
+        const cached = sellerIdCache.get(key);
+        const cachedFingerprint = cached && typeof cached === 'object' ? cached.fingerprint : null;
+
+        if (!cached || cachedFingerprint !== seller.fingerprint) {
+            missingByKey.set(key, seller);
+        }
+    }
+
+    if (missingByKey.size === 0) return;
+
+    assertDependencyMethod(inventoryRepository, 'ensureSellers', 'inventoryRepository');
+    const ensuredMap = await inventoryRepository.ensureSellers(Array.from(missingByKey.values()));
+    if (ensuredMap instanceof Map) {
+        for (const [key, entry] of ensuredMap.entries()) {
+            sellerIdCache.set(key, entry);
+        }
+    }
+};
+
+const diffExistingProducts = ({ preparedExisting, existingById, sellerIdCache, lastFinishedRun, now }) => {
     const productUpdates = [];
     const stockUpdates = [];
     const variationReplacements = [];
@@ -243,7 +281,8 @@ const diffExistingProducts = ({ preparedExisting, existingById, lastFinishedRun,
             changed = true;
         }
 
-        if (hasProductMetadataChanged(current, item)) {
+        const nextSellerId = resolveCachedSellerId(item.seller, sellerIdCache);
+        if (hasProductMetadataChanged(current, item, nextSellerId)) {
             productUpdates.push({
                 id: item.id,
                 dropiId: current.dropiId,
@@ -251,7 +290,8 @@ const diffExistingProducts = ({ preparedExisting, existingById, lastFinishedRun,
                 name: item.name,
                 image: item.image,
                 sale_price: item.sale_price,
-                url: item.url
+                url: item.url,
+                SellerId: nextSellerId ?? current.SellerId ?? null
             });
             changed = true;
         }
@@ -294,6 +334,7 @@ const diffExistingProducts = ({ preparedExisting, existingById, lastFinishedRun,
  * @param {string} [params.imgBaseUrl=DEFAULT_DROPI_IMG_URL] - Prefijo del CDN de imágenes.
  * @param {object|null} [params.lastFinishedRun] - Última ejecución exitosa pre-cargada para evitar consultar WorkerRuns en cada lote.
  * @param {Map<string, number>} [params.categoryIdCache] - Caché por ejecución (`nombre.toLowerCase() -> id`) para evitar consultas repetidas a Categories.
+ * @param {Map<string, { id: number, fingerprint: string }>} [params.sellerIdCache] - Caché por ejecución (`country:dropiId -> { id, fingerprint }`) para evitar upserts repetidos a Sellers.
  * @param {Date} [params.now=new Date()] - Marca de tiempo de referencia.
  * @param {object} deps - Repositorios inyectados (`inventoryRepository`, `workerRunRepository`).
  * @returns {Promise<object>} Contadores resumen de sincronización.
@@ -308,6 +349,7 @@ export const syncInventoryBatch = async (
         imgBaseUrl = DEFAULT_DROPI_IMG_URL,
         lastFinishedRun = undefined,
         categoryIdCache = new Map(),
+        sellerIdCache = new Map(),
         now = new Date()
     } = {},
     { inventoryRepository, workerRunRepository } = {}
@@ -332,6 +374,13 @@ export const syncInventoryBatch = async (
         return summary;
     }
 
+    // Resolver vendedores antes de diffExistingProducts para comparar SellerId directamente
+    await ensureUncachedSellers(
+        [...existingPrep.prepared, ...newPrep.prepared],
+        sellerIdCache,
+        inventoryRepository
+    );
+
     let existingDiff = null;
     if (existingPrep.prepared.length > 0) {
         assertDependencyMethod(inventoryRepository, 'findExistingProductsForSync', 'inventoryRepository');
@@ -350,6 +399,7 @@ export const syncInventoryBatch = async (
         existingDiff = diffExistingProducts({
             preparedExisting: existingPrep.prepared,
             existingById,
+            sellerIdCache,
             lastFinishedRun: resolvedLastRun,
             now
         });
@@ -403,6 +453,7 @@ export const syncInventoryBatch = async (
 
         const preparedWithCategoryIds = newPrep.prepared.map((item) => ({
             ...item,
+            sellerId: resolveCachedSellerId(item.seller, sellerIdCache),
             matchedCategoryIds: resolveCategoryIds(item.categories, categoryIdCache)
         }));
 

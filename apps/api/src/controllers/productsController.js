@@ -1,3 +1,4 @@
+import { ValidationError } from '@trendfinder/core/domain/errors/ValidationError.js';
 import { getLatestProducts } from '@trendfinder/core/domain/useCases/getLatestProducts.js';
 import { getProductPerformance } from '@trendfinder/core/domain/useCases/getProductPerformance.js';
 import {
@@ -13,18 +14,12 @@ import {
     validateSearchTerm,
     validateSortKey
 } from '../validators/queryValidators.js';
+import { decodeCursor, buildPaginationCursors } from '../pagination/cursorPagination.js';
 import {
     formatLatestProductsResponse,
     formatSearchProductsResponse,
     formatProductStatsResponse
 } from '../presenters/productPresenter.js';
-
-const parseOptionalPage = (page) => {
-    if (page === undefined || page === null || page === '') {
-        return 1;
-    }
-    return validatePositiveInt(page, 'page');
-};
 
 /**
  * Crea el controlador HTTP para los endpoints de /api/products.
@@ -63,13 +58,20 @@ export const createProductsController = ({
 
     const search = async (req, res, next) => {
         try {
-            const { q, country, limit = 10, page = 1, sortBy = 'recent' } = req.query;
+            if (req.query.page !== undefined) {
+                throw new ValidationError(
+                    'El parámetro "page" fue eliminado. Utiliza paginación por "cursor".'
+                );
+            }
+
+            const { q, country, limit = 10, cursor, sortBy = 'recent' } = req.query;
 
             const searchTerm = validateSearchTerm(q);
             const normalizedCountry = validateCountry(country);
-            const pageInt = parseOptionalPage(page);
             const limitInt = validateLimit(limit, { fallback: 10, max: 50 });
             const validSortBy = validateSortKey(sortBy, PRODUCT_SEARCH_SORT_KEYS, 'recent');
+            const allowStringValue = validSortBy === 'name_asc' || validSortBy === 'name_desc';
+            const cursorData = decodeCursor(cursor, { allowStringValue });
             const financialParams = validateFinancialParams(req.query);
 
             const result = await searchProducts(
@@ -77,12 +79,21 @@ export const createProductsController = ({
                     searchTerm,
                     country: normalizedCountry,
                     limit: limitInt,
-                    page: pageInt,
+                    cursor: cursorData,
                     sortBy: validSortBy,
                     financialParams
                 },
                 { productSearchRepository }
             );
+
+            const { prevCursor, nextCursor } = buildPaginationCursors({
+                results: result.products,
+                orderColumn: result.orderColumn,
+                hasMore: result.hasMore,
+                isPrev: result.isPrev,
+                currentCursor: cursor || null,
+                allowStringValue
+            });
 
             const formattedData = formatSearchProductsResponse(result.products);
 
@@ -90,12 +101,10 @@ export const createProductsController = ({
                 success: true,
                 query: searchTerm,
                 pagination: {
-                    page: result.page,
-                    limit: result.limit,
-                    totalMatches: result.totalMatches,
-                    totalPages: result.totalPages,
-                    hasNextPage: result.hasNextPage,
-                    hasPrevPage: result.hasPrevPage
+                    nextCursor,
+                    prevCursor,
+                    hasMore: result.hasMore,
+                    limit: limitInt
                 },
                 data: formattedData
             });

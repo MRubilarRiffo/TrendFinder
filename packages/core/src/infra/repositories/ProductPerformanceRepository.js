@@ -5,11 +5,12 @@ import { primaryImageAttribute } from './sqlProjections.js';
  * Adaptador de persistencia para consultas de rendimiento individual de un producto.
  */
 export class ProductPerformanceRepository {
-    constructor({ Product, ProductVariation, Stock, ProductSale, sequelize }) {
+    constructor({ Product, ProductVariation, Stock, ProductSale, Seller, sequelize }) {
         this.Product = Product;
         this.ProductVariation = ProductVariation;
         this.Stock = Stock;
         this.ProductSale = ProductSale;
+        this.Seller = Seller;
         this.sequelize = sequelize;
     }
 
@@ -59,7 +60,16 @@ export class ProductPerformanceRepository {
                         }
                     },
                     order: [['saleDate', 'ASC']]
-                }
+                },
+                ...(this.Seller
+                    ? [
+                          {
+                              model: this.Seller,
+                              attributes: ['id', 'dropiId', 'name', 'storeName', 'badge', 'planName'],
+                              required: false
+                          }
+                      ]
+                    : [])
             ],
             order: [[this.ProductVariation, 'id', 'ASC']]
         });

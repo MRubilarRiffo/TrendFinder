@@ -28,8 +28,8 @@ web/
 ├── playwright.config.js            # E2E Chromium headless
 ├── e2e/
 │   ├── fixtures/mockApi.js         # Interceptación hermética con page.route()
-│   ├── pages/                      # Page Object Models (HomePage.js, ProductPage.js)
-│   └── specs/                      # Especificaciones E2E
+│   ├── pages/                      # Page Object Models (HomePage.js, ProductPage.js, SellersPage.js, SellerDetailsPage.js)
+│   └── specs/                      # Especificaciones E2E (incl. sellers.spec.js)
 └── src/
     ├── styles/
     │   ├── tokens.css              # Únicas custom properties Soft-UI v2.0
@@ -37,17 +37,18 @@ web/
     ├── services/
     │   └── trendFinder.js          # Único punto permitido para llamadas HTTP (/api/*)
     ├── components/
-    │   ├── layout/AppShell/        # Marco administrativo: AppShell, Sidebar (260px) y Header (64px)
+    │   ├── layout/AppShell/        # Marco administrativo: AppShell, Sidebar (260px, incl. Vendedores -> /sellers) y Header (64px)
     │   ├── ui/                     # Primitivas: CustomButton, CustomInput, CustomSelect, StatusBadge, StatCard, SkeletonLoader, ProductImage, DataTable
-    │   └── domain/                 # Dominio: ProductSearch, FinancialInputsPanel (<Activity>), SmartBadges, LineChart
+    │   └── domain/                 # Dominio: PeriodFilter, SearchBar, ProductCard, ProductSearch, FinancialInputsPanel (<Activity>), SmartBadges, LineChart
     ├── pages/
     │   ├── home/                   # Home.jsx (Catálogo, tendencias, búsqueda y tabla)
-    │   └── product/                # ProductDetails.jsx (Ficha técnica, DropScore y simulador)
+    │   ├── sellers/                # Sellers.jsx (/sellers) y SellerDetails.jsx (/sellers/:id)
+    │   └── product/                # ProductDetails.jsx (Ficha técnica, enlace al vendedor, DropScore y simulador)
     ├── test/
     │   ├── handlers.js             # Handlers MSW v3 (/api/*)
     │   ├── server.js               # Servidor Node MSW
     │   └── setup.js                # Jest-DOM, axios.defaults.adapter = 'fetch', ciclo MSW
-    ├── App.jsx                     # BrowserRouter, <ViewTransition>, <AppShell>, Routes
+    ├── App.jsx                     # BrowserRouter, <AppShell>, Routes (/, /sellers, /sellers/:id, /product/:id)
     └── main.jsx                    # createRoot React 19.3.1 + globals.css
 ```
 
@@ -93,8 +94,17 @@ web/
 5. **Cero Barrels `index.js` / `index.jsx`**:
    - **PROHIBIDO** crear archivos `index.js` o `index.jsx` de re-exportación en `web/src/`. Todo `import` debe apuntar al archivo exacto (ej. `../../components/ui/CustomButton/CustomButton`).
 6. **Desacoplamiento de Red (`src/services/trendFinder.js`)**:
-   - **PROHIBIDO** importar `axios` o invocar `fetch()` en páginas o componentes. Toda comunicación HTTP reside en `src/services/trendFinder.js`.
-7. **Compatible con Fast Refresh e Idioma**:
+   - **PROHIBIDO** importar `axios` o invocar `fetch()` en páginas o componentes. Toda comunicación HTTP reside en `src/services/trendFinder.js` (`getFinancialDefaults`, `getTrendingProducts`, `getLatestProducts`, `getProductStats`, `searchProducts` por cursor, `getSellers`, `getSellerDetails`, `getSellerProducts`).
+7. **Componentes Reutilizables, Vendedores y Paginación por Cursor**:
+   - `PeriodFilter` encapsula presets (`1/7/15/30` días) + rango personalizado (`startDate`/`endDate`), compartido entre `Home.jsx`, `Sellers.jsx` y `SellerDetails.jsx`.
+   - `SearchBar` encapsula `CustomInput` + `CustomButton`, `useId()`, botón limpiar y `role="search"`, compartido entre `ProductSearch.jsx` y `Sellers.jsx`.
+   - `ProductCard` (`compact` | `detailed`) renderiza tarjetas en `Home.jsx`, `ProductSearch.jsx` y `SellerDetails.jsx`.
+   - `Sidebar.jsx` incluye `Vendedores` (`/sellers` con coincidencia por prefijo `/sellers*`).
+   - `Sellers.jsx` usa `DataTable` con filtros (`PeriodFilter`, país, insignia, `SearchBar`, orden) y paginación por cursor (`onRowClick` $\to$ `/sellers/:id`).
+   - `SellerDetails.jsx` renderiza `PeriodFilter`, 3 `StatCard`s y grilla de `ProductCard` (`compact`) paginada por cursor, **sin** `FinancialInputsPanel`.
+   - `ProductSearch.jsx` usa paginación 100% por cursor (`Anterior`/`Siguiente`, sin `page`/`totalPages`/`totalMatches`).
+   - `ProductDetails.jsx` enlaza al vendedor (`/sellers/:id`) cuando `productData.seller` está presente.
+8. **Compatible con Fast Refresh e Idioma**:
    - Respetar `react-refresh/only-export-components` (mantener metadatos de configuración estáticos como `PREPAID_FIELD_CONFIGS` y `COD_FIELD_CONFIGS` en archivos dedicados como `constants.js`, sin valores financieros por defecto hardcodeados).
    - Código, nombres de archivos e identificadores en inglés; textos de UI, comentarios inline y descripciones JSDoc (`@param`, `@returns`) obligatoriamente en español.
 

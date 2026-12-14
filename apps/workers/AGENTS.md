@@ -27,12 +27,13 @@ apps/workers/
 │   ├── config/
 │   │   └── workerEnv.js             # loadWorkerEnv (fail-fast sobre variables Dropi; país activo: CL; pageSize 1..40)
 │   ├── adapters/dropi/
+│   │   ├── accountRateLimiter.js    # Control de tasa por cuenta pareada
 │   │   ├── rotationStore.js         # createRotationStore (fail-fast: accounts.txt 1:1 <proxy>|<token> obligatorio)
 │   │   └── dropiClient.js           # createDropiClient (Axios + HttpsProxyAgent keepAlive cache + proxy:false)
 │   ├── shared/
 │   │   └── workerLifecycle.js       # executeTrackedWorker, isMainModule, runCliMain, sleep
 │   └── scraper/
-│       └── scraperRunner.js         # runScraper, runScraperForCountry, main (pipelining red/BD)
+│       └── scraperRunner.js         # runScraper (categoryIdCache + sellerIdCache), runScraperForCountry, main (pipelining red/BD)
 └── tests/
     ├── unit/                        # workerEnv, rotationStore, dropiClient, workerLifecycle
     └── integration/                 # scraperRunner sobre PostgreSQL 19 (trendfinder_test)
@@ -61,5 +62,6 @@ apps/workers/
     - Todo log de tokens o proxies debe pasar por `obfuscateToken()` y `maskProxyUrl()`. **PROHIBIDO** imprimir tokens completos o credenciales `user:pass` de proxies en consola o logs.
 5. **Cierre Determinista de Conexiones**:
     - `runScraper` debe cerrar el pool de Sequelize con `await db.conn.close()` dentro del bloque `finally` (cuando `closeDb` es verdadero), liberar agentes HTTP cacheados y terminar mediante `exitFn(0)` / `exitFn(1)` en `main()`.
-6. **Testabilidad sin Efectos Secundarios al Importar**:
+6. **Testabilidad y Cachés por Ejecución (`sellerIdCache`)**:
     - El runner protege su ejecución CLI con `isMainModule()` para permitir importar `runScraper` en Vitest con dependencias inyectadas y PostgreSQL 19 (`trendfinder_test`).
+    - `runScraper` instancia `categoryIdCache` y `sellerIdCache = new Map()` por ejecución y los propaga hacia `runScraperForCountry` $\to$ `syncBatchToDatabase` $\to$ `syncInventoryBatch` para evitar upserts duplicados de `Sellers` entre lotes y sincronizar `SellerId` desde `product.user` con `0` peticiones HTTP adicionales a Dropi.

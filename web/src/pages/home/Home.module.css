@@ -89,87 +89,9 @@
     width: max-content;
 }
 
-.card {
+.carouselCard {
     width: 268px;
-    display: flex;
-    flex-direction: column;
-    background-color: var(--surface-1);
-    border: 1px solid var(--color-border);
-    border-radius: var(--border-radius-xl);
-    box-shadow: var(--shadow-card);
-    overflow: hidden;
-    text-decoration: none;
-    color: inherit;
-    transition:
-        transform var(--transition-normal) var(--transition-easing),
-        box-shadow var(--transition-normal) var(--transition-easing);
-}
-
-.card:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-floating);
-}
-
-.cardImageWrapper {
-    aspect-ratio: 1 / 1;
-    width: 100%;
-    background-color: var(--surface-2);
-    overflow: hidden;
-}
-
-.cardImageWrapper img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform var(--transition-normal) var(--transition-easing);
-}
-
-.card:hover .cardImageWrapper img {
-    transform: scale(1.03);
-}
-
-.cardContent {
-    padding: var(--space-md);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    flex: 1;
-}
-
-.cardHeader {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-xs);
-}
-
-.cardTitle {
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text-high);
-    width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.cardCountryBadge {
-    align-self: flex-start;
-}
-
-.cardFooter {
-    margin-top: auto;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-sm);
-    padding-top: var(--space-xs);
-}
-
-.cardPrice {
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-bold);
-    color: var(--color-text-high);
+    flex-shrink: 0;
 }
 
 .emptyText {
@@ -189,43 +111,12 @@
 .controlsRow {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-sm);
 }
 
 .controlSelect {
     min-width: 175px;
-}
-
-.customRangeForm {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-    padding: var(--space-sm) var(--space-md);
-    background-color: var(--surface-2);
-    border: 1px solid var(--color-border);
-    border-radius: var(--border-radius-md);
-}
-
-.customRangeInputs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-sm);
-}
-
-.dateInputField {
-    min-width: 155px;
-}
-
-.applyRangeBtn {
-    min-height: 40px;
-}
-
-.dateRangeError {
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-medium);
-    color: var(--color-error);
 }
 
 /* Celdas de DataTable */
@@ -434,19 +325,13 @@
     }
 
     .controlsContainer,
-    .controlsRow,
-    .customRangeForm {
+    .controlsRow {
         width: 100%;
         align-items: stretch;
     }
 
-    .controlSelect,
-    .dateInputField {
+    .controlSelect {
         flex: 1;
         min-width: 140px;
-    }
-
-    .applyRangeBtn {
-        width: 100%;
     }
 }

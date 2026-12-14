@@ -25,6 +25,61 @@ describe('cursorPagination', () => {
 
         const badDir = Buffer.from(JSON.stringify({ value: 10, id: 1, dir: 'sideways' })).toString('base64');
         expect(() => decodeCursor(badDir)).toThrow(ValidationError);
+
+        const emptyStringVal = encodeCursor({ value: '', id: 1, dir: 'next' });
+        expect(() => decodeCursor(emptyStringVal)).toThrow(ValidationError);
+
+        const stringValWhenDisallowed = encodeCursor({ value: 'Depiladora', id: 1, dir: 'next' });
+        expect(() => decodeCursor(stringValWhenDisallowed)).toThrow(ValidationError);
+    });
+
+    it('supports bounded string values (1..255 chars) only when allowStringValue is true', () => {
+        const token = encodeCursor({ value: 'Depiladora Láser', id: 7, dir: 'next' });
+        expect(() => decodeCursor(token)).toThrow(ValidationError);
+        expect(decodeCursor(token, { allowStringValue: true })).toEqual({
+            value: 'Depiladora Láser',
+            id: 7,
+            dir: 'next'
+        });
+
+        const numericNameToken = encodeCursor({ value: '12345', id: 9, dir: 'prev' });
+        expect(decodeCursor(numericNameToken, { allowStringValue: true })).toEqual({
+            value: '12345',
+            id: 9,
+            dir: 'prev'
+        });
+
+        const emptyToken = encodeCursor({ value: '', id: 7, dir: 'next' });
+        expect(() => decodeCursor(emptyToken, { allowStringValue: true })).toThrow(ValidationError);
+
+        const tooLongToken = encodeCursor({ value: 'x'.repeat(256), id: 7, dir: 'next' });
+        expect(() => decodeCursor(tooLongToken, { allowStringValue: true })).toThrow(ValidationError);
+    });
+
+    it('builds cursors for string orderColumn without clobbering strings to 0', () => {
+        const rows = [
+            { id: 10, name: '100 Accesorios Pro' },
+            { id: 20, name: 'Audífonos Bluetooth' }
+        ];
+
+        const { prevCursor, nextCursor } = buildPaginationCursors({
+            results: rows,
+            orderColumn: 'name',
+            hasMore: true,
+            isPrev: false,
+            currentCursor: 'active-cursor'
+        });
+
+        expect(decodeCursor(prevCursor, { allowStringValue: true })).toEqual({
+            value: '100 Accesorios Pro',
+            id: 10,
+            dir: 'prev'
+        });
+        expect(decodeCursor(nextCursor, { allowStringValue: true })).toEqual({
+            value: 'Audífonos Bluetooth',
+            id: 20,
+            dir: 'next'
+        });
     });
 
     it('builds nextCursor and prevCursor from @trendfinder/core rows', () => {

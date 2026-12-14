@@ -2,13 +2,17 @@ import { Sequelize } from 'sequelize';
 import pg from 'pg';
 import { loadDbConfig } from './config/dbConfig.js';
 import { defineProduct } from './models/Product.js';
+import { defineSeller } from './models/Seller.js';
 import { defineProductVariation } from './models/ProductVariation.js';
 import { defineStock } from './models/Stock.js';
 import { defineCategory } from './models/Category.js';
 import { defineProductSale } from './models/ProductSale.js';
 import { defineWorkerRun } from './models/WorkerRun.js';
 
-const registerAssociations = ({ Product, ProductVariation, Stock, Category, ProductSale }) => {
+const registerAssociations = ({ Product, Seller, ProductVariation, Stock, Category, ProductSale }) => {
+    Seller.hasMany(Product, { foreignKey: 'SellerId' });
+    Product.belongsTo(Seller, { foreignKey: 'SellerId' });
+
     Product.hasOne(Stock);
     Stock.belongsTo(Product);
 
@@ -25,7 +29,7 @@ const registerAssociations = ({ Product, ProductVariation, Stock, Category, Prod
 /**
  * Crea una instancia Sequelize configurada para PostgreSQL 19 y registra modelos y asociaciones explícitamente.
  * @param {NodeJS.ProcessEnv} [env=process.env] Variables de entorno para resolver la conexión.
- * @returns {{ sequelize: Sequelize, conn: Sequelize, models: object, Product: object, ProductVariation: object, Stock: object, Category: object, ProductSale: object, WorkerRun: object }}
+ * @returns {{ sequelize: Sequelize, conn: Sequelize, models: object, Product: object, Seller: object, ProductVariation: object, Stock: object, Category: object, ProductSale: object, WorkerRun: object }}
  */
 export const createDatabase = (env = process.env) => {
     const dbConfig = loadDbConfig(env);
@@ -41,6 +45,7 @@ export const createDatabase = (env = process.env) => {
     });
 
     const Product = defineProduct(sequelize);
+    const Seller = defineSeller(sequelize);
     const ProductVariation = defineProductVariation(sequelize);
     const Stock = defineStock(sequelize);
     const Category = defineCategory(sequelize);
@@ -49,6 +54,7 @@ export const createDatabase = (env = process.env) => {
 
     const models = {
         Product,
+        Seller,
         ProductVariation,
         Stock,
         Category,

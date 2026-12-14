@@ -1,19 +1,18 @@
-import { startTransition, useActionState, useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import {
     FiAlertCircle,
     FiChevronLeft,
     FiChevronRight,
-    FiCreditCard,
-    FiEye,
     FiFilter,
-    FiMapPin,
     FiPackage,
     FiSearch,
-    FiTruck,
     FiX
 } from 'react-icons/fi';
-import ProductImage from '../../ui/ProductImage/ProductImage.jsx';
+import CustomButton from '../../ui/CustomButton/CustomButton.jsx';
+import CustomSelect from '../../ui/CustomSelect/CustomSelect.jsx';
+import StatusBadge from '../../ui/StatusBadge/StatusBadge.jsx';
+import ProductCard from '../ProductCard/ProductCard.jsx';
+import SearchBar from '../SearchBar/SearchBar.jsx';
 import { searchProducts } from '../../../services/trendFinder.js';
 import styles from './ProductSearch.module.css';
 
@@ -38,23 +37,23 @@ const SORT_OPTIONS = [
 ];
 
 const EMPTY_PAGINATION = {
-    totalMatches: 0,
-    totalPages: 0,
-    hasNextPage: false,
-    hasPrevPage: false
+    nextCursor: null,
+    prevCursor: null,
+    hasMore: false,
+    limit: 12
 };
 
 const INITIAL_SEARCH_STATE = {
     hasSearched: false,
     activeQuery: '',
-    page: 1,
+    cursor: null,
     results: [],
     pagination: EMPTY_PAGINATION,
     errorMessage: ''
 };
 
 /**
- * Buscador reactivo de productos por nombre o Dropi ID con filtros de país, orden y paginación.
+ * Buscador reactivo de productos por nombre o Dropi ID con filtros de país, orden y paginación por cursor.
  * @param {Object} props - Propiedades del buscador.
  * @param {Object|null} [props.financialParams=null] - Parámetros financieros activos para recalcular precios.
  */
@@ -62,11 +61,6 @@ const ProductSearch = ({ financialParams = null }) => {
     const [query, setQuery] = useState('');
     const [country, setCountry] = useState('');
     const [sortBy, setSortBy] = useState('recent');
-
-    const baseId = useId();
-    const searchInputId = `${baseId}-query`;
-    const countrySelectId = `${baseId}-country`;
-    const sortSelectId = `${baseId}-sort`;
 
     const resultsRef = useRef(null);
     const abortControllerRef = useRef(null);
@@ -76,7 +70,7 @@ const ProductSearch = ({ financialParams = null }) => {
         activeQuery: '',
         country: '',
         sortBy: 'recent',
-        page: 1
+        cursor: null
     });
 
     const [searchState, dispatchSearch, isPending] = useActionState(async (prevState, payload) => {
@@ -89,11 +83,10 @@ const ProductSearch = ({ financialParams = null }) => {
             return { ...prevState, errorMessage: '' };
         }
 
-        const isFormSubmit = payload instanceof FormData;
-        const targetQuery = isFormSubmit ? String(payload.get('query') ?? query) : payload.query;
-        const targetCountry = isFormSubmit ? String(payload.get('country') ?? country) : payload.country;
-        const targetSort = isFormSubmit ? String(payload.get('sortBy') ?? sortBy) : payload.sortBy;
-        const targetPage = isFormSubmit ? 1 : payload.page;
+        const targetQuery = payload?.query ?? '';
+        const targetCountry = payload?.country ?? '';
+        const targetSort = payload?.sortBy ?? 'recent';
+        const targetCursor = payload?.cursor ?? null;
 
         const trimmed = targetQuery.trim();
         if (trimmed.length < 2) {
@@ -110,7 +103,7 @@ const ProductSearch = ({ financialParams = null }) => {
         try {
             const response = await searchProducts(trimmed, {
                 country: targetCountry || undefined,
-                page: targetPage,
+                cursor: targetCursor || undefined,
                 limit: 12,
                 sortBy: targetSort,
                 financialParams,
@@ -125,7 +118,7 @@ const ProductSearch = ({ financialParams = null }) => {
                 return {
                     hasSearched: true,
                     activeQuery: trimmed,
-                    page: targetPage,
+                    cursor: targetCursor,
                     results: response.data || [],
                     pagination: response.pagination || EMPTY_PAGINATION,
                     errorMessage: ''
@@ -135,7 +128,7 @@ const ProductSearch = ({ financialParams = null }) => {
             return {
                 hasSearched: true,
                 activeQuery: trimmed,
-                page: targetPage,
+                cursor: targetCursor,
                 results: [],
                 pagination: EMPTY_PAGINATION,
                 errorMessage: response?.error || ''
@@ -149,7 +142,7 @@ const ProductSearch = ({ financialParams = null }) => {
                 ...prevState,
                 hasSearched: true,
                 activeQuery: trimmed,
-                page: targetPage,
+                cursor: targetCursor,
                 results: [],
                 pagination: EMPTY_PAGINATION,
                 errorMessage: 'Error al realizar la búsqueda. Por favor intenta de nuevo.'
@@ -163,7 +156,7 @@ const ProductSearch = ({ financialParams = null }) => {
             activeQuery: searchState.activeQuery,
             country,
             sortBy,
-            page: searchState.page
+            cursor: searchState.cursor
         };
     });
 
@@ -178,7 +171,7 @@ const ProductSearch = ({ financialParams = null }) => {
             activeQuery: currentQuery,
             country: currentCountry,
             sortBy: currentSort,
-            page: currentPage
+            cursor: currentCursor
         } = latestSearchContextRef.current;
 
         if (isActiveSearch && currentQuery.trim().length >= 2) {
@@ -187,14 +180,14 @@ const ProductSearch = ({ financialParams = null }) => {
                     query: currentQuery,
                     country: currentCountry,
                     sortBy: currentSort,
-                    page: currentPage
+                    cursor: currentCursor
                 });
             });
         }
     }, [financialParams, dispatchSearch]);
 
-    const handleQueryChange = (event) => {
-        setQuery(event.target.value);
+    const handleQueryChange = (nextQuery) => {
+        setQuery(nextQuery);
         if (searchState.errorMessage) {
             startTransition(() => {
                 dispatchSearch({ type: 'clearError' });
@@ -211,6 +204,17 @@ const ProductSearch = ({ financialParams = null }) => {
         }
     };
 
+    const handleSearchSubmit = (trimmedQuery) => {
+        startTransition(() => {
+            dispatchSearch({
+                query: trimmedQuery,
+                country,
+                sortBy,
+                cursor: null
+            });
+        });
+    };
+
     const handleCloseResults = () => {
         startTransition(() => {
             dispatchSearch({ type: 'close' });
@@ -222,7 +226,7 @@ const ProductSearch = ({ financialParams = null }) => {
         setCountry(nextCountry);
         if (searchState.hasSearched && query.trim().length >= 2) {
             startTransition(() => {
-                dispatchSearch({ query, country: nextCountry, sortBy, page: 1 });
+                dispatchSearch({ query, country: nextCountry, sortBy, cursor: null });
             });
         }
     };
@@ -232,21 +236,28 @@ const ProductSearch = ({ financialParams = null }) => {
         setSortBy(nextSort);
         if (searchState.hasSearched && query.trim().length >= 2) {
             startTransition(() => {
-                dispatchSearch({ query, country, sortBy: nextSort, page: 1 });
+                dispatchSearch({ query, country, sortBy: nextSort, cursor: null });
             });
         }
     };
 
-    const handlePageChange = (nextPage) => {
+    const handleCursorChange = (nextCursor) => {
+        if (!nextCursor) return;
         startTransition(() => {
-            dispatchSearch({ query: searchState.activeQuery, country, sortBy, page: nextPage });
+            dispatchSearch({
+                query: searchState.activeQuery,
+                country,
+                sortBy,
+                cursor: nextCursor
+            });
         });
         if (resultsRef.current) {
             resultsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
     };
 
-    const { hasSearched, activeQuery, page, results, pagination, errorMessage } = searchState;
+    const { hasSearched, activeQuery, results, pagination, errorMessage } = searchState;
+    const hasPaginationControls = Boolean(pagination.prevCursor || pagination.nextCursor);
 
     return (
         <section className={styles.searchSection} aria-label="Buscador de productos">
@@ -256,89 +267,34 @@ const ProductSearch = ({ financialParams = null }) => {
             </div>
 
             <div className={styles.searchCard}>
-                <form className={styles.form} role="search" action={dispatchSearch}>
-                    <div className={styles.inputRow}>
-                        <div className={styles.inputWrapper}>
-                            <FiSearch className={styles.searchIcon} aria-hidden="true" />
-                            <input
-                                id={searchInputId}
-                                name="query"
-                                type="search"
-                                className={styles.input}
-                                placeholder="Buscar por nombre (ej. cepillo, reloj, audífonos) o Dropi ID..."
-                                value={query}
-                                onChange={handleQueryChange}
-                                aria-label="Término de búsqueda de producto"
-                            />
-                            {query && (
-                                <button
-                                    type="button"
-                                    className={styles.clearBtn}
-                                    onClick={handleClear}
-                                    title="Limpiar texto"
-                                    aria-label="Limpiar texto"
-                                >
-                                    <FiX aria-hidden="true" />
-                                </button>
-                            )}
-                        </div>
-
-                        <button
-                            type="submit"
-                            className={styles.submitBtn}
-                            disabled={isPending || query.trim().length < 2}
-                        >
-                            <FiSearch aria-hidden="true" />
-                            {isPending ? 'Buscando...' : 'Buscar'}
-                        </button>
-                    </div>
-
+                <SearchBar
+                    value={query}
+                    onChange={handleQueryChange}
+                    onSubmit={handleSearchSubmit}
+                    onClear={handleClear}
+                    placeholder="Buscar por nombre (ej. cepillo, reloj, audífonos) o Dropi ID..."
+                    ariaLabel="Término de búsqueda de producto"
+                    loading={isPending}
+                    externalError={errorMessage}
+                >
                     <div className={styles.filtersRow}>
-                        <div className={styles.filterGroup}>
-                            <label htmlFor={countrySelectId} className={styles.filterLabel}>
-                                <FiFilter aria-hidden="true" /> País:
-                            </label>
-                            <select
-                                id={countrySelectId}
-                                name="country"
-                                className={styles.select}
-                                value={country}
-                                onChange={handleCountryChange}
-                            >
-                                {SUPPORTED_COUNTRIES.map((c) => (
-                                    <option key={c.value} value={c.value}>
-                                        {c.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className={styles.filterGroup}>
-                            <label htmlFor={sortSelectId} className={styles.filterLabel}>
-                                Ordenar:
-                            </label>
-                            <select
-                                id={sortSelectId}
-                                name="sortBy"
-                                className={styles.select}
-                                value={sortBy}
-                                onChange={handleSortChange}
-                            >
-                                {SORT_OPTIONS.map((s) => (
-                                    <option key={s.value} value={s.value}>
-                                        {s.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {errorMessage && (
-                            <p className={styles.hintText} role="alert">
-                                <FiAlertCircle aria-hidden="true" /> {errorMessage}
-                            </p>
-                        )}
+                        <CustomSelect
+                            label="País"
+                            icon={<FiFilter aria-hidden="true" />}
+                            value={country}
+                            onChange={handleCountryChange}
+                            options={SUPPORTED_COUNTRIES}
+                            className={styles.filterSelect}
+                        />
+                        <CustomSelect
+                            label="Ordenar"
+                            value={sortBy}
+                            onChange={handleSortChange}
+                            options={SORT_OPTIONS}
+                            className={styles.filterSelect}
+                        />
                     </div>
-                </form>
+                </SearchBar>
             </div>
 
             {hasSearched && (
@@ -347,19 +303,21 @@ const ProductSearch = ({ financialParams = null }) => {
                         <div className={styles.resultsSummary}>
                             <FiPackage className={styles.icon} aria-hidden="true" />
                             <h3>Resultados para &ldquo;{activeQuery}&rdquo;</h3>
-                            <span className={styles.badgeMatches}>
-                                {pagination.totalMatches}{' '}
-                                {pagination.totalMatches === 1 ? 'producto' : 'productos'}
-                            </span>
+                            <StatusBadge
+                                status="info"
+                                label={`${results.length} ${
+                                    results.length === 1 ? 'producto' : 'productos'
+                                } en vista`}
+                            />
                         </div>
-                        <button
-                            type="button"
-                            className={styles.closeResultsBtn}
+                        <CustomButton
+                            variant="secondary"
+                            size="sm"
                             onClick={handleCloseResults}
                             title="Cerrar resultados de búsqueda"
                         >
                             <FiX aria-hidden="true" /> Cerrar Resultados
-                        </button>
+                        </CustomButton>
                     </div>
 
                     {isPending ? (
@@ -369,122 +327,35 @@ const ProductSearch = ({ financialParams = null }) => {
                     ) : results.length > 0 ? (
                         <>
                             <div className={styles.grid}>
-                                {results.map((product) => {
-                                    const stockQty = product.stock || 0;
-                                    const isOutOfStock = stockQty === 0;
-                                    const isLowStock = stockQty > 0 && stockQty <= 50;
-
-                                    return (
-                                        <Link
-                                            to={`/product/${product.productId}`}
-                                            key={product.productId}
-                                            className={styles.productCard}
-                                        >
-                                            <div className={styles.cardImageWrapper}>
-                                                <ProductImage
-                                                    src={product.image}
-                                                    alt={product.name}
-                                                    size="md"
-                                                    className={styles.cardImage}
-                                                />
-                                            </div>
-                                            <div className={styles.cardBody}>
-                                                <h4 className={styles.cardTitle} title={product.name}>
-                                                    {product.name}
-                                                </h4>
-
-                                                <div className={styles.cardTags}>
-                                                    {product.country && (
-                                                        <span className={styles.countryTag}>
-                                                            <FiMapPin aria-hidden="true" /> {product.country}
-                                                        </span>
-                                                    )}
-                                                    <span
-                                                        className={`${styles.stockTag} ${
-                                                            isOutOfStock
-                                                                ? styles.stockOut
-                                                                : isLowStock
-                                                                  ? styles.stockLow
-                                                                  : styles.stockGood
-                                                        }`}
-                                                    >
-                                                        {isOutOfStock ? 'Sin stock' : `Stock: ${stockQty}`}
-                                                    </span>
-                                                </div>
-
-                                                <div className={styles.financialBlock}>
-                                                    <div className={styles.financialRow}>
-                                                        <span className={styles.financialLabel}>Costo:</span>
-                                                        <span className={styles.financialVal}>
-                                                            {product.price}
-                                                        </span>
-                                                    </div>
-                                                    <div className={styles.financialRow}>
-                                                        <span className={styles.financialLabel}>
-                                                            <FiTruck aria-hidden="true" /> Sug. COD:
-                                                        </span>
-                                                        <span className={styles.financialVal}>
-                                                            {product.suggestedPriceCod}
-                                                        </span>
-                                                    </div>
-                                                    <div className={styles.financialRow}>
-                                                        <span className={styles.financialLabel}>
-                                                            Ganancia COD:
-                                                        </span>
-                                                        <span className={styles.profitVal}>
-                                                            +{product.unitProfitCod}
-                                                        </span>
-                                                    </div>
-                                                    <div className={styles.financialRow}>
-                                                        <span className={styles.financialLabel}>
-                                                            <FiCreditCard aria-hidden="true" /> Anticipado:
-                                                        </span>
-                                                        <span className={styles.financialVal}>
-                                                            {product.suggestedPricePrepaid}
-                                                        </span>
-                                                    </div>
-                                                    <div className={styles.financialRow}>
-                                                        <span className={styles.financialLabel}>
-                                                            Ganancia Ant.:
-                                                        </span>
-                                                        <span className={styles.profitVal}>
-                                                            +{product.unitProfitPrepaid}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                <div className={styles.cardAction}>
-                                                    <FiEye aria-hidden="true" /> Ver Análisis y Métricas
-                                                </div>
-                                            </div>
-                                        </Link>
-                                    );
-                                })}
+                                {results.map((product) => (
+                                    <ProductCard
+                                        key={product.productId}
+                                        product={product}
+                                        variant="detailed"
+                                    />
+                                ))}
                             </div>
 
-                            {pagination.totalPages > 1 && (
+                            {hasPaginationControls && (
                                 <div className={styles.pagination}>
-                                    <button
-                                        type="button"
-                                        className={styles.pageBtn}
-                                        onClick={() => handlePageChange(page - 1)}
-                                        disabled={!pagination.hasPrevPage}
+                                    <CustomButton
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => handleCursorChange(pagination.prevCursor)}
+                                        disabled={!pagination.prevCursor || isPending}
                                         aria-label="Página anterior"
                                     >
                                         <FiChevronLeft aria-hidden="true" /> Anterior
-                                    </button>
-                                    <span className={styles.pageInfo}>
-                                        Página {page} de {pagination.totalPages}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        className={styles.pageBtn}
-                                        onClick={() => handlePageChange(page + 1)}
-                                        disabled={!pagination.hasNextPage}
+                                    </CustomButton>
+                                    <CustomButton
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => handleCursorChange(pagination.nextCursor)}
+                                        disabled={!pagination.nextCursor || isPending}
                                         aria-label="Página siguiente"
                                     >
                                         Siguiente <FiChevronRight aria-hidden="true" />
-                                    </button>
+                                    </CustomButton>
                                 </div>
                             )}
                         </>

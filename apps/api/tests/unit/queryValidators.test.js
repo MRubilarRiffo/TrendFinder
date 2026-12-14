@@ -7,6 +7,9 @@ import {
     validateLimit,
     validateDateRange,
     validateSearchTerm,
+    validateOptionalSearchTerm,
+    validateOptionalBadge,
+    parsePeriodQuery,
     validateSortKey,
     validateFinancialParams
 } from '../../src/validators/queryValidators.js';
@@ -103,6 +106,70 @@ describe('queryValidators', () => {
             expect(() => validateSearchTerm('a')).toThrow(ValidationError);
             expect(() => validateSearchTerm('%_%_a')).toThrow(ValidationError);
             expect(() => validateSearchTerm('x'.repeat(101))).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateOptionalSearchTerm', () => {
+        it('returns null when omitted or empty and trims valid terms', () => {
+            expect(validateOptionalSearchTerm(undefined)).toBeNull();
+            expect(validateOptionalSearchTerm(null)).toBeNull();
+            expect(validateOptionalSearchTerm('')).toBeNull();
+            expect(validateOptionalSearchTerm('  glopi  ')).toBe('glopi');
+        });
+
+        it('throws ValidationError when provided term is too short or invalid', () => {
+            expect(() => validateOptionalSearchTerm('a')).toThrow(ValidationError);
+            expect(() => validateOptionalSearchTerm('   ')).toThrow(ValidationError);
+            expect(() => validateOptionalSearchTerm('%_%_')).toThrow(ValidationError);
+            expect(() => validateOptionalSearchTerm('x'.repeat(101))).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateOptionalBadge', () => {
+        it('returns null when omitted or empty and trims valid badges', () => {
+            expect(validateOptionalBadge(undefined)).toBeNull();
+            expect(validateOptionalBadge(null)).toBeNull();
+            expect(validateOptionalBadge('')).toBeNull();
+            expect(validateOptionalBadge('  PREMIUM  ')).toBe('PREMIUM');
+            expect(validateOptionalBadge('Verificado_CL-1')).toBe('Verificado_CL-1');
+        });
+
+        it('throws ValidationError for invalid characters, whitespace-only, non-string, or overly long badges', () => {
+            expect(() => validateOptionalBadge('   ')).toThrow(ValidationError);
+            expect(() => validateOptionalBadge(123)).toThrow(ValidationError);
+            expect(() => validateOptionalBadge('PREMIUM%')).toThrow(ValidationError);
+            expect(() => validateOptionalBadge('BADGE;DROP')).toThrow(ValidationError);
+            expect(() => validateOptionalBadge('x'.repeat(51))).toThrow(ValidationError);
+        });
+    });
+
+    describe('parsePeriodQuery', () => {
+        it('parses default days, allowed days, and custom startDate/endDate ranges', () => {
+            expect(parsePeriodQuery({})).toEqual({
+                days: 7,
+                startDate: undefined,
+                endDate: undefined
+            });
+            expect(parsePeriodQuery({ days: '30' })).toEqual({
+                days: 30,
+                startDate: undefined,
+                endDate: undefined
+            });
+            expect(parsePeriodQuery({ startDate: '2026-06-01', endDate: '2026-06-15' })).toEqual({
+                days: undefined,
+                startDate: '2026-06-01',
+                endDate: '2026-06-15'
+            });
+        });
+
+        it('throws ValidationError for disallowed days or incomplete/invalid custom ranges', () => {
+            expect(() => parsePeriodQuery({ days: '14' })).toThrow(ValidationError);
+            expect(() => parsePeriodQuery({ days: 'abc' })).toThrow(ValidationError);
+            expect(() => parsePeriodQuery({ startDate: '2026-06-01' })).toThrow(ValidationError);
+            expect(() => parsePeriodQuery({ endDate: '2026-06-15' })).toThrow(ValidationError);
+            expect(() => parsePeriodQuery({ startDate: '2026-06-15', endDate: '2026-06-01' })).toThrow(
+                ValidationError
+            );
         });
     });
 

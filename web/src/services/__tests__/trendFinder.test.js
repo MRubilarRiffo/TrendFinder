@@ -6,7 +6,10 @@ import {
     getTrendingProducts,
     getLatestProducts,
     getProductStats,
-    searchProducts
+    searchProducts,
+    getSellers,
+    getSellerDetails,
+    getSellerProducts
 } from '../trendFinder.js';
 
 describe('trendFinder API Service (MSW)', () => {
@@ -181,10 +184,41 @@ describe('trendFinder API Service (MSW)', () => {
         consoleSpy.mockRestore();
     });
 
-    it('searchProducts busca productos con parámetros de consulta y paginación', async () => {
+    it('searchProducts busca productos con parámetros de consulta y paginación por cursor', async () => {
+        const capturedUrls = [];
+        server.use(
+            http.get('*/api/products/search', ({ request }) => {
+                capturedUrls.push(request.url);
+                return HttpResponse.json({
+                    success: true,
+                    query: 'reloj',
+                    data: [
+                        {
+                            productId: 'search-2',
+                            name: 'Reloj Pro',
+                            country: 'Chile',
+                            image: 'https://via.placeholder.com/200',
+                            price: '$ 25.000',
+                            stock: 45,
+                            suggestedPriceCod: '$ 59.900',
+                            unitProfitCod: '$ 15.000',
+                            suggestedPricePrepaid: '$ 49.900',
+                            unitProfitPrepaid: '$ 12.000'
+                        }
+                    ],
+                    pagination: {
+                        nextCursor: 'next-abc',
+                        prevCursor: 'prev-abc',
+                        hasMore: true,
+                        limit: 12
+                    }
+                });
+            })
+        );
+
         const response = await searchProducts('reloj', {
             country: 'Chile',
-            page: 1,
+            cursor: 'cursor-1',
             limit: 12,
             sortBy: 'recent'
         });
@@ -192,7 +226,11 @@ describe('trendFinder API Service (MSW)', () => {
         expect(response.success).toBe(true);
         expect(response.data).toHaveLength(1);
         expect(response.data[0].country).toBe('Chile');
-        expect(response.pagination.totalMatches).toBe(1);
+        expect(response.pagination.nextCursor).toBe('next-abc');
+        expect(response.pagination.prevCursor).toBe('prev-abc');
+        expect(response.pagination.hasMore).toBe(true);
+        expect(capturedUrls[0]).toContain('cursor=cursor-1');
+        expect(capturedUrls[0]).not.toContain('page=');
     });
 
     it('searchProducts retorna fallback seguro ante error de servidor o cancelación con AbortController', async () => {
@@ -207,7 +245,7 @@ describe('trendFinder API Service (MSW)', () => {
         expect(errorResponse).toEqual({
             success: false,
             data: [],
-            pagination: { totalMatches: 0, totalPages: 0 }
+            pagination: { nextCursor: null, prevCursor: null, hasMore: false, limit: 12 }
         });
 
         const controller = new AbortController();
@@ -217,5 +255,79 @@ describe('trendFinder API Service (MSW)', () => {
         expect(abortedResponse.data).toEqual([]);
 
         consoleSpy.mockRestore();
+    });
+
+    it('getSellers consulta /api/sellers con periodo, filtros y paginación por cursor', async () => {
+        const capturedUrls = [];
+        server.use(
+            http.get('*/api/sellers', ({ request }) => {
+                capturedUrls.push(request.url);
+                return HttpResponse.json({
+                    success: true,
+                    periodDays: 15,
+                    pagination: { nextCursor: 's-next', prevCursor: null, hasMore: true, limit: 10 },
+                    data: []
+                });
+            })
+        );
+
+        const res = await getSellers({
+            days: 15,
+            country: 'Chile',
+            badge: 'PREMIUM',
+            q: 'glopi',
+            sortBy: 'sales_desc',
+            cursor: 's-cur',
+            limit: 10
+        });
+
+        expect(res.success).toBe(true);
+        expect(res.pagination.nextCursor).toBe('s-next');
+        const parsed = new URL(capturedUrls[0]);
+        expect(parsed.searchParams.get('days')).toBe('15');
+        expect(parsed.searchParams.get('country')).toBe('Chile');
+        expect(parsed.searchParams.get('badge')).toBe('PREMIUM');
+        expect(parsed.searchParams.get('q')).toBe('glopi');
+        expect(parsed.searchParams.get('cursor')).toBe('s-cur');
+    });
+
+    it('getSellerDetails obtiene la ficha del vendedor y soporta rango personalizado o fallback ante 404', async () => {
+        const res = await getSellerDetails(12, { startDate: '2026-03-01', endDate: '2026-03-10' });
+        expect(res.success).toBe(true);
+        expect(res.data.name).toBe('Importadora Glopi');
+        expect(res.startDate).toBe('2026-03-01');
+
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const notFound = await getSellerDetails('999', { days: 7 });
+        expect(notFound).toEqual({ success: false, data: null });
+        consoleSpy.mockRestore();
+    });
+
+    it('getSellerProducts consulta /api/sellers/:id/products por cursor sin enviar financialParams', async () => {
+        const capturedUrls = [];
+        server.use(
+            http.get('*/api/sellers/:id/products', ({ request }) => {
+                capturedUrls.push(request.url);
+                return HttpResponse.json({
+                    success: true,
+                    sellerId: 12,
+                    pagination: { nextCursor: null, prevCursor: null, hasMore: false, limit: 12 },
+                    data: []
+                });
+            })
+        );
+
+        const res = await getSellerProducts(12, {
+            sortBy: 'stock_desc',
+            cursor: 'prod-cur',
+            limit: 12,
+            financialParams: { desiredProfitCod: 99999 }
+        });
+
+        expect(res.success).toBe(true);
+        const parsed = new URL(capturedUrls[0]);
+        expect(parsed.searchParams.get('sortBy')).toBe('stock_desc');
+        expect(parsed.searchParams.get('cursor')).toBe('prod-cur');
+        expect(parsed.searchParams.get('desiredProfitCod')).toBeNull();
     });
 });

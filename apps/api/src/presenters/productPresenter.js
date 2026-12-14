@@ -1,7 +1,13 @@
 import { formatPrice } from '@trendfinder/core/domain/math/formatPrice.js';
 import { formatSuggestedPricing } from './pricingFormatter.js';
 
-const formatLatestProductItem = (product) => ({
+/**
+ * Formatea la proyección mínima de una tarjeta de producto de catálogo sin cálculos financieros.
+ *
+ * @param {object} product - Producto mapeado por el dominio.
+ * @returns {{ productId: number, name: string, country: string, image: string|null, price: string|undefined, stock: number }}
+ */
+export const formatMinimalProductItem = (product) => ({
     productId: product.id,
     name: product.name,
     country: product.country,
@@ -11,12 +17,7 @@ const formatLatestProductItem = (product) => ({
 });
 
 const formatSearchProductItem = (product) => ({
-    productId: product.id,
-    name: product.name,
-    country: product.country,
-    image: product.image,
-    stock: product.stock,
-    price: formatPrice(product.rawPrice, product.country),
+    ...formatMinimalProductItem(product),
     ...formatSuggestedPricing(product.financialBreakdown, product.country)
 });
 
@@ -26,7 +27,7 @@ const formatSearchProductItem = (product) => ({
  * @param {Array<object>} catalogue - Productos mapeados por getLatestProducts.
  * @returns {Array<object>} Productos con campos mínimos de catálogo.
  */
-export const formatLatestProductsResponse = (catalogue) => catalogue.map(formatLatestProductItem);
+export const formatLatestProductsResponse = (catalogue) => catalogue.map(formatMinimalProductItem);
 
 /**
  * Formatea los productos coincidentes para GET /api/products/search.
@@ -67,6 +68,7 @@ export const formatProductStatsResponse = (performanceData) => {
         stock: product.stock,
         price: formatPrice(product.rawPrice, product.country),
         ...formatSuggestedPricing(financialBreakdown, product.country),
+        seller: product.seller ?? null,
         variations,
 
         dropScore: metrics.dropScore,

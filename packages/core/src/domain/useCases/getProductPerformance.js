@@ -167,6 +167,17 @@ export const getProductPerformance = async (
         ? product.ProductVariations.map(mapProductVariation)
         : [];
 
+    const seller = product.Seller
+        ? {
+              id: product.Seller.id,
+              dropiId: product.Seller.dropiId,
+              name: product.Seller.name,
+              storeName: product.Seller.storeName ?? null,
+              badge: product.Seller.badge ?? null,
+              planName: product.Seller.planName ?? null
+          }
+        : null;
+
     return {
         product: {
             id: product.id,
@@ -177,7 +188,8 @@ export const getProductPerformance = async (
             url: product.url,
             stock: currentStock,
             rawPrice: price,
-            variations
+            variations,
+            seller
         },
         period: {
             startDate: toUtcDateKey(start),

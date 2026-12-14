@@ -154,6 +154,14 @@ export const mockProductStats = {
     suggestedPricePrepaid: '$ 79.900',
     unitProfitPrepaid: '$ 21.000',
     url: 'https://dropi.co/products/999',
+    seller: {
+        id: 12,
+        dropiId: 2563,
+        name: 'Importadora Glopi',
+        storeName: 'glopi.cl',
+        badge: 'PREMIUM',
+        planName: 'SUPPLIER PREMIUM'
+    },
     salesInfo: {
         totalQuantitySold: 120,
         totalRevenue: '$ 10.788.000',
@@ -189,6 +197,54 @@ export const mockProductStats = {
         }
     ]
 };
+
+export const mockSellers = [
+    {
+        id: 12,
+        dropiId: 2563,
+        country: 'Chile',
+        name: 'Importadora Glopi',
+        storeName: 'glopi.cl',
+        badge: 'PREMIUM',
+        planName: 'SUPPLIER PREMIUM',
+        productCount: 24,
+        totalStock: 1450,
+        totalUnitsSold: 380
+    },
+    {
+        id: 18,
+        dropiId: 4102,
+        country: 'Colombia',
+        name: 'Comercializadora Andes',
+        storeName: 'andesdirect.co',
+        badge: 'VERIFICADO',
+        planName: 'SUPPLIER PRO',
+        productCount: 15,
+        totalStock: 820,
+        totalUnitsSold: 210
+    }
+];
+
+export const mockSellerProducts = [
+    {
+        productId: 'prod-101',
+        name: 'Depiladora Láser IPL',
+        country: 'Chile',
+        image: 'https://via.placeholder.com/200',
+        price: '$ 18.990',
+        stock: 150,
+        categories: ['Belleza', 'Cuidado Personal']
+    },
+    {
+        productId: 'prod-102',
+        name: 'Reloj Smartwatch Ultra',
+        country: 'Chile',
+        image: 'https://via.placeholder.com/200',
+        price: '$ 12.000',
+        stock: 35,
+        categories: ['Tecnología']
+    }
+];
 
 export const handlers = [
     // GET /api/config/financial-defaults
@@ -288,10 +344,20 @@ export const handlers = [
     // GET /api/products/search
     http.get('*/api/products/search', ({ request }) => {
         const url = new URL(request.url);
+        if (url.searchParams.get('page') !== null) {
+            return HttpResponse.json(
+                {
+                    success: false,
+                    error: 'El parámetro "page" fue eliminado. Utiliza paginación por "cursor".'
+                },
+                { status: 400 }
+            );
+        }
+
         const query = url.searchParams.get('q') || '';
         const country = url.searchParams.get('country');
-        const page = Number(url.searchParams.get('page')) || 1;
-        const limit = Number(url.searchParams.get('limit')) || 10;
+        const cursor = url.searchParams.get('cursor');
+        const limit = Number(url.searchParams.get('limit')) || 12;
 
         if (query.toLowerCase().includes('nada')) {
             return HttpResponse.json({
@@ -299,12 +365,10 @@ export const handlers = [
                 query,
                 data: [],
                 pagination: {
-                    page,
-                    limit,
-                    totalMatches: 0,
-                    totalPages: 0,
-                    hasNextPage: false,
-                    hasPrevPage: false
+                    nextCursor: null,
+                    prevCursor: null,
+                    hasMore: false,
+                    limit
                 }
             });
         }
@@ -321,7 +385,7 @@ export const handlers = [
             query,
             data: [
                 {
-                    productId: 'search-1',
+                    productId: cursor ? 'search-2' : 'search-1',
                     name: `Producto con término ${query}`,
                     country: country || 'Colombia',
                     image: 'https://via.placeholder.com/200',
@@ -331,12 +395,118 @@ export const handlers = [
                 }
             ],
             pagination: {
-                page,
-                limit,
-                totalMatches: 1,
-                totalPages: 1,
-                hasNextPage: false,
-                hasPrevPage: page > 1
+                nextCursor: null,
+                prevCursor: cursor ? 'search-prev-cursor' : null,
+                hasMore: false,
+                limit
+            }
+        });
+    }),
+
+    // GET /api/sellers
+    http.get('*/api/sellers', ({ request }) => {
+        const url = new URL(request.url);
+        const country = url.searchParams.get('country');
+        const badge = url.searchParams.get('badge');
+        const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+        const sortBy = url.searchParams.get('sortBy') || 'sales_desc';
+        const daysParam = url.searchParams.get('days');
+        const startDate = url.searchParams.get('startDate');
+        const endDate = url.searchParams.get('endDate');
+        const limit = Number(url.searchParams.get('limit')) || 10;
+
+        let filtered = [...mockSellers];
+        if (country) {
+            filtered = filtered.filter((seller) => seller.country === country);
+        }
+        if (badge) {
+            filtered = filtered.filter((seller) => seller.badge === badge);
+        }
+        if (q) {
+            filtered = filtered.filter(
+                (seller) =>
+                    seller.name.toLowerCase().includes(q) ||
+                    (seller.storeName && seller.storeName.toLowerCase().includes(q)) ||
+                    String(seller.dropiId) === q
+            );
+        }
+
+        if (sortBy === 'products_desc') {
+            filtered.sort((a, b) => b.productCount - a.productCount);
+        } else if (sortBy === 'stock_desc') {
+            filtered.sort((a, b) => b.totalStock - a.totalStock);
+        } else if (sortBy === 'name_asc') {
+            filtered.sort((a, b) => a.name.localeCompare(b.name));
+        } else {
+            filtered.sort((a, b) => b.totalUnitsSold - a.totalUnitsSold);
+        }
+
+        const periodMetadata =
+            startDate && endDate
+                ? { periodDays: null, startDate, endDate }
+                : { periodDays: Number(daysParam) || 7 };
+
+        return HttpResponse.json({
+            success: true,
+            ...periodMetadata,
+            pagination: {
+                nextCursor: null,
+                prevCursor: null,
+                hasMore: false,
+                limit
+            },
+            data: filtered
+        });
+    }),
+
+    // GET /api/sellers/:id/products
+    http.get('*/api/sellers/:id/products', ({ params, request }) => {
+        const url = new URL(request.url);
+        const sortBy = url.searchParams.get('sortBy') || 'recent';
+        const limit = Number(url.searchParams.get('limit')) || 12;
+
+        const items = [...mockSellerProducts];
+        if (sortBy === 'stock_desc') {
+            items.sort((a, b) => b.stock - a.stock);
+        }
+
+        return HttpResponse.json({
+            success: true,
+            sellerId: Number(params.id) || 12,
+            pagination: {
+                nextCursor: null,
+                prevCursor: null,
+                hasMore: false,
+                limit
+            },
+            data: items
+        });
+    }),
+
+    // GET /api/sellers/:id
+    http.get('*/api/sellers/:id', ({ params, request }) => {
+        const { id } = params;
+        if (id === '999' || id === 'error-id') {
+            return HttpResponse.json({ success: false, error: 'Vendedor no encontrado' }, { status: 404 });
+        }
+
+        const url = new URL(request.url);
+        const daysParam = url.searchParams.get('days');
+        const startDate = url.searchParams.get('startDate');
+        const endDate = url.searchParams.get('endDate');
+        const seller = mockSellers.find((entry) => String(entry.id) === String(id)) || mockSellers[0];
+
+        const periodMetadata =
+            startDate && endDate
+                ? { periodDays: null, startDate, endDate }
+                : { periodDays: Number(daysParam) || 7 };
+
+        return HttpResponse.json({
+            success: true,
+            ...periodMetadata,
+            data: {
+                ...seller,
+                id: Number(id) || seller.id
             }
         });
     })

@@ -8,7 +8,8 @@ import {
     FiExternalLink,
     FiShoppingCart,
     FiTrendingUp,
-    FiTruck
+    FiTruck,
+    FiUser
 } from 'react-icons/fi';
 import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
 import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
@@ -329,6 +330,33 @@ function ProductDetails() {
                                             </div>
                                         )}
                                     </div>
+
+                                    {productData.seller && (
+                                        <div className={styles.sellerRow}>
+                                            <Link
+                                                to={`/sellers/${productData.seller.id}`}
+                                                className={styles.sellerLink}
+                                            >
+                                                <FiUser aria-hidden="true" />
+                                                <span>
+                                                    Vendedor: {productData.seller.name}
+                                                    {productData.seller.storeName
+                                                        ? ` · ${productData.seller.storeName}`
+                                                        : ''}
+                                                </span>
+                                                {productData.seller.badge && (
+                                                    <StatusBadge
+                                                        status={
+                                                            productData.seller.badge === 'PREMIUM'
+                                                                ? 'warning'
+                                                                : 'info'
+                                                        }
+                                                        label={productData.seller.badge}
+                                                    />
+                                                )}
+                                            </Link>
+                                        </div>
+                                    )}
 
                                     {productData.url && (
                                         <a

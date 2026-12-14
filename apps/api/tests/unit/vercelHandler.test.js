@@ -12,15 +12,16 @@ const createMockRepositories = () => ({
     productSearchRepository: {
         searchProducts: vi.fn().mockResolvedValue({
             products: [],
-            totalMatches: 0,
-            totalPages: 0,
-            page: 1,
-            limit: 10,
-            hasNextPage: false,
-            hasPrevPage: false
+            hasMore: false,
+            isPrev: false
         })
     },
-    productPerformanceRepository: { findProductPerformance: vi.fn().mockResolvedValue([]) }
+    productPerformanceRepository: { findProductPerformance: vi.fn().mockResolvedValue([]) },
+    sellerRepository: {
+        findSellers: vi.fn().mockResolvedValue({ sellers: [], hasMore: false, isPrev: false }),
+        findSellerById: vi.fn().mockResolvedValue(null),
+        findSellerProducts: vi.fn().mockResolvedValue({ products: [], hasMore: false, isPrev: false })
+    }
 });
 
 describe('Vercel serverless handler in server.js', () => {

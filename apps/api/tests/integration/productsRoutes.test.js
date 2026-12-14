@@ -101,6 +101,7 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
     let db;
     let app;
     let seededProducts;
+    let seededSeller;
 
     beforeAll(async () => {
         db = await setupPostgresTestDb();
@@ -111,6 +112,15 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
     beforeEach(async () => {
         await resetPostgresTestDb(db);
 
+        seededSeller = await db.Seller.create({
+            dropiId: 2563,
+            country: 'Colombia',
+            name: 'Distribuidora Glopi',
+            storeName: 'glopi.co',
+            badge: 'PREMIUM',
+            planName: 'SUPPLIER PREMIUM'
+        });
+
         const p1 = await db.Product.create({
             dropiId: 5001,
             name: 'Depiladora Láser IPL',
@@ -118,6 +128,7 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             image: ' https://img.test/5001.jpg , https://img.test/5001-b.jpg ',
             sale_price: 45000,
             url: 'https://dropi.co/5001',
+            SellerId: seededSeller.id,
             createdAt: new Date('2026-06-01T10:00:00Z')
         });
         const p2 = await db.Product.create({
@@ -230,25 +241,23 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
     });
 
     describe('GET /api/products/search', () => {
-        it('searches by multi-word tokens, supports pagination, sortBy, minimal fields, and primary image', async () => {
-            const res = await request(app).get(
-                '/api/products/search?q=depiladora&country=colombia&limit=1&page=1&sortBy=price_asc'
+        it('searches by multi-word tokens with cursor-only pagination (forward & backward), sortBy, minimal fields, and primary image', async () => {
+            const page1 = await request(app).get(
+                '/api/products/search?q=depiladora&country=colombia&limit=1&sortBy=price_asc'
             );
 
-            expect(res.status).toBe(200);
-            expect(res.body.success).toBe(true);
-            expect(res.body.query).toBe('depiladora');
-            expect(res.body.pagination).toEqual({
-                page: 1,
-                limit: 1,
-                totalMatches: 2,
-                totalPages: 2,
-                hasNextPage: true,
-                hasPrevPage: false
+            expect(page1.status).toBe(200);
+            expect(page1.body.success).toBe(true);
+            expect(page1.body.query).toBe('depiladora');
+            expect(page1.body.pagination).toEqual({
+                nextCursor: expect.any(String),
+                prevCursor: null,
+                hasMore: true,
+                limit: 1
             });
-            expect(res.body.data).toHaveLength(1);
-            expect(res.body.data[0].productId).toBe(seededProducts[2].id);
-            expect(Object.keys(res.body.data[0]).sort()).toEqual([
+            expect(page1.body.data).toHaveLength(1);
+            expect(page1.body.data[0].productId).toBe(seededProducts[2].id);
+            expect(Object.keys(page1.body.data[0]).sort()).toEqual([
                 'country',
                 'image',
                 'name',
@@ -260,12 +269,61 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
                 'unitProfitCod',
                 'unitProfitPrepaid'
             ]);
+
+            const page2 = await request(app).get(
+                `/api/products/search?q=depiladora&country=colombia&limit=1&sortBy=price_asc&cursor=${encodeURIComponent(page1.body.pagination.nextCursor)}`
+            );
+            expect(page2.status).toBe(200);
+            expect(page2.body.data).toHaveLength(1);
+            expect(page2.body.data[0].productId).toBe(seededProducts[0].id);
+            expect(page2.body.pagination).toEqual({
+                nextCursor: null,
+                prevCursor: expect.any(String),
+                hasMore: false,
+                limit: 1
+            });
+
+            const backToPage1 = await request(app).get(
+                `/api/products/search?q=depiladora&country=colombia&limit=1&sortBy=price_asc&cursor=${encodeURIComponent(page2.body.pagination.prevCursor)}`
+            );
+            expect(backToPage1.status).toBe(200);
+            expect(backToPage1.body.data.map((item) => item.productId)).toEqual([seededProducts[2].id]);
+            expect(backToPage1.body.pagination.prevCursor).toBeNull();
+            expect(backToPage1.body.pagination.nextCursor).toEqual(expect.any(String));
+        });
+
+        it('supports string cursor pagination on sortBy=name_asc and sortBy=name_desc', async () => {
+            const page1 = await request(app).get(
+                '/api/products/search?q=depiladora&country=colombia&limit=1&sortBy=name_asc'
+            );
+            expect(page1.status).toBe(200);
+            expect(page1.body.data[0].productId).toBe(seededProducts[2].id);
+            expect(page1.body.pagination.hasMore).toBe(true);
+
+            const page2 = await request(app).get(
+                `/api/products/search?q=depiladora&country=colombia&limit=1&sortBy=name_asc&cursor=${encodeURIComponent(page1.body.pagination.nextCursor)}`
+            );
+            expect(page2.status).toBe(200);
+            expect(page2.body.data[0].productId).toBe(seededProducts[0].id);
+            expect(page2.body.pagination.nextCursor).toBeNull();
+            expect(page2.body.pagination.prevCursor).toEqual(expect.any(String));
+
+            const descPage1 = await request(app).get(
+                '/api/products/search?q=depiladora&country=colombia&limit=1&sortBy=name_desc'
+            );
+            expect(descPage1.status).toBe(200);
+            expect(descPage1.body.data[0].productId).toBe(seededProducts[0].id);
         });
 
         it('searches by numeric dropiId and extracts primary image', async () => {
             const res = await request(app).get('/api/products/search?q=5001');
             expect(res.status).toBe(200);
-            expect(res.body.pagination.totalMatches).toBe(1);
+            expect(res.body.pagination).toEqual({
+                nextCursor: null,
+                prevCursor: null,
+                hasMore: false,
+                limit: 10
+            });
             expect(res.body.data[0].productId).toBe(seededProducts[0].id);
             expect(res.body.data[0].image).toBe('https://img.test/5001.jpg');
         });
@@ -300,13 +358,20 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             }
         );
 
-        it('returns 400 for invalid search params or invalid financial params', async () => {
+        it('returns 400 for invalid search params, any ?page= parameter, bad cursor, or invalid financial params', async () => {
             const cases = [
                 '/api/products/search',
                 '/api/products/search?q=a',
                 '/api/products/search?q=%25_%25',
                 `/api/products/search?q=${'x'.repeat(101)}`,
+                '/api/products/search?q=reloj&page=1',
                 '/api/products/search?q=reloj&page=0',
+                '/api/products/search?q=reloj&page=',
+                '/api/products/search?q=reloj&page=abc',
+                '/api/products/search?q=reloj&cursor=bad-cursor',
+                `/api/products/search?q=reloj&sortBy=recent&cursor=${encodeURIComponent(
+                    Buffer.from(JSON.stringify({ value: 'abc', id: 1, dir: 'next' })).toString('base64')
+                )}`,
                 '/api/products/search?q=reloj&limit=abc',
                 '/api/products/search?q=reloj&sortBy=invalid',
                 '/api/products/search?q=reloj&country=Mars',
@@ -353,6 +418,7 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
                 'productId',
                 'salesHistory',
                 'salesInfo',
+                'seller',
                 'stock',
                 'suggestedPriceCod',
                 'suggestedPricePrepaid',
@@ -364,6 +430,14 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             expect(data.productId).toBe(product.id);
             expect(data.dropiId).toBe(5001);
             expect(data.image).toBe('https://img.test/5001.jpg');
+            expect(data.seller).toEqual({
+                id: seededSeller.id,
+                dropiId: 2563,
+                name: 'Distribuidora Glopi',
+                storeName: 'glopi.co',
+                badge: 'PREMIUM',
+                planName: 'SUPPLIER PREMIUM'
+            });
             expect(data.variations).toHaveLength(2);
             expect(data.variations[0]).toMatchObject({
                 dropiVariationId: 9101,
@@ -393,6 +467,12 @@ describe('Products Routes (Integration - Supertest + PostgreSQL 19)', () => {
             });
             expect(Array.isArray(data.salesHistory)).toBe(true);
             expect(data.salesHistory.length).toBeGreaterThan(0);
+
+            const withoutSellerRes = await request(app).get(
+                `/api/products/stats/${seededProducts[1].id}?startDate=2026-06-01&endDate=2026-06-10`
+            );
+            expect(withoutSellerRes.status).toBe(200);
+            expect(withoutSellerRes.body.data.seller).toBeNull();
         });
 
         it('recalculates pricing when custom financial params are provided to stats/:id', async () => {

@@ -10,7 +10,7 @@ Esta guía describe los estándares de verificación, suites automatizadas y com
    - **Prettier** desde la raíz del monorepo (`.prettierrc`) para mantener formato uniforme en `.js`, `.jsx`, `.css`, `.html` y `.json`.
    - **ESLint** en `web/` (`eslint.config.js` con `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh` y `eslint-config-prettier`), exigiendo **0 errores y 0 advertencias**.
 2. **Pruebas Unitarias y de Integración (Vitest + React Testing Library + MSW v3)**:
-   - Validan primitivas UI (`DataTable`, `CustomButton`, `CustomInput`, `CustomSelect`, `StatusBadge`, `StatCard`, `SkeletonLoader`), componentes de dominio (`SmartBadges`, `FinancialInputsPanel`, `ProductSearch`, gráficas), servicio `trendFinder.js` y flujos completos de páginas (`Home`, `ProductDetails`) en `jsdom`.
+   - Validan primitivas UI (`DataTable`, `CustomButton`, `CustomInput`, `CustomSelect`, `StatusBadge`, `StatCard`, `SkeletonLoader`, `ProductImage`), componentes de dominio (`PeriodFilter`, `SearchBar`, `ProductCard`, `SmartBadges`, `FinancialInputsPanel`, `ProductSearch`, `LineChart`), servicio `trendFinder.js` y flujos completos de páginas (`Home`, `Sellers`, `SellerDetails`, `ProductDetails`) en `jsdom`.
 3. **Pruebas End-to-End Herméticas (Playwright)**:
    - Validan flujos completos en Chromium headless bajo arquitectura **Page Object Model (POM)** e interceptación determinista de red.
 
@@ -53,7 +53,7 @@ npm.cmd run test:coverage
 ```
 
 ### 3.1 Infraestructura MSW (`web/src/test/`)
-- **`handlers.js`**: Define mocks realistas para `/api/sales`, `/api/products/latest`, `/api/products/stats/:id` y `/api/products/search`.
+- **`handlers.js`**: Define mocks realistas para `/api/config/financial-defaults`, `/api/sales`, `/api/products/latest`, `/api/products/stats/:id` (incluyendo `seller`), `/api/products/search` (paginación por cursor), `/api/sellers`, `/api/sellers/:id` y `/api/sellers/:id/products`.
 - **`server.js`**: Instancia el servidor MSW para Node.js con `setupServer(...handlers)`.
 - **`setup.js`**:
   - Importa `@testing-library/jest-dom`.
@@ -84,8 +84,12 @@ npx playwright test --headed
 
 ### 4.1 Page Object Model (`web/e2e/pages/`)
 Los selectores accesibles y acciones de usuario viven encapsulados en clases POM:
-- **`HomePage.js`**: Navegación, filtros de periodo (`1`, `7`, `30` días), selector de país, ordenamiento, búsqueda con `ProductSearch`, simulación financiera y paginación en `DataTable`.
-- **`ProductPage.js`**: Inspección de ficha técnica, DropScore, historial de ventas y recálculo de márgenes COD/Prepago.
+- **`HomePage.js`**: Navegación, filtros de periodo (`1`, `7`, `15`, `30` días o rango personalizado), ordenamiento, búsqueda con `ProductSearch`, simulación financiera y paginación por cursor en `DataTable`.
+- **`ProductPage.js`**: Inspección de ficha técnica, enlace al vendedor, DropScore, historial de ventas y recálculo de márgenes COD/Prepago.
+- **`SellersPage.js`**: Navegación a `/sellers`, búsqueda en `SearchBar`, filtros de periodo/país/insignia/orden, paginación por cursor y navegación al detalle del vendedor.
+- **`SellerDetailsPage.js`**: Métricas agregadas del vendedor por periodo, catálogo mínimo de `ProductCard` (`compact`) y paginación por cursor.
+
+Las especificaciones en `web/e2e/specs/` incluyen `catalog-navigation.spec.js`, `financial-simulator.spec.js`, `layout-stability.spec.js`, `search-workflow.spec.js` y `sellers.spec.js`.
 
 ### 4.2 Mocking Hermético (`web/e2e/fixtures/mockApi.js`)
 - Todas las llamadas `/api/*` se interceptan mediante `page.route()` devolviendo fixtures JSON deterministas, sin requerir PostgreSQL ni servidor Express levantado.

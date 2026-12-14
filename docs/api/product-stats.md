@@ -49,7 +49,7 @@ Request GET /api/products/stats/:id
   │   └─ Ejecuta funciones puras: calculateDropScore, calculateSuggestedPrices
   │
   └─ Repository: ProductPerformanceRepository (packages/core/src/infra/repositories/ProductPerformanceRepository.js)
-      └─ Consulta PostgreSQL 19 con proyección mínima + primaryImageAttribute (SPLIT_PART): Product + Stock + ProductSales en el rango UTC
+      └─ Consulta PostgreSQL 19 con proyección mínima + primaryImageAttribute (SPLIT_PART): Product + Stock + ProductVariation + ProductSales en el rango UTC + Seller opcional (required: false)
 ```
 
 ---
@@ -79,6 +79,24 @@ Devuelve `200 OK` (contrato mínimo sin campos `raw*`, sin alias genéricos ni m
     "unitProfitCod": "$ 8.000",
     "suggestedPricePrepaid": "$ 31.915",
     "unitProfitPrepaid": "$ 8.000",
+    "seller": {
+      "id": 12,
+      "dropiId": 2563,
+      "name": "Importadora Glopi",
+      "storeName": "glopi.cl",
+      "badge": "PREMIUM",
+      "planName": "SUPPLIER PREMIUM"
+    },
+    "variations": [
+      {
+        "id": 910,
+        "dropiVariationId": 1001,
+        "sku": "ALM-CERV-01",
+        "price": "$ 9.000",
+        "stock": 85,
+        "attributes": [{ "description": "Color", "value": "Blanco" }]
+      }
+    ],
     "dropScore": 82,
     "isHighTicket": false,
     "isDeclining": false,
@@ -109,5 +127,7 @@ Devuelve `200 OK` (contrato mínimo sin campos `raw*`, sin alias genéricos ni m
 
 ### Modelos Involucrados
 - `Product` (`Products`)
+- `Seller` (`Sellers`, relación 1:N opcional vía `Product.SellerId`, `seller: null` si no tiene vendedor)
+- `ProductVariation` (`ProductVariations`, relación 1:N)
 - `Stock` (`Stocks`, relación 1:1)
 - `ProductSale` (`ProductSales`, relación 1:N)

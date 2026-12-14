@@ -2,8 +2,23 @@ import { ValidationError } from '../../errors/ValidationError.js';
 
 export const DEFAULT_DROPI_IMG_URL = 'https://d39ru7awumhhs2.cloudfront.net/';
 export const DEFAULT_CATEGORY_NAME = 'Otros';
+export const DEFAULT_SELLER_NAME = 'Proveedor Dropi';
 
 const HTTP_URL_REGEX = /^https?:\/\//i;
+
+const normalizeSellerText = (rawText) => {
+    if (typeof rawText !== 'string') return '';
+    return rawText.replace(/[\u00a0\s]+/g, ' ').trim();
+};
+
+/**
+ * Construye una huella determinística para detectar cambios de metadatos del vendedor en O(1).
+ *
+ * @param {{ name: string, storeName?: string|null, badge?: string|null, planName?: string|null }} seller
+ * @returns {string}
+ */
+export const buildSellerFingerprint = ({ name, storeName = null, badge = null, planName = null }) =>
+    `${name}|${storeName ?? ''}|${badge ?? ''}|${planName ?? ''}`;
 
 const parseOptionalNonNegativeInt = (value) => {
     if (value === null || value === undefined || value === '') return null;
@@ -280,11 +295,49 @@ export const resolveCanonicalSalePrice = (variations, fallbackRawPrice = 0) => {
 };
 
 /**
+ * Extrae y normaliza la información del vendedor (proveedor) embebida en `rawProduct.user` de Dropi.
+ * Nunca utiliza `category_user.user_id` como identificador del vendedor.
+ *
+ * @param {object|null|undefined} rawUser - Objeto `user` recibido en el payload de Dropi.
+ * @param {string|null} [country=null] - País asociado al catálogo consultado.
+ * @returns {{ dropiId: number, country: string|null, name: string, storeName: string|null, badge: string|null, planName: string|null, fingerprint: string }|null}
+ */
+export const extractDropiSeller = (rawUser, country = null) => {
+    if (!rawUser || typeof rawUser !== 'object') return null;
+
+    const rawId = rawUser.id;
+    if (rawId === null || rawId === undefined || rawId === '' || typeof rawId === 'boolean') {
+        return null;
+    }
+
+    const dropiId = Number(rawId);
+    if (!Number.isInteger(dropiId) || dropiId <= 0) {
+        return null;
+    }
+
+    const name = normalizeSellerText(rawUser.name) || DEFAULT_SELLER_NAME;
+    const storeName = normalizeSellerText(rawUser.store_name) || null;
+    const badge = normalizeSellerText(rawUser.category_user?.name) || null;
+    const planName = normalizeSellerText(rawUser.plan?.name) || null;
+    const fingerprint = buildSellerFingerprint({ name, storeName, badge, planName });
+
+    return {
+        dropiId,
+        country: country ?? null,
+        name,
+        storeName,
+        badge,
+        planName,
+        fingerprint
+    };
+};
+
+/**
  * Normaliza un producto crudo de Dropi en el DTO canónico de dominio listo para persistencia.
  *
  * @param {object} rawProduct - Producto crudo recibido desde la API de Dropi.
  * @param {object} [context={}] - Contexto del scraper (URL base, país e imágenes).
- * @returns {object} Producto normalizado con variaciones y categorías reales.
+ * @returns {object} Producto normalizado con variaciones, categorías reales y vendedor.
  */
 export const extractDropiProductData = (
     rawProduct,
@@ -304,6 +357,7 @@ export const extractDropiProductData = (
         url: `${dropiDetailsBaseUrl}${rawProduct?.id}/${slugifyProductName(name)}`,
         country,
         variations,
-        categories: extractDropiCategories(rawProduct?.categories)
+        categories: extractDropiCategories(rawProduct?.categories),
+        seller: extractDropiSeller(rawProduct?.user, country)
     };
 };

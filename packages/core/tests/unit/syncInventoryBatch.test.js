@@ -2,9 +2,16 @@ import { describe, it, expect, vi } from 'vitest';
 import { syncInventoryBatch } from '../../src/domain/useCases/syncInventoryBatch.js';
 
 describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
-    const createInMemoryDeps = ({ existingRows = [], categories = [], lastFinishedAt = null } = {}) => {
+    const createInMemoryDeps = ({
+        existingRows = [],
+        categories = [],
+        sellers = [],
+        lastFinishedAt = null
+    } = {}) => {
         const categoryStore = categories.map((c) => ({ ...c }));
         let nextCatId = categoryStore.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+        const sellerStore = sellers.map((s) => ({ ...s }));
+        let nextSellerId = sellerStore.reduce((max, s) => Math.max(max, s.id), 0) + 1;
 
         const appliedUpdates = [];
         const createdProducts = [];
@@ -21,6 +28,36 @@ describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
                     results.push(found);
                 }
                 return results;
+            }),
+            ensureSellers: vi.fn(async (sellerList) => {
+                const map = new Map();
+                for (const seller of sellerList) {
+                    const key = `${seller.country}:${seller.dropiId}`;
+                    let found = sellerStore.find(
+                        (s) => s.country === seller.country && s.dropiId === seller.dropiId
+                    );
+                    if (!found) {
+                        found = {
+                            id: nextSellerId++,
+                            dropiId: seller.dropiId,
+                            country: seller.country,
+                            name: seller.name,
+                            storeName: seller.storeName ?? null,
+                            badge: seller.badge ?? null,
+                            planName: seller.planName ?? null
+                        };
+                        sellerStore.push(found);
+                    } else {
+                        Object.assign(found, {
+                            name: seller.name,
+                            storeName: seller.storeName ?? null,
+                            badge: seller.badge ?? null,
+                            planName: seller.planName ?? null
+                        });
+                    }
+                    map.set(key, { id: found.id, fingerprint: seller.fingerprint });
+                }
+                return map;
             }),
             findExistingProductsForSync: vi.fn(async (ids) =>
                 existingRows.filter((row) => ids.includes(row.id))
@@ -47,7 +84,8 @@ describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
             workerRunRepository,
             appliedUpdates,
             createdProducts,
-            categoryStore
+            categoryStore,
+            sellerStore
         };
     };
 
@@ -117,7 +155,8 @@ describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
                 name: 'Producto Renombrado',
                 image: 'https://d39ru7awumhhs2.cloudfront.net/nuevo.jpg',
                 sale_price: 22000,
-                url: 'https://dropi.cl/product/500/producto-renombrado'
+                url: 'https://dropi.cl/product/500/producto-renombrado',
+                SellerId: null
             }
         ]);
         expect(batch.variationReplacements).toHaveLength(1);
@@ -462,5 +501,118 @@ describe('syncInventoryBatch useCase (Unit - In-Memory Repos)', () => {
 
         expect(deps.inventoryRepository.ensureCategoriesByNames).not.toHaveBeenCalled();
         expect(deps.createdProducts[0].matchedCategoryIds).toEqual([9]);
+    });
+
+    it('ensures sellers via sellerIdCache, backfills SellerId, and preserves SellerId on partial productUpdates', async () => {
+        const now = new Date('2026-06-10T12:00:00Z');
+        const deps = createInMemoryDeps({
+            existingRows: [
+                baseExistingRow({ id: 10, dropiId: 500, SellerId: null }),
+                baseExistingRow({ id: 11, dropiId: 501, SellerId: 77 })
+            ],
+            categories: [{ id: 1, name: 'Otros' }]
+        });
+        const sellerIdCache = new Map([
+            ['Chile:9001', { id: 42, fingerprint: 'Tienda Uno|uno.cl|PREMIUM|SUPPLIER PREMIUM' }]
+        ]);
+
+        // 1) Backfill SellerId when cached seller matches, and preserve existing SellerId=77 when user is omitted
+        await syncInventoryBatch(
+            {
+                existingProducts: [
+                    {
+                        id: 10,
+                        rawProduct: {
+                            id: 500,
+                            name: 'Producto Base',
+                            sku: 'SKU-500',
+                            sale_price: '20000',
+                            stock: 50,
+                            gallery: [{ urlS3: 'base.jpg' }],
+                            categories: [{ name: 'Otros' }],
+                            user: {
+                                id: 9001,
+                                name: 'Tienda Uno',
+                                store_name: 'uno.cl',
+                                category_user: { name: 'PREMIUM' },
+                                plan: { name: 'SUPPLIER PREMIUM' }
+                            }
+                        }
+                    },
+                    {
+                        id: 11,
+                        rawProduct: {
+                            id: 501,
+                            name: 'Producto Renombrado Sin User',
+                            sku: 'SKU-500',
+                            sale_price: '20000',
+                            stock: 50,
+                            gallery: [{ urlS3: 'base.jpg' }],
+                            categories: [{ name: 'Otros' }],
+                            user: null
+                        }
+                    }
+                ],
+                nonexistentProducts: [
+                    {
+                        id: 999,
+                        name: 'Producto Nuevo Con Vendedor',
+                        stock: 10,
+                        sale_price: '15000',
+                        user: {
+                            id: 9002,
+                            name: 'Vendedor\u00a0Nuevo',
+                            store_name: 'nuevo.cl'
+                        }
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                lastFinishedRun: { finishedAt: new Date('2026-06-10T11:00:00Z') },
+                sellerIdCache,
+                now
+            },
+            deps
+        );
+
+        // Only 9002 was uncached; 9001 hit sellerIdCache with identical fingerprint
+        expect(deps.inventoryRepository.ensureSellers).toHaveBeenCalledTimes(1);
+        expect(deps.inventoryRepository.ensureSellers.mock.calls[0][0]).toHaveLength(1);
+        expect(deps.inventoryRepository.ensureSellers.mock.calls[0][0][0].dropiId).toBe(9002);
+
+        expect(deps.appliedUpdates[0].productUpdates).toEqual([
+            expect.objectContaining({ id: 10, SellerId: 42 }),
+            expect.objectContaining({ id: 11, name: 'Producto Renombrado Sin User', SellerId: 77 })
+        ]);
+        expect(deps.createdProducts[0].sellerId).toBe(1);
+        expect(sellerIdCache.get('Chile:9002')).toEqual({
+            id: 1,
+            fingerprint: 'Vendedor Nuevo|nuevo.cl||'
+        });
+
+        // 2) Re-running with changed seller metadata triggers ensureSellers for that seller
+        await syncInventoryBatch(
+            {
+                nonexistentProducts: [
+                    {
+                        id: 1000,
+                        name: 'Otro Producto',
+                        stock: 5,
+                        sale_price: '12000',
+                        user: {
+                            id: 9002,
+                            name: 'Vendedor Nuevo',
+                            store_name: 'nuevo.cl',
+                            category_user: { name: 'VERIFICADO' }
+                        }
+                    }
+                ],
+                dropiDetailsBaseUrl: 'https://dropi.cl/product/',
+                country: 'Chile',
+                sellerIdCache
+            },
+            deps
+        );
+        expect(deps.inventoryRepository.ensureSellers).toHaveBeenCalledTimes(2);
     });
 });

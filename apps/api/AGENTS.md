@@ -25,24 +25,27 @@ apps/api/
     ├── main.js                  # Arranque HTTP (startServer) y apagado elegante (createGracefulShutdown)
     ├── server.js                # Fábrica Express 5 (createServer): Swagger (/api/docs, /api/docs.json), /api, 404 y errores
     ├── docs/
-    │   └── openApiSpec.js       # Especificación OpenAPI 3.1.0 completa (5 endpoints, 9 parámetros financieros, esquemas mínimos)
+    │   └── openApiSpec.js       # Especificación OpenAPI 3.1.0 (v4.0.0: Config, Sales, Products, Sellers)
     ├── routes/
-    │   ├── apiRouter.js         # createApiRouter: monta /config, /sales y /products
+    │   ├── apiRouter.js         # createApiRouter: monta /config, /sales, /products y /sellers
     │   ├── configRoute.js       # createConfigRouter: GET /api/config/financial-defaults
     │   ├── salesRoute.js        # createSalesRouter: GET /api/sales
-    │   └── productsRoute.js     # createProductsRouter: /search, /latest, /stats/:id
+    │   ├── productsRoute.js     # createProductsRouter: /search, /latest, /stats/:id
+    │   └── sellersRoute.js      # createSellersRouter: /, /:id/products, /:id
     ├── controllers/
     │   ├── configController.js  # createConfigController (getFinancialDefaultsConfig)
     │   ├── salesController.js   # createSalesController (parseo, validación, delegación al core)
-    │   └── productsController.js# createProductsController (getLatest, search, getStats)
+    │   ├── productsController.js# createProductsController (getLatest, search por cursor, getStats)
+    │   └── sellersController.js # createSellersController (getSellers, getSellerById, getSellerProducts)
     ├── validators/
-    │   └── queryValidators.js   # Validación estricta HTTP (incl. validateFinancialParams para 9 claves canónicas -> 400)
+    │   └── queryValidators.js   # Validación estricta HTTP (parsePeriodQuery, validateFinancialParams, validateOptionalSearchTerm, validateOptionalBadge, etc.)
     ├── pagination/
-    │   └── cursorPagination.js  # encodeCursor, decodeCursor, buildPaginationCursors (Base64 HTTP)
+    │   └── cursorPagination.js  # encodeCursor, decodeCursor (soporta allowStringValue), buildPaginationCursors
     ├── presenters/
     │   ├── pricingFormatter.js  # formatSuggestedPricing (sin campos raw* ni alias genéricos)
     │   ├── salesPresenter.js    # formatSalesPerformanceResponse
-    │   └── productPresenter.js  # formatLatestProductsResponse, formatSearchProductsResponse, formatProductStatsResponse
+    │   ├── productPresenter.js  # formatMinimalProductItem, formatLatestProductsResponse, formatSearchProductsResponse, formatProductStatsResponse (incl. seller)
+    │   └── sellerPresenter.js   # formatSellersResponse, formatSellerDetailsResponse, formatSellerProductsResponse
     └── middleware/
         ├── limiterMiddleware.js # createLimiterMiddleware (50 req / 15 min; desactivado en test)
         └── errorMiddleware.js   # createErrorMiddleware (statusCode de DomainError, sanitización 5xx)
@@ -51,20 +54,23 @@ apps/api/
 ### Reglas Estrictas del Adaptador HTTP:
 1. **Sin Lógica de Dominio ni SQL Directo**:
    - **PROHIBIDO** importar `sequelize` o definir modelos/consultas SQL en `apps/api/`. Toda persistencia entra vía `repositories` creados con `createRepositories(db)` (`@trendfinder/core/infra/repositories/createRepositories.js`).
-   - **PROHIBIDO** duplicar fórmulas de DropScore o márgenes COD/prepago; invocar los casos de uso de `@trendfinder/core/domain/useCases/*` (`getFinancialDefaults`, `getSalesPerformance`, `getProductPerformance`, `getLatestProducts`, `searchProducts`).
-2. **Fuente Única de Verdad en `GET /api/sales`**:
+   - **PROHIBIDO** duplicar fórmulas de DropScore o márgenes COD/prepago; invocar los casos de uso de `@trendfinder/core/domain/useCases/*` (`getFinancialDefaults`, `getSalesPerformance`, `getProductPerformance`, `getLatestProducts`, `searchProducts`, `getSellers`, `getSellerDetails`, `getSellerProducts`).
+2. **Fuente Única de Verdad en `GET /api/sales` y `GET /api/sellers`**:
    - Si se envían `startDate` y `endDate`, consulta `ProductSales` en ese rango personalizado.
-   - En caso contrario, valida `days` en `VALID_SALES_PERIODS` (`[1, 7, 15, 30]`) y consulta `ProductSales` (a través de `salesRepository`).
+   - En caso contrario, valida `days` en `VALID_SALES_PERIODS` (`[1, 7, 15, 30]`) mediante `parsePeriodQuery` y consulta `ProductSales` (a través de `salesRepository` o `sellerRepository`).
    - **PROHIBIDO** mantener ramas de snapshots o fallbacks silenciosos.
-3. **Validación Financiera Canónica (`validateFinancialParams`)**:
-   - Extrae únicamente las 9 claves canónicas (`FINANCIAL_PARAM_KEYS`) de `req.query` y delega en `parseFinancialParams` (cero alias heredados, `ValidationError` `400` ante valores inválidos).
-   - `GET /api/products/latest` no acepta ni calcula parámetros financieros (proyección mínima pura).
-4. **Cursores Base64 Exclusivos de HTTP**:
-   - Toda codificación/decodificación de cursores (`encodeCursor`, `decodeCursor`, `buildPaginationCursors`) vive en `src/pagination/cursorPagination.js`. Nunca pasar cursores Base64 opacos al dominio ni a los repositorios.
+3. **Validación Financiera Canónica y Proyecciones Mínimas**:
+   - `validateFinancialParams` extrae únicamente las 9 claves canónicas (`FINANCIAL_PARAM_KEYS`) de `req.query` y delega en `parseFinancialParams` (cero alias heredados, `ValidationError` `400` ante valores inválidos).
+   - `GET /api/products/latest` y `GET /api/sellers/:id/products` no aceptan ni calculan parámetros financieros (proyección mínima pura con `formatMinimalProductItem`).
+4. **Cursores Base64 Exclusivos de HTTP (Paginación 100% por Cursor)**:
+   - Toda codificación/decodificación de cursores (`encodeCursor`, `decodeCursor`, `buildPaginationCursors`) vive en `src/pagination/cursorPagination.js` (con soporte `allowStringValue` acotado `1..255` chars para ordenamientos alfabéticos como `name_asc`/`name_desc`). Nunca pasar cursores Base64 opacos al dominio ni a los repositorios.
+   - `GET /api/products/search` opera exclusivamente por cursor y rechaza cualquier query `?page=` con `400 ValidationError`.
 5. **Orden de Rutas en Express 5**:
    - En `src/routes/productsRoute.js`, las rutas estáticas (`/search`, `/latest`) deben registrarse **antes** de rutas parametrizadas (`/stats/:id`).
+   - En `src/routes/sellersRoute.js`, `/:id/products` se registra **antes** de `/:id`.
 6. **Presentación Mínima y Formato de Moneda**:
    - Los controladores no formatean precios manualmente; delegan en `src/presenters/` usando `formatSuggestedPricing` y `formatPrice` (`@trendfinder/core/domain/math/formatPrice.js`).
+   - `formatProductStatsResponse` incluye `seller: product.seller ?? null` y `variations`.
    - Las respuestas HTTP emiten únicamente contratos mínimos (sin campos heredados `raw*`, `suggestedPrice`, `unitProfit`, `addedAt`, `financialBreakdown` en `stats/:id`, ni `salesAverage`/`breakoutScore`/`totalProfit` en `stats/:id`).
 7. **Swagger / OpenAPI 3.1 y Seguridad**:
    - `GET /api/docs.json` y `GET /api/docs` (Swagger UI) se montan antes de `/api` (sin rate limiting) y permanecen activos fuera de `NODE_ENV=production` (o en producción únicamente si `ENABLE_SWAGGER=true` / `enableSwagger: true`).
@@ -77,8 +83,8 @@ apps/api/
 
 ## 🧪 Pruebas Automatizadas (TDD)
 
-- **Unitarias (`tests/unit/`)**: `queryValidators.test.js`, `cursorPagination.test.js`, `presenters.test.js`, `errorMiddleware.test.js`.
-- **Integración (`tests/integration/`)**: `salesRoutes.test.js`, `productsRoutes.test.js`, `serverMiddleware.test.js` usando Supertest + `@trendfinder/core/infra/*` contra PostgreSQL 19 (`trendfinder_test`).
+- **Unitarias (`tests/unit/`)**: `queryValidators.test.js`, `cursorPagination.test.js`, `presenters.test.js`, `errorMiddleware.test.js`, `vercelHandler.test.js`.
+- **Integración (`tests/integration/`)**: `salesRoutes.test.js`, `productsRoutes.test.js`, `sellersRoutes.test.js`, `serverMiddleware.test.js` usando Supertest + `@trendfinder/core/infra/*` contra PostgreSQL 19 (`trendfinder_test`).
 - **Ejecución**:
   - Windows PowerShell: `npm.cmd run test:api`
   - Linux / macOS: `npm run test:api`

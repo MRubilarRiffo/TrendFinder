@@ -31,6 +31,10 @@ export const defineProduct = (sequelize) =>
             country: {
                 type: DataTypes.ENUM('Colombia', 'México', 'Panamá', 'Chile', 'Ecuador', 'Perú', 'España'),
                 allowNull: false
+            },
+            SellerId: {
+                type: DataTypes.INTEGER,
+                allowNull: true
             }
         },
         {
@@ -38,7 +42,8 @@ export const defineProduct = (sequelize) =>
                 { unique: true, fields: ['dropiId', 'country'] },
                 { fields: ['country'] },
                 { fields: ['name'] },
-                { fields: ['dropiId'] }
+                { fields: ['dropiId'] },
+                { fields: ['SellerId'] }
             ]
         }
     );

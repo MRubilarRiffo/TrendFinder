@@ -2,9 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
     DEFAULT_CATEGORY_NAME,
     DEFAULT_DROPI_IMG_URL,
+    DEFAULT_SELLER_NAME,
     buildGalleryImageList,
+    buildSellerFingerprint,
     extractDropiCategories,
     extractDropiProductData,
+    extractDropiSeller,
     extractDropiTotalStock,
     extractDropiVariations,
     normalizeCategoryName,
@@ -114,6 +117,71 @@ describe('dropiNormalization (Unit)', () => {
         expect(extracted.url).toBe('https://dropi.co/product/20/zapatilla-pro');
         expect(extracted.variations).toHaveLength(2);
         expect(extracted.variations[0].attributes).toEqual([{ name: 'Talla', value: '40' }]);
+        expect(extracted.seller).toBeNull();
         expect(resolveCanonicalSalePrice([{ sale_price: 0 }, { sale_price: 15000 }], 20000)).toBe(15000);
+    });
+
+    it('extracts Dropi seller ignoring category_user.user_id, normalizing \\u00a0 whitespace, and computing deterministic fingerprint', () => {
+        const rawUser = {
+            id: 2563,
+            name: 'Jesus\u00a0  Alberto\u00a0',
+            store_name: '  glopi.cl  ',
+            plan: { name: '  SUPPLIER   PREMIUM ' },
+            category_user: {
+                name: ' PREMIUM ',
+                user_id: 2592
+            }
+        };
+
+        const seller = extractDropiSeller(rawUser, 'Chile');
+        expect(seller).toEqual({
+            dropiId: 2563,
+            country: 'Chile',
+            name: 'Jesus Alberto',
+            storeName: 'glopi.cl',
+            badge: 'PREMIUM',
+            planName: 'SUPPLIER PREMIUM',
+            fingerprint: buildSellerFingerprint({
+                name: 'Jesus Alberto',
+                storeName: 'glopi.cl',
+                badge: 'PREMIUM',
+                planName: 'SUPPLIER PREMIUM'
+            })
+        });
+        expect(seller.dropiId).not.toBe(2592);
+        expect(seller.fingerprint).toBe('Jesus Alberto|glopi.cl|PREMIUM|SUPPLIER PREMIUM');
+    });
+
+    it('handles missing/blank seller fields with fallback name and returns null when rawUser or id is invalid', () => {
+        const minimal = extractDropiSeller({ id: 77, name: '\u00a0  ', store_name: null }, 'Colombia');
+        expect(minimal).toEqual({
+            dropiId: 77,
+            country: 'Colombia',
+            name: DEFAULT_SELLER_NAME,
+            storeName: null,
+            badge: null,
+            planName: null,
+            fingerprint: `${DEFAULT_SELLER_NAME}|||`
+        });
+
+        expect(extractDropiSeller(null, 'Chile')).toBeNull();
+        expect(extractDropiSeller(undefined, 'Chile')).toBeNull();
+        expect(extractDropiSeller({ category_user: { user_id: 999 } }, 'Chile')).toBeNull();
+        expect(extractDropiSeller({ id: 0, name: 'Test' }, 'Chile')).toBeNull();
+        expect(extractDropiSeller({ id: -5, name: 'Test' }, 'Chile')).toBeNull();
+        expect(extractDropiSeller({ id: 'abc', name: 'Test' }, 'Chile')).toBeNull();
+
+        const withSeller = extractDropiProductData(
+            {
+                id: 55,
+                name: 'Producto Con Vendedor',
+                sale_price: 10000,
+                stock: 5,
+                user: { id: 2563, name: 'Proveedor\u00a0Uno', store_name: 'uno.cl' }
+            },
+            { country: 'Chile' }
+        );
+        expect(withSeller.seller.dropiId).toBe(2563);
+        expect(withSeller.seller.name).toBe('Proveedor Uno');
     });
 });

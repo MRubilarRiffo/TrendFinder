@@ -99,15 +99,23 @@ export const openApiSpec = {
     openapi: '3.1.0',
     info: {
         title: 'TrendFinder API',
-        version: '3.0.0',
+        version: '4.0.0',
         description:
-            'API REST de inteligencia comercial para productos ganadores, analítica de ventas y simulación financiera COD/Prepago sobre el catálogo Dropi.'
+            'API REST de inteligencia comercial para productos ganadores, directorio de vendedores, analítica de ventas y simulación financiera COD/Prepago sobre el catálogo Dropi.'
     },
     servers: [{ url: '/', description: 'Servidor actual' }],
     tags: [
         { name: 'Config', description: 'Configuración canónica del simulador financiero' },
-        { name: 'Products', description: 'Catálogo reciente, búsqueda y analítica por producto' },
-        { name: 'Sales', description: 'Ranking de desempeño de ventas sobre ProductSales por periodo estándar o rango personalizado' }
+        { name: 'Products', description: 'Catálogo reciente, búsqueda por cursor y analítica por producto' },
+        {
+            name: 'Sales',
+            description:
+                'Ranking de desempeño de ventas sobre ProductSales por periodo estándar o rango personalizado'
+        },
+        {
+            name: 'Sellers',
+            description: 'Directorio de vendedores Dropi, métricas dinámicas y catálogo mínimo por vendedor'
+        }
     ],
     paths: {
         '/api/config/financial-defaults': {
@@ -167,13 +175,7 @@ export const openApiSpec = {
                     },
                     { $ref: '#/components/parameters/country' },
                     { $ref: '#/components/parameters/limit' },
-                    {
-                        name: 'page',
-                        in: 'query',
-                        required: false,
-                        description: 'Número de página (>= 1).',
-                        schema: { type: 'integer', minimum: 1, default: 1 }
-                    },
+                    { $ref: '#/components/parameters/cursor' },
                     {
                         name: 'sortBy',
                         in: 'query',
@@ -189,7 +191,7 @@ export const openApiSpec = {
                 ],
                 responses: {
                     200: {
-                        description: 'Resultados paginados de búsqueda con precios COD y Prepago.',
+                        description: 'Resultados paginados por cursor con precios COD y Prepago.',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/SearchProductsResponse' }
@@ -249,13 +251,7 @@ export const openApiSpec = {
                 description:
                     'Lee siempre desde ProductSales (única fuente de verdad) para ventanas estándar (days: 1, 7, 15, 30) o rango personalizado (startDate + endDate).',
                 parameters: [
-                    {
-                        name: 'days',
-                        in: 'query',
-                        required: false,
-                        description: 'Ventana estándar en días para consultar ventas.',
-                        schema: { type: 'integer', enum: [1, 7, 15, 30], default: 7 }
-                    },
+                    { $ref: '#/components/parameters/days' },
                     { $ref: '#/components/parameters/startDate' },
                     { $ref: '#/components/parameters/endDate' },
                     { $ref: '#/components/parameters/country' },
@@ -271,13 +267,7 @@ export const openApiSpec = {
                         }
                     },
                     { $ref: '#/components/parameters/limit' },
-                    {
-                        name: 'cursor',
-                        in: 'query',
-                        required: false,
-                        description: 'Cursor Base64 opaco para paginación keyset hacia adelante o atrás.',
-                        schema: { type: 'string' }
-                    },
+                    { $ref: '#/components/parameters/cursor' },
                     ...FINANCIAL_PARAMETER_REFS
                 ],
                 responses: {
@@ -286,6 +276,142 @@ export const openApiSpec = {
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/SalesPerformanceResponse' }
+                            }
+                        }
+                    },
+                    400: SHARED_ERROR_RESPONSES[400],
+                    429: SHARED_ERROR_RESPONSES[429],
+                    500: SHARED_ERROR_RESPONSES[500]
+                }
+            }
+        },
+        '/api/sellers': {
+            get: {
+                tags: ['Sellers'],
+                summary: 'Lista vendedores con métricas dinámicas del periodo',
+                description:
+                    'Devuelve vendedores paginados por cursor keyset con productCount, totalStock y totalUnitsSold agregados en PostgreSQL sin fan-out.',
+                parameters: [
+                    { $ref: '#/components/parameters/days' },
+                    { $ref: '#/components/parameters/startDate' },
+                    { $ref: '#/components/parameters/endDate' },
+                    { $ref: '#/components/parameters/country' },
+                    {
+                        name: 'badge',
+                        in: 'query',
+                        required: false,
+                        description: 'Insignia opcional del vendedor (ej. PREMIUM, VERIFICADO).',
+                        schema: { type: 'string', minLength: 1, maxLength: 50 }
+                    },
+                    {
+                        name: 'q',
+                        in: 'query',
+                        required: false,
+                        description: 'Término opcional para filtrar por nombre, tienda, id o dropiId.',
+                        schema: { type: 'string', minLength: 2, maxLength: 100 }
+                    },
+                    {
+                        name: 'sortBy',
+                        in: 'query',
+                        required: false,
+                        description: 'Criterio de ordenamiento del directorio.',
+                        schema: {
+                            type: 'string',
+                            enum: ['sales_desc', 'products_desc', 'stock_desc', 'name_asc'],
+                            default: 'sales_desc'
+                        }
+                    },
+                    { $ref: '#/components/parameters/cursor' },
+                    { $ref: '#/components/parameters/limit' }
+                ],
+                responses: {
+                    200: {
+                        description: 'Listado paginado por cursor de vendedores.',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/SellersResponse' }
+                            }
+                        }
+                    },
+                    400: SHARED_ERROR_RESPONSES[400],
+                    429: SHARED_ERROR_RESPONSES[429],
+                    500: SHARED_ERROR_RESPONSES[500]
+                }
+            }
+        },
+        '/api/sellers/{id}': {
+            get: {
+                tags: ['Sellers'],
+                summary: 'Obtiene la ficha detallada de un vendedor',
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        description: 'Identificador interno positivo del vendedor.',
+                        schema: { type: 'integer', minimum: 1 }
+                    },
+                    { $ref: '#/components/parameters/days' },
+                    { $ref: '#/components/parameters/startDate' },
+                    { $ref: '#/components/parameters/endDate' }
+                ],
+                responses: {
+                    200: {
+                        description: 'Ficha detallada del vendedor con métricas agregadas del periodo.',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/SellerDetailsResponse' }
+                            }
+                        }
+                    },
+                    400: SHARED_ERROR_RESPONSES[400],
+                    404: {
+                        description: 'Vendedor no encontrado.',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/ErrorResponse' }
+                            }
+                        }
+                    },
+                    429: SHARED_ERROR_RESPONSES[429],
+                    500: SHARED_ERROR_RESPONSES[500]
+                }
+            }
+        },
+        '/api/sellers/{id}/products': {
+            get: {
+                tags: ['Sellers'],
+                summary: 'Lista productos de un vendedor con proyección mínima',
+                description:
+                    'Devuelve productos mínimos paginados por cursor con categorías, sin cálculos financieros ni precios sugeridos.',
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        description: 'Identificador interno positivo del vendedor.',
+                        schema: { type: 'integer', minimum: 1 }
+                    },
+                    {
+                        name: 'sortBy',
+                        in: 'query',
+                        required: false,
+                        description: 'Criterio de ordenamiento de productos del vendedor.',
+                        schema: {
+                            type: 'string',
+                            enum: ['recent', 'stock_desc', 'price_asc', 'price_desc'],
+                            default: 'recent'
+                        }
+                    },
+                    { $ref: '#/components/parameters/cursor' },
+                    { $ref: '#/components/parameters/limit' }
+                ],
+                responses: {
+                    200: {
+                        description: 'Listado mínimo de productos del vendedor paginado por cursor.',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/SellerProductsResponse' }
                             }
                         }
                     },
@@ -311,6 +437,20 @@ export const openApiSpec = {
                 required: false,
                 description: 'Cantidad máxima de resultados por página (1 a 50).',
                 schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 }
+            },
+            cursor: {
+                name: 'cursor',
+                in: 'query',
+                required: false,
+                description: 'Cursor Base64 opaco para paginación keyset hacia adelante o atrás.',
+                schema: { type: 'string' }
+            },
+            days: {
+                name: 'days',
+                in: 'query',
+                required: false,
+                description: 'Ventana estándar en días para consultar métricas.',
+                schema: { type: 'integer', enum: [1, 7, 15, 30], default: 7 }
             },
             startDate: {
                 name: 'startDate',
@@ -403,31 +543,23 @@ export const openApiSpec = {
                     unitProfitPrepaid: { type: 'string' }
                 }
             },
+            CursorPagination: {
+                type: 'object',
+                required: ['nextCursor', 'prevCursor', 'hasMore', 'limit'],
+                properties: {
+                    nextCursor: { type: ['string', 'null'] },
+                    prevCursor: { type: ['string', 'null'] },
+                    hasMore: { type: 'boolean' },
+                    limit: { type: 'integer' }
+                }
+            },
             SearchProductsResponse: {
                 type: 'object',
                 required: ['success', 'query', 'pagination', 'data'],
                 properties: {
                     success: { type: 'boolean', const: true },
                     query: { type: 'string' },
-                    pagination: {
-                        type: 'object',
-                        required: [
-                            'page',
-                            'limit',
-                            'totalMatches',
-                            'totalPages',
-                            'hasNextPage',
-                            'hasPrevPage'
-                        ],
-                        properties: {
-                            page: { type: 'integer' },
-                            limit: { type: 'integer' },
-                            totalMatches: { type: 'integer' },
-                            totalPages: { type: 'integer' },
-                            hasNextPage: { type: 'boolean' },
-                            hasPrevPage: { type: 'boolean' }
-                        }
-                    },
+                    pagination: { $ref: '#/components/schemas/CursorPagination' },
                     data: {
                         type: 'array',
                         items: { $ref: '#/components/schemas/SearchProductItem' }
@@ -471,6 +603,18 @@ export const openApiSpec = {
                     attributes: { type: ['array', 'object'] }
                 }
             },
+            ProductSeller: {
+                type: 'object',
+                required: ['id', 'dropiId', 'name', 'storeName', 'badge', 'planName'],
+                properties: {
+                    id: { type: 'integer' },
+                    dropiId: { type: 'integer' },
+                    name: { type: 'string' },
+                    storeName: { type: ['string', 'null'] },
+                    badge: { type: ['string', 'null'] },
+                    planName: { type: ['string', 'null'] }
+                }
+            },
             ProductStatsData: {
                 type: 'object',
                 required: [
@@ -486,6 +630,7 @@ export const openApiSpec = {
                     'unitProfitCod',
                     'suggestedPricePrepaid',
                     'unitProfitPrepaid',
+                    'seller',
                     'variations',
                     'dropScore',
                     'isHighTicket',
@@ -507,6 +652,9 @@ export const openApiSpec = {
                     unitProfitCod: { type: 'string' },
                     suggestedPricePrepaid: { type: 'string' },
                     unitProfitPrepaid: { type: 'string' },
+                    seller: {
+                        oneOf: [{ $ref: '#/components/schemas/ProductSeller' }, { type: 'null' }]
+                    },
                     variations: {
                         type: 'array',
                         items: { $ref: '#/components/schemas/ProductVariation' }
@@ -612,6 +760,88 @@ export const openApiSpec = {
                     data: {
                         type: 'array',
                         items: { $ref: '#/components/schemas/SalesPerformanceItem' }
+                    }
+                }
+            },
+            SellerSummary: {
+                type: 'object',
+                required: [
+                    'id',
+                    'dropiId',
+                    'country',
+                    'name',
+                    'storeName',
+                    'badge',
+                    'planName',
+                    'productCount',
+                    'totalStock',
+                    'totalUnitsSold'
+                ],
+                properties: {
+                    id: { type: 'integer' },
+                    dropiId: { type: 'integer' },
+                    country: { type: 'string', enum: SUPPORTED_COUNTRIES },
+                    name: { type: 'string' },
+                    storeName: { type: ['string', 'null'] },
+                    badge: { type: ['string', 'null'] },
+                    planName: { type: ['string', 'null'] },
+                    productCount: { type: 'integer' },
+                    totalStock: { type: 'integer' },
+                    totalUnitsSold: { type: 'integer' }
+                }
+            },
+            SellersResponse: {
+                type: 'object',
+                required: ['success', 'periodDays', 'pagination', 'data'],
+                properties: {
+                    success: { type: 'boolean', const: true },
+                    periodDays: { type: 'integer' },
+                    startDate: { type: 'string', format: 'date' },
+                    endDate: { type: 'string', format: 'date' },
+                    pagination: { $ref: '#/components/schemas/CursorPagination' },
+                    data: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/SellerSummary' }
+                    }
+                }
+            },
+            SellerDetailsResponse: {
+                type: 'object',
+                required: ['success', 'periodDays', 'data'],
+                properties: {
+                    success: { type: 'boolean', const: true },
+                    periodDays: { type: 'integer' },
+                    startDate: { type: 'string', format: 'date' },
+                    endDate: { type: 'string', format: 'date' },
+                    data: { $ref: '#/components/schemas/SellerSummary' }
+                }
+            },
+            SellerProductItem: {
+                type: 'object',
+                required: ['productId', 'name', 'country', 'image', 'price', 'stock', 'categories'],
+                properties: {
+                    productId: { type: 'integer' },
+                    name: { type: 'string' },
+                    country: { type: 'string' },
+                    image: { type: ['string', 'null'] },
+                    price: { type: 'string' },
+                    stock: { type: 'integer' },
+                    categories: {
+                        type: 'array',
+                        items: { type: 'string' }
+                    }
+                }
+            },
+            SellerProductsResponse: {
+                type: 'object',
+                required: ['success', 'sellerId', 'pagination', 'data'],
+                properties: {
+                    success: { type: 'boolean', const: true },
+                    sellerId: { type: 'integer' },
+                    pagination: { $ref: '#/components/schemas/CursorPagination' },
+                    data: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/SellerProductItem' }
                     }
                 }
             },

@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FiActivity, FiClock, FiHome, FiSearch, FiTrendingUp, FiX } from 'react-icons/fi';
+import { FiActivity, FiClock, FiHome, FiSearch, FiTrendingUp, FiUsers, FiX } from 'react-icons/fi';
 import CustomButton from '../../ui/CustomButton/CustomButton.jsx';
 import { useAppShell } from './AppShellContext.js';
 import styles from './Sidebar.module.css';
@@ -8,7 +8,8 @@ const NAV_ITEMS = [
     { id: 'dashboard', label: 'Dashboard', to: '/', hash: '', icon: FiHome },
     { id: 'search', label: 'Buscar Productos', to: '/#search', hash: '#search', icon: FiSearch },
     { id: 'latest', label: 'Últimos Productos', to: '/#latest', hash: '#latest', icon: FiClock },
-    { id: 'trending', label: 'Tendencias', to: '/#trending', hash: '#trending', icon: FiTrendingUp }
+    { id: 'trending', label: 'Tendencias', to: '/#trending', hash: '#trending', icon: FiTrendingUp },
+    { id: 'sellers', label: 'Vendedores', to: '/sellers', icon: FiUsers }
 ];
 
 /**
@@ -24,7 +25,10 @@ function Sidebar({ id, isOpen, onClose }) {
     const { scrollMainToTop, scrollMainToSection } = useAppShell();
 
     const isItemActive = (item) => {
-        if (item.hash === '') {
+        if (item.to === '/sellers') {
+            return location.pathname.startsWith('/sellers');
+        }
+        if (!item.hash) {
             return location.pathname === '/' && !location.hash;
         }
         return location.pathname === '/' && location.hash === item.hash;
@@ -32,7 +36,8 @@ function Sidebar({ id, isOpen, onClose }) {
 
     const handleLinkClick = (event, item) => {
         onClose();
-        if (location.pathname !== '/') {
+        const isHomeTarget = item.to === '/' || item.to.startsWith('/#');
+        if (!isHomeTarget || location.pathname !== '/') {
             return;
         }
         // Evitar el salto nativo de ancla del navegador y desplazar únicamente el contenedor <main>

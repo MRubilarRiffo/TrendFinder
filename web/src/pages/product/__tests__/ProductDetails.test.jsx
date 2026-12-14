@@ -29,10 +29,13 @@ describe('ProductDetails Page (MSW Integration)', () => {
             ).toBeInTheDocument();
         });
 
-        // Insignias de identidad y DropScore
+        // Insignias de identidad, vendedor y DropScore
         expect(screen.getByText('Colombia')).toBeInTheDocument();
         expect(screen.getByText('Dropi ID: prod-101')).toBeInTheDocument();
         expect(screen.getByText('88')).toBeInTheDocument();
+        const sellerLink = screen.getByRole('link', { name: /Vendedor: Importadora Glopi/i });
+        expect(sellerLink).toHaveAttribute('href', '/sellers/12');
+        expect(within(sellerLink).getByText('PREMIUM')).toBeInTheDocument();
 
         // Bloques financieros COD y Anticipado
         expect(screen.getByText(/Costo Producto Base/i)).toBeInTheDocument();
@@ -175,7 +178,7 @@ describe('ProductDetails Page (MSW Integration)', () => {
         consoleSpy.mockRestore();
     });
 
-    it('oculta la tabla de variaciones cuando el producto no incluye variaciones', async () => {
+    it('oculta la tabla de variaciones y el enlace de vendedor cuando no están presentes', async () => {
         server.use(
             http.get('*/api/products/stats/:id', ({ params }) =>
                 HttpResponse.json({
@@ -184,6 +187,7 @@ describe('ProductDetails Page (MSW Integration)', () => {
                         ...mockProductStats,
                         productId: params.id,
                         dropiId: params.id,
+                        seller: null,
                         variations: []
                     }
                 })
@@ -202,5 +206,6 @@ describe('ProductDetails Page (MSW Integration)', () => {
             screen.queryByRole('heading', { level: 2, name: /Variaciones del Producto/i })
         ).not.toBeInTheDocument();
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Vendedor:/i })).not.toBeInTheDocument();
     });
 });

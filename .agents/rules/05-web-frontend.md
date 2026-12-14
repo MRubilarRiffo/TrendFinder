@@ -28,7 +28,11 @@ Esta regla establece los estándares obligatorios de arquitectura, diseño visua
   - Mantener `FinancialInputsPanel` montado durante recálculos y cambios de periodo en `ProductDetails` (mostrando `<SkeletonLoader>` debajo mientras recarga) para no perder los valores ingresados por el usuario.
   - Usar `<ViewTransition>` para transiciones suaves respetando `prefers-reduced-motion`.
 - **Formularios e IDs**: Usar `useActionState` para flujos de envío/estado pendiente y `useId()` para vincular `htmlFor`/`id` accesibles.
-- **Metadatos nativos**: Declarar `<title>` y `<meta>` directamente en los componentes de página (`Home.jsx`, `ProductDetails.jsx`).
+- **Metadatos nativos**: Declarar `<title>` y `<meta>` directamente en los componentes de página (`Home.jsx`, `ProductDetails.jsx`, `Sellers.jsx`, `SellerDetails.jsx`).
+- **Rutas, Vendedores y Componentes Reutilizables**:
+  - `App.jsx` define `/`, `/sellers`, `/sellers/:id` y `/product/:id`; `Sidebar.jsx` incluye `Vendedores` (`/sellers` con coincidencia por prefijo).
+  - Reutilizar `PeriodFilter` (`Home`, `Sellers`, `SellerDetails`), `SearchBar` (`ProductSearch`, `Sellers`) y `ProductCard` (`compact` | `detailed` en `Home`, `ProductSearch`, `SellerDetails`).
+  - `ProductSearch` opera 100% por cursor (`Anterior`/`Siguiente`, sin `page`); `ProductDetails` enlaza a `/sellers/:id` cuando existe `productData.seller`; `SellerDetails` no renderiza `FinancialInputsPanel`.
 
 ---
 

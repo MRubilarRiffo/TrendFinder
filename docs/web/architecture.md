@@ -23,9 +23,9 @@ web/src/
 │   ├── tokens.css                # Custom properties Soft-UI (colores, sombras, tipografía, radios)
 │   └── globals.css               # Reset base, :focus-visible, prefers-reduced-motion, ::view-transition
 ├── services/
-│   └── trendFinder.js            # Cliente Axios centralizado (/api/sales, /api/products/*)
+│   └── trendFinder.js            # Cliente Axios centralizado (/api/config/*, /api/sales, /api/products/*, /api/sellers*)
 ├── components/
-│   ├── layout/AppShell/          # Marco fijo: AppShell, Sidebar (260px) y Header (64px)
+│   ├── layout/AppShell/          # Marco fijo: AppShell, Sidebar (260px, incl. Vendedores -> /sellers) y Header (64px)
 │   ├── ui/                       # Primitivas Soft-UI reutilizables
 │   │   ├── CustomButton/
 │   │   ├── CustomInput/
@@ -36,7 +36,10 @@ web/src/
 │   │   ├── ProductImage/         # Imagen de producto con placeholder Soft-UI ante error
 │   │   └── DataTable/            # Componente tabular único obligatorio
 │   └── domain/                   # Componentes de dominio desacoplados
-│       ├── ProductSearch/        # Buscador con filtros y paginación
+│       ├── PeriodFilter/         # Selector reutilizable de periodo (1/7/15/30 días o rango personalizado)
+│       ├── SearchBar/            # Barra de búsqueda reutilizable con validación mínima y limpieza
+│       ├── ProductCard/          # Tarjeta reutilizable de producto (variantes compact y detailed)
+│       ├── ProductSearch/        # Buscador de productos con filtros y paginación por cursor
 │       ├── FinancialInputsPanel/ # Simulador financiero con <Activity>
 │       ├── SmartBadges/          # Insignias semánticas pastel
 │       └── LineChart/            # Gráfica SVG unificada (sparkline y multi-serie interactiva)
@@ -44,11 +47,16 @@ web/src/
 │   ├── home/
 │   │   ├── Home.jsx              # Catálogo, métricas, tendencias y últimas incorporaciones
 │   │   └── Home.module.css
+│   ├── sellers/
+│   │   ├── Sellers.jsx           # Directorio de vendedores (/sellers) con filtros y paginación por cursor
+│   │   ├── Sellers.module.css
+│   │   ├── SellerDetails.jsx     # Ficha detallada de vendedor (/sellers/:id) y catálogo mínimo
+│   │   └── SellerDetails.module.css
 │   └── product/
-│       ├── ProductDetails.jsx    # Detalle de producto, DropScore y simulador financiero
+│       ├── ProductDetails.jsx    # Detalle de producto, enlace al vendedor, DropScore y simulador financiero
 │       └── ProductDetails.module.css
 ├── test/                         # Setup de Vitest + MSW v3 (handlers.js, server.js, setup.js)
-├── App.jsx                       # Router, <ViewTransition> y <AppShell>
+├── App.jsx                       # Router, <AppShell> y Routes (/, /sellers, /sellers/:id, /product/:id)
 └── main.jsx                      # Punto de entrada React 19.3.1 + globals.css
 ```
 
@@ -66,7 +74,7 @@ web/src/
 4. **Transiciones con `<ViewTransition>`**: Se reserva exclusivamente para elementos discretos sin desbordamiento (nunca alrededor del `<Outlet />` dentro de `<main>` scrollable, para evitar que la capa superior `::view-transition` tape la cabecera fija), respetando `@media (prefers-reduced-motion: reduce)` en `src/styles/globals.css`.
 5. **Acciones de Formulario con `useActionState`**: Los formularios interactivos (`ProductSearch`, `FinancialInputsPanel`) gestionan validación, estado pendiente y resultado mediante `useActionState`.
 6. **Accesibilidad de Formularios con `useId`**: `CustomInput`, `CustomSelect` y filtros generan IDs únicos mediante `useId()` para vincular `<label htmlFor>` y mensajes de error (`aria-describedby`).
-7. **Metadatos Nativos en Páginas**: `Home.jsx` y `ProductDetails.jsx` declaran `<title>` y `<meta>` directamente en su JSX aprovechando el soporte nativo de React 19.
+7. **Metadatos Nativos en Páginas**: `Home.jsx`, `Sellers.jsx`, `SellerDetails.jsx` y `ProductDetails.jsx` declaran `<title>` y `<meta>` directamente en su JSX aprovechando el soporte nativo de React 19.
 
 ---
 
@@ -96,19 +104,27 @@ const api = axios.create({
 1. **`getFinancialDefaults(options = {})`**:
    - Consulta `GET /api/config/financial-defaults` (con soporte `AbortSignal`) para obtener los 9 parámetros financieros canónicos por defecto desde `@trendfinder/core` sin duplicarlos ni hardcodearlos en el cliente.
 2. **`getTrendingProducts(days, country, sortBy, cursor, financialParams = null, options = {})`**:
-   - Consulta `GET /api/sales` con paginación por cursor (`prevCursor`, `nextCursor`) y ventana `days` (`1`, `7` o `30`).
+   - Consulta `GET /api/sales` con paginación por cursor (`prevCursor`, `nextCursor`) y ventana `days` (`1`, `7`, `15` o `30`) o rango personalizado (`startDate`, `endDate`).
 3. **`getLatestProducts(options = {})`**:
    - Consulta `GET /api/products/latest` para obtener las incorporaciones más recientes del catálogo (proyección mínima sin parámetros financieros).
 4. **`getProductStats(productId, startDate, endDate, country, financialParams = null, options = {})`**:
-   - Consulta `GET /api/products/stats/:id` con historial diario real de ventas, DropScore y desglose COD/Prepago.
-5. **`searchProducts(query, { country, page, limit, sortBy, financialParams, signal } = {})`**:
-   - Consulta `GET /api/products/search` con paginación tradicional por página, recálculo financiero opcional y cancelación mediante `AbortSignal`.
+   - Consulta `GET /api/products/stats/:id` con historial diario real de ventas, `seller`, `variations`, DropScore y desglose COD/Prepago.
+5. **`searchProducts(query, { country, cursor, limit, sortBy, financialParams, signal } = {})`**:
+   - Consulta `GET /api/products/search` con paginación 100% por cursor (`cursor`), recálculo financiero opcional y cancelación mediante `AbortSignal`.
+6. **`getSellers({ days, startDate, endDate, country, badge, q, sortBy, cursor, limit, signal } = {})`**:
+   - Consulta `GET /api/sellers` con filtros de periodo, país, insignia, búsqueda y ordenamiento paginados por cursor.
+7. **`getSellerDetails(id, { days, startDate, endDate, signal } = {})`**:
+   - Consulta `GET /api/sellers/:id` con el detalle y métricas agregadas del vendedor para la ventana temporal elegida.
+8. **`getSellerProducts(id, { cursor, limit, sortBy, signal } = {})`**:
+   - Consulta `GET /api/sellers/:id/products` paginado por cursor con proyección mínima de catálogo y categorías (sin `financialParams`).
 
-### Flujo de Defaults y Recálculo en Vistas
+### Flujo de Defaults, Vendedores y Recálculo en Vistas
 - **`FinancialInputsPanel`**: Obtiene los valores iniciales vía `getFinancialDefaults({ signal })` al montar (mostrando `SkeletonLoader` durante la carga y alerta + botón `Reintentar` ante error) y emite parámetros normalizados al usuario al enviar o restablecer (`{ ...apiDefaults }`).
-- **`Home.jsx`**: Carga `getLatestProducts` independientemente de `financialParams` (renderizando `{product.price}` directamente) y sincroniza `financialParams` con `ProductSearch` y `getTrendingProducts` (`DataTable` con clave `product.productId || index`).
-- **`ProductDetails.jsx`**: Mantiene la barra superior y `FinancialInputsPanel` montados durante recálculos y cambios de periodo (`loading && productData`), renderizando `<SkeletonLoader>` debajo para preservar intactas las entradas del usuario.
-- **`ProductSearch.jsx`**: Observa cambios en `financialParams` (omitiendo el montaje inicial mediante ref) para disparar `startTransition(() => dispatchSearch(...))` cuando existe una búsqueda activa (`hasSearched && activeQuery.trim().length >= 2`).
+- **`Home.jsx`**: Carga `getLatestProducts` independientemente de `financialParams` (renderizando tarjetas compactas con `ProductCard`) y sincroniza `financialParams` + `PeriodFilter` con `ProductSearch` y `getTrendingProducts` (`DataTable` con clave `product.productId || index`).
+- **`Sellers.jsx`**: Renderiza `SearchBar`, `PeriodFilter`, filtros por país/insignia/orden y `DataTable` paginada por cursor (`onRowClick` navega a `/sellers/:id`).
+- **`SellerDetails.jsx`**: Renderiza `PeriodFilter`, 3 tarjetas `StatCard` (productos en catálogo, unidades vendidas, stock total) y una grilla de `ProductCard` (`variant="compact"`) paginada por cursor, **sin** `FinancialInputsPanel`.
+- **`ProductDetails.jsx`**: Mantiene la barra superior y `FinancialInputsPanel` montados durante recálculos y cambios de periodo (`loading && productData`), renderizando `<SkeletonLoader>` debajo para preservar intactas las entradas del usuario, y muestra un enlace clicable hacia `/sellers/:id` cuando `productData.seller` existe.
+- **`ProductSearch.jsx`**: Usa `SearchBar` + `ProductCard` (`variant="detailed"`) con paginación por cursor (`Anterior` / `Siguiente`) y observa cambios en `financialParams` (omitiendo el montaje inicial mediante ref) para disparar `startTransition(() => dispatchSearch(...))` cuando existe una búsqueda activa (`hasSearched && activeQuery.trim().length >= 2`).
 
 ---
 

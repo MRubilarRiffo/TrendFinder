@@ -6,6 +6,11 @@ import {
     formatSearchProductsResponse,
     formatProductStatsResponse
 } from '../../src/presenters/productPresenter.js';
+import {
+    formatSellersResponse,
+    formatSellerDetailsResponse,
+    formatSellerProductsResponse
+} from '../../src/presenters/sellerPresenter.js';
 
 const sampleFinancial = {
     costPrice: 45000,
@@ -178,6 +183,14 @@ describe('HTTP Presenters minimal contract', () => {
                 url: 'https://dropi.co/9001',
                 stock: 150,
                 rawPrice: 45000,
+                seller: {
+                    id: 9,
+                    dropiId: 2563,
+                    name: 'Jesus',
+                    storeName: 'glopi.cl',
+                    badge: 'PREMIUM',
+                    planName: 'SUPPLIER PREMIUM'
+                },
                 variations: [
                     {
                         id: 1,
@@ -226,6 +239,14 @@ describe('HTTP Presenters minimal contract', () => {
             unitProfitCod: '$\u00a024.500',
             suggestedPricePrepaid: '$\u00a079.900',
             unitProfitPrepaid: '$\u00a021.000',
+            seller: {
+                id: 9,
+                dropiId: 2563,
+                name: 'Jesus',
+                storeName: 'glopi.cl',
+                badge: 'PREMIUM',
+                planName: 'SUPPLIER PREMIUM'
+            },
             variations: [
                 {
                     id: 1,
@@ -257,5 +278,109 @@ describe('HTTP Presenters minimal contract', () => {
             },
             salesHistory: [{ date: '2026-06-01', quantity: 10 }]
         });
+
+        const withoutSeller = formatProductStatsResponse({
+            ...performanceData,
+            product: { ...performanceData.product, seller: undefined }
+        });
+        expect(withoutSeller.seller).toBeNull();
+    });
+
+    it('formats sellers list, seller details, and minimal seller products (no suggested pricing)', () => {
+        const sellerRow = {
+            id: 9,
+            dropiId: 2563,
+            country: 'Chile',
+            name: 'Jesus',
+            storeName: 'glopi.cl',
+            badge: 'PREMIUM',
+            planName: 'SUPPLIER PREMIUM',
+            productCount: 12,
+            totalStock: 420,
+            totalUnitsSold: 85
+        };
+
+        const listResponse = formatSellersResponse(
+            {
+                periodDays: 7,
+                startDate: '2026-06-01',
+                endDate: '2026-06-07',
+                hasMore: true,
+                sellers: [sellerRow]
+            },
+            { nextCursor: 'next-tok', prevCursor: null },
+            15
+        );
+
+        expect(listResponse).toEqual({
+            success: true,
+            periodDays: 7,
+            startDate: '2026-06-01',
+            endDate: '2026-06-07',
+            pagination: {
+                nextCursor: 'next-tok',
+                prevCursor: null,
+                hasMore: true,
+                limit: 15
+            },
+            data: [sellerRow]
+        });
+
+        const detailsResponse = formatSellerDetailsResponse({
+            periodDays: 15,
+            startDate: null,
+            endDate: null,
+            seller: sellerRow
+        });
+
+        expect(detailsResponse).toEqual({
+            success: true,
+            periodDays: 15,
+            data: sellerRow
+        });
+
+        const productsResponse = formatSellerProductsResponse(
+            {
+                sellerId: 9,
+                hasMore: false,
+                products: [
+                    {
+                        id: 301,
+                        name: 'Sérum Facial',
+                        country: 'Chile',
+                        image: 'https://img.test/301.jpg',
+                        rawPrice: 12990,
+                        stock: 40,
+                        categories: ['Belleza', 'Cuidado Facial']
+                    }
+                ]
+            },
+            { nextCursor: null, prevCursor: 'prev-tok' },
+            10
+        );
+
+        expect(productsResponse).toEqual({
+            success: true,
+            sellerId: 9,
+            pagination: {
+                nextCursor: null,
+                prevCursor: 'prev-tok',
+                hasMore: false,
+                limit: 10
+            },
+            data: [
+                {
+                    productId: 301,
+                    name: 'Sérum Facial',
+                    country: 'Chile',
+                    image: 'https://img.test/301.jpg',
+                    price: '$12.990',
+                    stock: 40,
+                    categories: ['Belleza', 'Cuidado Facial']
+                }
+            ]
+        });
+        expect(productsResponse.data[0].suggestedPriceCod).toBeUndefined();
+        expect(productsResponse.data[0].suggestedPricePrepaid).toBeUndefined();
     });
 });

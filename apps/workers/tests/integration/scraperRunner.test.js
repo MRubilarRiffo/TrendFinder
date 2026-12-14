@@ -269,4 +269,236 @@ describe('scraperRunner (Integration with PostgreSQL 19 + mocked Dropi client)',
         });
         expect(exitFail).toHaveBeenCalledWith(1);
     });
+
+    it('reuses sellerIdCache across batches for identical seller metadata, persists SellerId on Products, and makes 0 extra HTTP requests', async () => {
+        const existingProduct = await db.Product.create({
+            dropiId: 3001,
+            name: 'Existing Without Seller',
+            country: 'Chile',
+            sale_price: 8000,
+            url: 'https://app.dropi.cl/product/3001/existing-without-seller',
+            SellerId: null
+        });
+        await db.Stock.create({ ProductId: existingProduct.id, quantity: 25 });
+
+        const sellerBulkCreateSpy = vi.spyOn(db.Seller, 'bulkCreate');
+        const multiBatchConfig = {
+            ...workerConfig,
+            pagesPerBatch: 1,
+            pageSize: 3
+        };
+
+        const mockDropiClient = {
+            fetchProductsPage: vi.fn(async ({ startData }) => {
+                if (startData === 0) {
+                    return {
+                        success: true,
+                        count: 4,
+                        data: [
+                            {
+                                id: 3001,
+                                name: 'Existing Without Seller',
+                                stock: 20,
+                                sale_price: 8000,
+                                variations: [],
+                                user: {
+                                    id: 501,
+                                    name: 'Vendedor\u00a0Alpha ',
+                                    store_name: 'alpha.cl',
+                                    category_user: { name: 'PREMIUM', user_id: 9999 },
+                                    plan: { name: 'SUPPLIER PREMIUM' }
+                                }
+                            },
+                            {
+                                id: 3002,
+                                name: 'Producto Alpha 2',
+                                stock: 10,
+                                sale_price: 9000,
+                                variations: [],
+                                user: {
+                                    id: 501,
+                                    name: 'Vendedor Alpha',
+                                    store_name: 'alpha.cl',
+                                    category_user: { name: 'PREMIUM', user_id: 9999 },
+                                    plan: { name: 'SUPPLIER PREMIUM' }
+                                }
+                            },
+                            {
+                                id: 3003,
+                                name: 'Producto Sin Vendedor',
+                                stock: 5,
+                                sale_price: 4000,
+                                variations: [],
+                                user: null
+                            }
+                        ]
+                    };
+                }
+                if (startData === 3) {
+                    return {
+                        success: true,
+                        count: 4,
+                        data: [
+                            {
+                                id: 3004,
+                                name: 'Producto Alpha Batch 2',
+                                stock: 14,
+                                sale_price: 11000,
+                                variations: [],
+                                user: {
+                                    id: 501,
+                                    name: 'Vendedor Alpha',
+                                    store_name: 'alpha.cl',
+                                    category_user: { name: 'PREMIUM', user_id: 9999 },
+                                    plan: { name: 'SUPPLIER PREMIUM' }
+                                }
+                            }
+                        ]
+                    };
+                }
+                throw new Error(`Unexpected HTTP request at startData=${startData}`);
+            })
+        };
+
+        try {
+            const result = await runScraper({
+                db,
+                workerConfig: multiBatchConfig,
+                dropiClient: mockDropiClient,
+                now: new Date('2026-06-10T12:00:00Z'),
+                staggerMs: 0,
+                logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+            });
+
+            expect(result.status).toBe('finished');
+            expect(result.countries[0].productsSynced).toBe(4);
+            expect(mockDropiClient.fetchProductsPage).toHaveBeenCalledTimes(2);
+            // Batch 2 reutiliza sellerIdCache: solo 1 bulkCreate de Sellers en toda la ejecución
+            expect(sellerBulkCreateSpy).toHaveBeenCalledTimes(1);
+
+            const sellers = await db.Seller.findAll();
+            expect(sellers).toHaveLength(1);
+            expect(sellers[0].dropiId).toBe(501);
+            expect(sellers[0].country).toBe('Chile');
+            expect(sellers[0].name).toBe('Vendedor Alpha');
+            expect(sellers[0].storeName).toBe('alpha.cl');
+            expect(sellers[0].badge).toBe('PREMIUM');
+            expect(sellers[0].planName).toBe('SUPPLIER PREMIUM');
+
+            const products = await db.Product.findAll({ order: [['dropiId', 'ASC']] });
+            expect(products).toHaveLength(4);
+            expect(products[0].SellerId).toBe(sellers[0].id);
+            expect(products[1].SellerId).toBe(sellers[0].id);
+            expect(products[2].SellerId).toBeNull();
+            expect(products[3].SellerId).toBe(sellers[0].id);
+        } finally {
+            sellerBulkCreateSpy.mockRestore();
+        }
+    });
+
+    it('detects seller metadata changes across batches via sellerIdCache fingerprint and updates Sellers without extra HTTP calls', async () => {
+        const sellerBulkCreateSpy = vi.spyOn(db.Seller, 'bulkCreate');
+        const multiBatchConfig = {
+            ...workerConfig,
+            pagesPerBatch: 1,
+            pageSize: 2
+        };
+
+        const mockDropiClient = {
+            fetchProductsPage: vi.fn(async ({ startData }) => {
+                if (startData === 0) {
+                    return {
+                        success: true,
+                        count: 3,
+                        data: [
+                            {
+                                id: 4001,
+                                name: 'Producto Beta 1',
+                                stock: 12,
+                                sale_price: 10000,
+                                variations: [],
+                                user: {
+                                    id: 601,
+                                    name: 'Tienda Beta',
+                                    store_name: 'beta-old.cl',
+                                    category_user: { name: 'VERIFICADO', user_id: 8888 },
+                                    plan: { name: 'SUPPLIER' }
+                                }
+                            },
+                            {
+                                id: 4002,
+                                name: 'Producto Beta 2',
+                                stock: 8,
+                                sale_price: 12000,
+                                variations: [],
+                                user: {
+                                    id: 601,
+                                    name: 'Tienda Beta',
+                                    store_name: 'beta-old.cl',
+                                    category_user: { name: 'VERIFICADO', user_id: 8888 },
+                                    plan: { name: 'SUPPLIER' }
+                                }
+                            }
+                        ]
+                    };
+                }
+                if (startData === 2) {
+                    return {
+                        success: true,
+                        count: 3,
+                        data: [
+                            {
+                                id: 4003,
+                                name: 'Producto Beta 3',
+                                stock: 15,
+                                sale_price: 14000,
+                                variations: [],
+                                user: {
+                                    id: 601,
+                                    name: 'Tienda Beta Renovada',
+                                    store_name: 'beta-new.cl',
+                                    category_user: { name: 'PREMIUM', user_id: 8888 },
+                                    plan: { name: 'SUPPLIER PREMIUM' }
+                                }
+                            }
+                        ]
+                    };
+                }
+                throw new Error(`Unexpected HTTP request at startData=${startData}`);
+            })
+        };
+
+        try {
+            const result = await runScraper({
+                db,
+                workerConfig: multiBatchConfig,
+                dropiClient: mockDropiClient,
+                now: new Date('2026-06-10T13:00:00Z'),
+                staggerMs: 0,
+                logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+            });
+
+            expect(result.status).toBe('finished');
+            expect(result.countries[0].productsSynced).toBe(3);
+            expect(mockDropiClient.fetchProductsPage).toHaveBeenCalledTimes(2);
+            // Batch 1 inserta el vendedor y batch 2 detecta cambio de huella y actualiza metadatos
+            expect(sellerBulkCreateSpy).toHaveBeenCalledTimes(2);
+
+            const sellers = await db.Seller.findAll();
+            expect(sellers).toHaveLength(1);
+            expect(sellers[0].dropiId).toBe(601);
+            expect(sellers[0].name).toBe('Tienda Beta Renovada');
+            expect(sellers[0].storeName).toBe('beta-new.cl');
+            expect(sellers[0].badge).toBe('PREMIUM');
+            expect(sellers[0].planName).toBe('SUPPLIER PREMIUM');
+
+            const products = await db.Product.findAll({ order: [['dropiId', 'ASC']] });
+            expect(products).toHaveLength(3);
+            for (const product of products) {
+                expect(product.SellerId).toBe(sellers[0].id);
+            }
+        } finally {
+            sellerBulkCreateSpy.mockRestore();
+        }
+    });
 });

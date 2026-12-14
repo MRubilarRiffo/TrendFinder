@@ -45,9 +45,9 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
         expect(result[0].addedAt).toBeUndefined();
     });
 
-    it('searchProducts validates financialParams, paginates, and enriches minimal DTO with financialBreakdown', async () => {
+    it('searchProducts validates financialParams, passes cursor pagination, and enriches minimal DTO with financialBreakdown', async () => {
         const productSearchRepository = {
-            searchProducts: vi.fn(async ({ limit, page }) => ({
+            searchProducts: vi.fn(async () => ({
                 products: [
                     {
                         id: 2,
@@ -61,12 +61,8 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
                         Stock: { quantity: 12 }
                     }
                 ],
-                totalMatches: 1,
-                totalPages: 1,
-                page,
-                limit,
-                hasNextPage: false,
-                hasPrevPage: false
+                hasMore: true,
+                isPrev: false
             }))
         };
 
@@ -75,7 +71,7 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
                 searchTerm: '  Cepillo  ',
                 country: 'Chile',
                 limit: 10,
-                page: 1,
+                cursor: { value: 20, id: 20, dir: 'next' },
                 sortBy: 'recent',
                 financialParams: { desiredProfitCod: 12000 }
             },
@@ -86,7 +82,7 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
             searchTerm: 'Cepillo',
             country: 'Chile',
             limit: 10,
-            page: 1,
+            cursor: { value: 20, id: 20, dir: 'next' },
             sortBy: 'recent'
         });
         expect(Object.keys(res.products[0]).sort()).toEqual([
@@ -102,7 +98,47 @@ describe('Product Catalogue UseCases (Unit - In-Memory Repos)', () => {
         expect(res.products[0].url).toBeUndefined();
         expect(res.products[0].addedAt).toBeUndefined();
         expect(res.products[0].financialBreakdown.cod.weightedProfit).toBe(12000);
-        expect(res.totalMatches).toBe(1);
+        expect(res.orderColumn).toBe('id');
+        expect(res.hasMore).toBe(true);
+        expect(res.isPrev).toBe(false);
+        expect(res.totalMatches).toBeUndefined();
+        expect(res.totalPages).toBeUndefined();
+    });
+
+    it('searchProducts supports string cursor values when sorting alphabetically by name', async () => {
+        const productSearchRepository = {
+            searchProducts: vi.fn(async () => ({
+                products: [],
+                hasMore: false,
+                isPrev: false
+            }))
+        };
+
+        const res = await searchProducts(
+            {
+                searchTerm: 'cepillo',
+                sortBy: 'name_asc',
+                cursor: { value: 'Cepillo A', id: 3, dir: 'next' }
+            },
+            { productSearchRepository }
+        );
+        expect(res.orderColumn).toBe('name');
+        expect(productSearchRepository.searchProducts.mock.calls[0][0].cursor).toEqual({
+            value: 'Cepillo A',
+            id: 3,
+            dir: 'next'
+        });
+
+        await expect(
+            searchProducts(
+                {
+                    searchTerm: 'cepillo',
+                    sortBy: 'price_asc',
+                    cursor: { value: 'Cepillo A', id: 3, dir: 'next' }
+                },
+                { productSearchRepository }
+            )
+        ).rejects.toBeInstanceOf(ValidationError);
     });
 
     it('searchProducts rejects invalid financialParams before calling repository', async () => {

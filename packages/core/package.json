@@ -1,6 +1,6 @@
 {
     "name": "@trendfinder/core",
-    "version": "2.1.2",
+    "version": "2.2.0",
     "private": true,
     "type": "module",
     "exports": {
@@ -9,7 +9,10 @@
     },
     "scripts": {
         "test": "vitest run",
-        "seed": "node --env-file-if-exists=../../.env src/infra/seeders/runSeed.js"
+        "seed": "node --env-file-if-exists=../../.env src/infra/seeders/runSeed.js",
+        "migrate": "node --env-file-if-exists=../../.env ../../node_modules/sequelize-cli/lib/sequelize db:migrate",
+        "migrate:undo": "node --env-file-if-exists=../../.env ../../node_modules/sequelize-cli/lib/sequelize db:migrate:undo",
+        "migrate:status": "node --env-file-if-exists=../../.env ../../node_modules/sequelize-cli/lib/sequelize db:migrate:status"
     },
     "dependencies": {
         "pg": "^8.23.1",
@@ -17,6 +20,7 @@
         "sequelize": "^6.37.8"
     },
     "devDependencies": {
+        "sequelize-cli": "^6.6.2",
         "vitest": "^5.1.2"
     }
 }

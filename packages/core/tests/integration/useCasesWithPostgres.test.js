@@ -3,6 +3,9 @@ import { getSalesPerformance } from '../../src/domain/useCases/getSalesPerforman
 import { getProductPerformance } from '../../src/domain/useCases/getProductPerformance.js';
 import { getLatestProducts } from '../../src/domain/useCases/getLatestProducts.js';
 import { searchProducts } from '../../src/domain/useCases/searchProducts.js';
+import { getSellers } from '../../src/domain/useCases/getSellers.js';
+import { getSellerDetails } from '../../src/domain/useCases/getSellerDetails.js';
+import { getSellerProducts } from '../../src/domain/useCases/getSellerProducts.js';
 import { syncInventoryBatch } from '../../src/domain/useCases/syncInventoryBatch.js';
 import { createRepositories } from '../../src/infra/repositories/createRepositories.js';
 import { setupPostgresTestDb, resetPostgresTestDb } from '../helpers/pgTestDb.js';
@@ -74,7 +77,14 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
                         sku: 'AUR-7002',
                         gallery: [{ urlS3: 'audifonos.jpg' }],
                         categories: [],
-                        sale_price: 15000
+                        sale_price: 15000,
+                        user: {
+                            id: 2563,
+                            name: 'Jesus\u00a0',
+                            store_name: 'glopi.cl',
+                            category_user: { name: 'PREMIUM', user_id: 2592 },
+                            plan: { name: 'SUPPLIER PREMIUM' }
+                        }
                     }
                 ],
                 dropiDetailsBaseUrl: 'https://dropi.cl/product/',
@@ -132,9 +142,38 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
             { searchTerm: 'auriculares', country: 'Chile', financialParams: { desiredProfitCod: 15000 } },
             repos
         );
-        expect(searched.totalMatches).toBe(1);
+        expect(searched.hasMore).toBe(false);
+        expect(searched.products).toHaveLength(1);
         expect(searched.products[0].name).toBe('Auriculares Pro');
         expect(searched.products[0].dropiId).toBeUndefined();
         expect(searched.products[0].financialBreakdown.cod.weightedProfit).toBe(15000);
+
+        const sellersRes = await getSellers({ days: 7, country: 'Chile', badge: 'PREMIUM', now }, repos);
+        expect(sellersRes.sellers).toHaveLength(1);
+        expect(sellersRes.sellers[0].dropiId).toBe(2563);
+        expect(sellersRes.sellers[0].name).toBe('Jesus');
+        expect(sellersRes.sellers[0].productCount).toBe(1);
+
+        const sellerId = sellersRes.sellers[0].id;
+        const sellerDetails = await getSellerDetails({ sellerId, days: 7, now }, repos);
+        expect(sellerDetails.seller.storeName).toBe('glopi.cl');
+
+        const sellerProducts = await getSellerProducts({ sellerId, sortBy: 'recent' }, repos);
+        expect(sellerProducts.products).toHaveLength(1);
+        expect(sellerProducts.products[0].name).toBe('Auriculares Pro');
+        expect(sellerProducts.products[0].financialBreakdown).toBeUndefined();
+
+        const auricularPerf = await getProductPerformance(
+            { productId: sellerProducts.products[0].id, now },
+            repos
+        );
+        expect(auricularPerf.product.seller).toEqual({
+            id: sellerId,
+            dropiId: 2563,
+            name: 'Jesus',
+            storeName: 'glopi.cl',
+            badge: 'PREMIUM',
+            planName: 'SUPPLIER PREMIUM'
+        });
     });
 });

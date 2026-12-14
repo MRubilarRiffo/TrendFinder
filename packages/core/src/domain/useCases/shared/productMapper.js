@@ -61,6 +61,17 @@ export const mapLatestProduct = (product) => ({
 });
 
 /**
+ * Mapea un producto perteneciente a un vendedor con proyección mínima e incluye nombres de categorías.
+ *
+ * @param {object} product - Entidad o registro de producto con asociación opcional Categories.
+ * @returns {{ id: number, name: string, country: string, image: string|null, rawPrice: number, stock: number, categories: string[] }}
+ */
+export const mapSellerProduct = (product) => ({
+    ...mapLatestProduct(product),
+    categories: Array.isArray(product.Categories) ? product.Categories.map((cat) => cat.name) : []
+});
+
+/**
  * Mapea un producto encontrado en búsqueda con su desglose financiero COD y Prepago.
  *
  * @param {object} product - Entidad o registro de producto.

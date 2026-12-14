@@ -119,6 +119,7 @@ const syncBatchToDatabase = async ({
     workerName,
     lastFinishedRun,
     categoryIdCache,
+    sellerIdCache,
     now,
     repositories
 }) => {
@@ -138,6 +139,7 @@ const syncBatchToDatabase = async ({
             imgBaseUrl,
             lastFinishedRun,
             categoryIdCache,
+            sellerIdCache,
             now
         },
         repositories
@@ -159,6 +161,8 @@ const syncBatchToDatabase = async ({
  * @param {number} [params.pageSize=40] - Tamaño de página solicitado a la API de Dropi.
  * @param {string} [params.workerName='scraper'] - Nombre del worker para trazabilidad.
  * @param {object|null} [params.lastFinishedRun] - Última ejecución finalizada preconsultada para evitar consultas por lote.
+ * @param {Map<string, number>} [params.categoryIdCache] - Caché de categorías compartida por ejecución para evitar consultas repetidas.
+ * @param {Map<string, { id: number, fingerprint: string }>} [params.sellerIdCache] - Caché de vendedores compartida por ejecución para evitar upserts repetidos.
  * @param {Date} [params.now=new Date()] - Fecha de referencia de la sincronización.
  * @param {number} [params.staggerMs=150] - Retraso escalonado en milisegundos entre páginas del lote.
  * @param {Function} [params.sleepFn=sleep] - Función de espera asíncrona.
@@ -175,6 +179,7 @@ export const runScraperForCountry = async ({
     workerName = 'scraper',
     lastFinishedRun,
     categoryIdCache = new Map(),
+    sellerIdCache = new Map(),
     now = new Date(),
     staggerMs = 150,
     sleepFn = sleep,
@@ -226,6 +231,7 @@ export const runScraperForCountry = async ({
                     workerName,
                     lastFinishedRun: resolvedLastFinishedRun,
                     categoryIdCache,
+                    sellerIdCache,
                     now,
                     repositories
                 });
@@ -315,6 +321,7 @@ export const runScraper = async ({
             task: async ({ repositories }) => {
                 const lastFinishedRun = await repositories.workerRunRepository.getLastFinishedRun(workerName);
                 const categoryIdCache = new Map();
+                const sellerIdCache = new Map();
 
                 const countries = await Promise.all(
                     workerConfig.countries.map((countryConfig) =>
@@ -328,6 +335,7 @@ export const runScraper = async ({
                             workerName,
                             lastFinishedRun,
                             categoryIdCache,
+                            sellerIdCache,
                             now,
                             staggerMs,
                             sleepFn,

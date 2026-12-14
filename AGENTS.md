@@ -22,9 +22,10 @@ TrendFinder/
 ├── AGENTS.md                                    # Guía maestra del monorepo (este archivo)
 ├── package.json                                 # Workspaces (packages/*, apps/*) y scripts test:*
 ├── packages/
-│   └── core/                                    # @trendfinder/core (Dominio puro + Infra Sequelize)
-│       ├── AGENTS.md                            # 📖 Reglas específicas de @trendfinder/core
-│       └── README.md                            # Guía de exports y uso del núcleo
+│   ├── core/                                    # @trendfinder/core (Dominio puro + Infra Sequelize + Migraciones)
+│   │   ├── AGENTS.md                            # 📖 Reglas específicas de @trendfinder/core
+│   │   ├── .sequelizerc                         # Configuración de rutas para sequelize-cli
+│   │   └── README.md                            # Guía de exports y uso del núcleo
 ├── apps/
 │   ├── api/                                     # @trendfinder/api (Express 5 HTTP Driving Adapter)
 │   │   ├── AGENTS.md                            # 📖 Reglas específicas de la API REST
@@ -40,8 +41,8 @@ TrendFinder/
 ├── docs/                                        # Documentación técnica y operativa
 │   ├── architecture.md                          # Arquitectura hexagonal y flujo de datos monorepo
 │   ├── dropscore.md                             # Especificación matemática de DropScore
-│   ├── api/                                     # Especificación de endpoints REST
-│   ├── web/                                     # Arquitectura y testing del Frontend
+│   ├── api/                                     # Especificación de endpoints REST (incl. Sellers y búsqueda por cursor)
+│   ├── web/                                     # Arquitectura, componentes y testing del Frontend
 │   └── workers/
 │       └── vps-cron.md                          # Guía operativa VPS (flock, crontab, WorkerRuns)
 └── .env.test.example                            # Plantilla PostgreSQL 19 (trendfinder_test) para Vitest
@@ -54,10 +55,10 @@ TrendFinder/
 1. **Nivel Raíz (Global)**:
     - Este archivo (`AGENTS.md`) y `.agents/rules/01`..`05` definen el dominio de negocio, arquitectura hexagonal, seguridad, Git, despliegue VPS y frontend SPA en todo el repositorio.
 2. **Por Paquete / Aplicación**:
-    - [`packages/core/AGENTS.md`](packages/core/AGENTS.md): Pureza de `src/domain/`, parámetros financieros canónicos (`DEFAULT_FINANCIAL_PARAMS` + validación estricta sin alias), proyección mínima SQL con `primaryImageAttribute` (`SPLIT_PART`), modelos Sequelize v6 para PostgreSQL 19 (`Products`, `ProductVariations`, `Stocks`, `Categories`, `ProductCategory`, `ProductSales`, `WorkerRuns`), categorías reales de Dropi + `'Otros'` y repositorios por lotes.
-    - [`apps/api/AGENTS.md`](apps/api/AGENTS.md): Express 5, validadores estrictos (`validateFinancialParams`), `GET /api/config/financial-defaults`, OpenAPI/Swagger (`/api/docs`, `/api/docs.json`), `nodemon.json`, cursores Base64 en capa HTTP, y fuente única `ProductSales` en `GET /api/sales` (`days` en `[1, 7, 15, 30]` o `startDate`/`endDate`).
-    - [`apps/workers/AGENTS.md`](apps/workers/AGENTS.md): Concurrencia por Linux `flock` (cero `lockManager.js`, cero `*.lock` en JS, cero `bot_state.json`), fail-fast en `accounts.txt` (`<proxy>|<token>` 1:1), `DROPI_PAGE_SIZE` en `1..40`, foco actual en Chile (`CL`) y túneles `HttpsProxyAgent` con `keepAlive`.
-    - [`web/AGENTS.md`](web/AGENTS.md): React 19.3.1 SPA, Vite, CSS Modules, Axios (`trendFinder.js`), defaults guiados por API (`GET /api/config/financial-defaults`), Vitest + MSW y Playwright E2E.
+    - [`packages/core/AGENTS.md`](packages/core/AGENTS.md): Pureza de `src/domain/`, parámetros financieros canónicos (`DEFAULT_FINANCIAL_PARAMS` + validación estricta sin alias), proyección mínima SQL con `primaryImageAttribute` (`SPLIT_PART`), 7 modelos Sequelize v6 para PostgreSQL 19 (`Products`, `Sellers`, `ProductVariations`, `Stocks`, `Categories`, `ProductSales`, `WorkerRuns` + pivote `ProductCategory`), migraciones con `sequelize-cli`, categorías reales de Dropi + `'Otros'` y repositorios por lotes (incluyendo `SellerRepository` y `sqlSearch.js`).
+    - [`apps/api/AGENTS.md`](apps/api/AGENTS.md): Express 5, validadores estrictos (`validateFinancialParams`), `GET /api/config/financial-defaults`, endpoints de vendedores (`/api/sellers`, `/api/sellers/:id`, `/api/sellers/:id/products` en proyección mínima), búsqueda 100% por cursor (`GET /api/products/search` rechazando `?page=` con `400`), campo `seller` en `GET /api/products/stats/:id`, OpenAPI 3.1.0 (`/api/docs`, `/api/docs.json`), `nodemon.json`, cursores Base64 en capa HTTP y fuente única `ProductSales` en `GET /api/sales`.
+    - [`apps/workers/AGENTS.md`](apps/workers/AGENTS.md): Concurrencia por Linux `flock` (cero `lockManager.js`, cero `*.lock` en JS, cero `bot_state.json`), fail-fast en `accounts.txt` (`<proxy>|<token>` 1:1), `DROPI_PAGE_SIZE` en `1..40`, foco actual en Chile (`CL`), `sellerIdCache` compartido por ejecución y túneles `HttpsProxyAgent` con `keepAlive`.
+    - [`web/AGENTS.md`](web/AGENTS.md): React 19.3.1 SPA, Vite, CSS Modules, Axios (`trendFinder.js`), defaults guiados por API (`GET /api/config/financial-defaults`), vistas `Sellers` (`/sellers`) y `SellerDetails` (`/sellers/:id`), componentes reutilizables (`PeriodFilter`, `SearchBar`, `ProductCard`), Vitest + MSW y Playwright E2E.
 
 ---
 
@@ -96,6 +97,8 @@ npm.cmd test              # Ejecuta core, api y workers
 npm.cmd run test:core
 npm.cmd run test:api
 npm.cmd run test:workers
+npm.cmd run migrate       # Ejecuta migraciones pendientes con sequelize-cli
+npm.cmd run migrate:undo  # Revierte la última migración aplicada
 npm.cmd run seed          # Carga masiva optimizada en PostgreSQL 19 (admite --products=N --days=N --reset)
 ```
 

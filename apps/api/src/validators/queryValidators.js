@@ -4,6 +4,7 @@ import {
     parseFinancialParams
 } from '@trendfinder/core/domain/math/financialCalculations.js';
 import { parseIsoDateUtc } from '@trendfinder/core/domain/useCases/shared/validators.js';
+import { VALID_SALES_PERIODS } from '@trendfinder/core/domain/useCases/shared/dateWindow.js';
 
 export const CANONICAL_COUNTRIES = {
     COLOMBIA: 'Colombia',
@@ -133,6 +134,83 @@ export const validateSearchTerm = (query) => {
     }
 
     return trimmed;
+};
+
+/**
+ * Valida un término de búsqueda opcional y devuelve null cuando se omite.
+ *
+ * @param {string|null|undefined} query - Texto de búsqueda opcional.
+ * @returns {string|null} Término validado y recortado o null si se omite.
+ */
+export const validateOptionalSearchTerm = (query) => {
+    if (query === undefined || query === null || query === '') {
+        return null;
+    }
+    return validateSearchTerm(query);
+};
+
+const BADGE_PATTERN = /^[\p{L}\p{N}\s_-]{1,50}$/u;
+
+/**
+ * Valida una insignia de vendedor opcional y devuelve null cuando se omite.
+ *
+ * @param {string|null|undefined} badge - Nombre de insignia opcional.
+ * @returns {string|null} Insignia normalizada o null si se omite.
+ */
+export const validateOptionalBadge = (badge) => {
+    if (badge === undefined || badge === null || badge === '') {
+        return null;
+    }
+    if (typeof badge !== 'string') {
+        throw new ValidationError('El parámetro "badge" debe ser una cadena de texto válida.');
+    }
+
+    const trimmed = badge.trim();
+    if (!BADGE_PATTERN.test(trimmed)) {
+        throw new ValidationError(
+            'El parámetro "badge" debe tener entre 1 y 50 caracteres alfanuméricos válidos.'
+        );
+    }
+
+    return trimmed;
+};
+
+/**
+ * Parsea y valida la ventana temporal por días predefinidos o rango de fechas personalizado.
+ *
+ * @param {object} [params={}] - Parámetros de consulta temporal y límites permitidos.
+ * @returns {{ days: number|undefined, startDate: string|undefined, endDate: string|undefined }} Ventana validada.
+ */
+export const parsePeriodQuery = ({
+    days,
+    startDate,
+    endDate,
+    allowedDays = VALID_SALES_PERIODS,
+    defaultDays = 7
+} = {}) => {
+    const hasStart = startDate !== undefined && startDate !== '';
+    const hasEnd = endDate !== undefined && endDate !== '';
+
+    if (hasStart || hasEnd) {
+        validateDateRange(startDate, endDate, { requireBoth: true });
+        return {
+            days: undefined,
+            startDate,
+            endDate
+        };
+    }
+
+    const targetDays = days === undefined || days === null ? defaultDays : days;
+    const periodDays = validatePositiveInt(targetDays, 'days');
+    if (!allowedDays.includes(periodDays)) {
+        throw new ValidationError(`Periodo inválido. Valores permitidos: ${allowedDays.join(', ')}`);
+    }
+
+    return {
+        days: periodDays,
+        startDate: undefined,
+        endDate: undefined
+    };
 };
 
 /**

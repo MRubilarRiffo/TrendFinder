@@ -4,6 +4,7 @@ import { ProductCatalogueRepository } from './ProductCatalogueRepository.js';
 import { ProductSearchRepository } from './ProductSearchRepository.js';
 import { InventoryRepository } from './InventoryRepository.js';
 import { WorkerRunRepository } from './WorkerRunRepository.js';
+import { SellerRepository } from './SellerRepository.js';
 
 /**
  * Instancia todos los repositorios vinculados al contexto de base de datos dado.
@@ -16,5 +17,6 @@ export const createRepositories = (db) => ({
     productCatalogueRepository: new ProductCatalogueRepository(db),
     productSearchRepository: new ProductSearchRepository(db),
     inventoryRepository: new InventoryRepository(db),
-    workerRunRepository: new WorkerRunRepository(db)
+    workerRunRepository: new WorkerRunRepository(db),
+    sellerRepository: new SellerRepository(db)
 });

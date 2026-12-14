@@ -28,12 +28,15 @@ describe('AppShell', () => {
         const searchLink = screen.getByRole('link', { name: /Buscar Productos/i });
         const latestLink = screen.getByRole('link', { name: /Últimos Productos/i });
         const trendingLink = screen.getByRole('link', { name: /Tendencias/i });
+        const sellersLink = screen.getByRole('link', { name: /Vendedores/i });
 
         expect(dashboardLink).toHaveAttribute('href', '/');
         expect(dashboardLink).toHaveAttribute('aria-current', 'page');
         expect(searchLink).toHaveAttribute('href', '/#search');
         expect(latestLink).toHaveAttribute('href', '/#latest');
         expect(trendingLink).toHaveAttribute('href', '/#trending');
+        expect(sellersLink).toHaveAttribute('href', '/sellers');
+        expect(sellersLink).not.toHaveAttribute('aria-current', 'page');
 
         expect(screen.getByText('Panel de Tendencias')).toBeInTheDocument();
         expect(screen.getByText('Monitoreo en tiempo real del catálogo Dropi')).toBeInTheDocument();
@@ -137,5 +140,41 @@ describe('AppShell', () => {
         expect(screen.getByText('Detalle Producto')).toBeInTheDocument();
         expect(screen.getByRole('complementary')).toBe(initialAside);
         expect(screen.getByRole('banner')).toBe(initialHeader);
+    });
+
+    it('marca Vendedores como ruta activa en /sellers y /sellers/:id y navega desde / hacia /sellers sin interceptar', async () => {
+        const user = userEvent.setup();
+
+        render(
+            <MemoryRouter initialEntries={['/']}>
+                <Routes>
+                    <Route element={<AppShell />}>
+                        <Route path="/" element={<div>Vista Dashboard</div>} />
+                        <Route path="/sellers" element={<div>Vista Vendedores</div>} />
+                        <Route path="/sellers/:id" element={<div>Detalle Vendedor</div>} />
+                    </Route>
+                </Routes>
+            </MemoryRouter>
+        );
+
+        const sellersLink = screen.getByRole('link', { name: /Vendedores/i });
+        await user.click(sellersLink);
+
+        expect(screen.getByText('Vista Vendedores')).toBeInTheDocument();
+        expect(sellersLink).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', { name: /Dashboard/i })).not.toHaveAttribute('aria-current', 'page');
+
+        render(
+            <MemoryRouter initialEntries={['/sellers/12']}>
+                <Routes>
+                    <Route element={<AppShell />}>
+                        <Route path="/sellers/:id" element={<div>Detalle Vendedor</div>} />
+                    </Route>
+                </Routes>
+            </MemoryRouter>
+        );
+
+        const activeSellersLinks = screen.getAllByRole('link', { name: /Vendedores/i });
+        expect(activeSellersLinks[1]).toHaveAttribute('aria-current', 'page');
     });
 });

@@ -1,17 +1,12 @@
 import { ValidationError } from '../errors/ValidationError.js';
 import { parseFinancialParams } from '../math/financialCalculations.js';
 import { calculateBreakoutMetrics, calculateTrendGrowth } from '../math/salesCalculations.js';
+import { VALID_SALES_PERIODS, resolveSalesWindow } from './shared/dateWindow.js';
 import { buildSalesPerformanceRow } from './shared/productMapper.js';
-import { MS_PER_DAY, buildUtcDateKeys, toUtcEndOfDay, toUtcStartOfDay } from './shared/utcDate.js';
-import {
-    assertDependencyMethod,
-    clampLimit,
-    parseIsoDateUtc,
-    validateDateRange,
-    validateDecodedCursor
-} from './shared/validators.js';
+import { buildUtcDateKeys } from './shared/utcDate.js';
+import { assertDependencyMethod, clampLimit, validateDecodedCursor } from './shared/validators.js';
 
-export const VALID_SALES_PERIODS = [1, 7, 15, 30];
+export { VALID_SALES_PERIODS };
 
 export const SALES_SORT_OPTIONS = {
     profit: 'totalProfit',
@@ -20,39 +15,6 @@ export const SALES_SORT_OPTIONS = {
     performance: 'performanceRate',
     trend: 'trendGrowth',
     breakout: 'breakoutScore'
-};
-
-const resolveSalesWindow = ({ days, startDate, endDate, now }) => {
-    const hasCustomStart = startDate !== undefined && startDate !== null && startDate !== '';
-    const hasCustomEnd = endDate !== undefined && endDate !== null && endDate !== '';
-
-    if (hasCustomStart || hasCustomEnd) {
-        if (!hasCustomStart || !hasCustomEnd) {
-            throw new ValidationError('Both startDate and endDate are required for custom date ranges');
-        }
-        validateDateRange(startDate, endDate);
-
-        const start = parseIsoDateUtc(startDate, 'startDate').date;
-        const end = toUtcEndOfDay(parseIsoDateUtc(endDate, 'endDate').date);
-        const timeDiff = end.getTime() - start.getTime();
-        const periodDays = Math.max(1, Math.round(timeDiff / MS_PER_DAY));
-        const midDate = new Date(start.getTime() + timeDiff / 2);
-
-        return { start, end, midDate, periodDays, startDate, endDate };
-    }
-
-    const periodDays = Number(days);
-    if (!Number.isInteger(periodDays) || !VALID_SALES_PERIODS.includes(periodDays)) {
-        throw new ValidationError(`Invalid period. Allowed values: ${VALID_SALES_PERIODS.join(', ')}`);
-    }
-
-    const end = toUtcEndOfDay(now);
-    const start = toUtcStartOfDay(end);
-    start.setUTCDate(start.getUTCDate() - (periodDays - 1));
-    const timeDiff = end.getTime() - start.getTime();
-    const midDate = new Date(start.getTime() + timeDiff / 2);
-
-    return { start, end, midDate, periodDays, startDate: null, endDate: null };
 };
 
 const paginatePerformanceRows = (rows, { orderColumn, limit, cursorData }) => {

@@ -56,6 +56,34 @@ const PRODUCT_NOUNS = [
 
 const VARIATION_COLORS = ['Negro', 'Blanco', 'Azul', 'Gris', 'Verde'];
 
+const SELLER_NAMES = [
+    'Comercializadora Andes',
+    'Importadora Pacífico',
+    'Bodega Central',
+    'Distribuidora Norte',
+    'Almacén Global',
+    'TechSupply',
+    'Grupo Innovación',
+    'Mercado Mayorista',
+    'Casa Hogar',
+    'Logística Express'
+];
+
+const SELLER_STORE_SLUGS = [
+    'andes-store',
+    'pacifico-direct',
+    'central-hub',
+    'norte-express',
+    'global-shop',
+    'techsupply',
+    'innovahome',
+    'mayorista-pro',
+    'casahogar',
+    'drop-express'
+];
+
+const SELLER_BADGES = ['PREMIUM', 'VERIFICADO', null];
+
 /**
  * PRNG determinista rápido (Mulberry32) para generar lotes masivos en milisegundos.
  */
@@ -78,9 +106,49 @@ const chunkInsert = async (rows, batchSize, insertFn) => {
 
 const resetTables = async (db, transaction) => {
     await db.sequelize.query(
-        'TRUNCATE TABLE "ProductSales", "ProductVariations", "ProductCategory", "Stocks", "Products", "Categories", "WorkerRuns" RESTART IDENTITY CASCADE',
+        'TRUNCATE TABLE "ProductSales", "ProductVariations", "ProductCategory", "Stocks", "Products", "Sellers", "Categories", "WorkerRuns" RESTART IDENTITY CASCADE',
         { transaction }
     );
+};
+
+const buildSellerPayloads = (productCount, rand) => {
+    const sellersPerCountry = Math.max(3, Math.min(20, Math.ceil(productCount / (COUNTRIES.length * 10))));
+    const sellerPayloads = [];
+
+    for (let c = 0; c < COUNTRIES.length; c++) {
+        const countryConfig = COUNTRIES[c];
+        const tld = countryConfig.domain.split('.')[1];
+        for (let s = 0; s < sellersPerCountry; s++) {
+            const globalIndex = c * sellersPerCountry + s;
+            const badge = SELLER_BADGES[globalIndex % SELLER_BADGES.length];
+            const hasStoreName = rand() >= 0.3;
+            const storeSlug = SELLER_STORE_SLUGS[globalIndex % SELLER_STORE_SLUGS.length];
+            const baseName = SELLER_NAMES[globalIndex % SELLER_NAMES.length];
+
+            sellerPayloads.push({
+                dropiId: 2000 + globalIndex + 1,
+                country: countryConfig.name,
+                name: `${baseName} ${s + 1}`,
+                storeName: hasStoreName ? `${storeSlug}-${s + 1}.${tld}` : null,
+                badge,
+                planName:
+                    badge === 'PREMIUM' ? 'SUPPLIER PREMIUM' : badge === 'VERIFICADO' ? 'SUPPLIER PRO' : null
+            });
+        }
+    }
+
+    return sellerPayloads;
+};
+
+const groupSellersByCountry = (createdSellers) => {
+    const map = new Map();
+    for (const seller of createdSellers) {
+        if (!map.has(seller.country)) {
+            map.set(seller.country, []);
+        }
+        map.get(seller.country).push(seller);
+    }
+    return map;
 };
 
 const validateSeedOptions = ({ productCount, days, batchSize }) => {
@@ -149,13 +217,18 @@ const buildVariationsTemplate = ({ dropiId, basePrice, isVariable, rand }) => {
     return variations;
 };
 
-const buildProductPayloads = (productCount, rand) => {
+const buildProductPayloads = (productCount, sellersByCountry, rand) => {
     const productPayloads = new Array(productCount);
     const variationTemplates = new Array(productCount);
     const profiles = new Array(productCount);
 
     for (let i = 0; i < productCount; i++) {
         const countryConfig = COUNTRIES[i % COUNTRIES.length];
+        const countrySellers = sellersByCountry.get(countryConfig.name) || [];
+        const assignedSeller =
+            countrySellers.length > 0
+                ? countrySellers[Math.floor(i / COUNTRIES.length) % countrySellers.length]
+                : null;
         const noun = PRODUCT_NOUNS[i % PRODUCT_NOUNS.length];
         const adj = PRODUCT_ADJECTIVES[Math.floor(i / PRODUCT_NOUNS.length) % PRODUCT_ADJECTIVES.length];
         const rawPrice = countryConfig.minPrice + rand() * (countryConfig.maxPrice - countryConfig.minPrice);
@@ -177,7 +250,8 @@ const buildProductPayloads = (productCount, rand) => {
             image: `https://cdn.${countryConfig.domain}/products/${dropiId}.jpg`,
             sale_price: canonicalPrice,
             url: `https://${countryConfig.domain}/product/${dropiId}`,
-            country: countryConfig.name
+            country: countryConfig.name,
+            SellerId: assignedSeller ? assignedSeller.id : null
         };
     }
 
@@ -294,7 +368,7 @@ const insertDerivedTables = async ({
  * @param {number} [options.batchSize=5000] Tamaño de lote para bulkCreate/bulkInsert.
  * @param {boolean} [options.reset=false] Si trunca las tablas antes de poblar.
  * @param {number} [options.seed=42] Semilla determinista para el PRNG.
- * @returns {Promise<{ categories: number, products: number, productVariations: number, stocks: number, productCategories: number, productSales: number, workerRuns: number, durationMs: number }>}
+ * @returns {Promise<{ categories: number, sellers: number, products: number, productVariations: number, stocks: number, productCategories: number, productSales: number, workerRuns: number, durationMs: number }>}
  */
 export const seedDatabase = async (
     db,
@@ -327,7 +401,25 @@ export const seedDatabase = async (
         );
         const categoryIds = createdCategories.map((c) => c.id);
 
-        const { productPayloads, variationTemplates, profiles } = buildProductPayloads(productCount, rand);
+        const sellerPayloads = buildSellerPayloads(productCount, rand);
+        const createdSellers = [];
+        await chunkInsert(sellerPayloads, batchSize, async (chunk) => {
+            const inserted = await db.Seller.bulkCreate(chunk, {
+                transaction,
+                validate: false,
+                hooks: false,
+                logging: false,
+                returning: true
+            });
+            createdSellers.push(...inserted);
+        });
+        const sellersByCountry = groupSellersByCountry(createdSellers);
+
+        const { productPayloads, variationTemplates, profiles } = buildProductPayloads(
+            productCount,
+            sellersByCountry,
+            rand
+        );
         const createdProducts = [];
         await chunkInsert(productPayloads, batchSize, async (chunk) => {
             const inserted = await db.Product.bulkCreate(chunk, {
@@ -375,6 +467,7 @@ export const seedDatabase = async (
 
         return {
             categories: createdCategories.length,
+            sellers: createdSellers.length,
             products: createdProducts.length,
             productVariations: variationRows.length,
             stocks: stockRows.length,

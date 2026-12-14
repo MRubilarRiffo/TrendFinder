@@ -63,13 +63,17 @@ export const validateDateRange = (startDate, endDate) => {
     }
 };
 
+const MAX_CURSOR_STRING_LENGTH = 255;
+
 /**
  * Valida la estructura de un cursor ya decodificado por la capa de transporte.
  *
  * @param {object|null|undefined} cursor - Cursor decodificado `{ value, id, dir }`.
- * @returns {{ value: number, id: number, dir: 'next'|'prev' }|null} Cursor normalizado o null.
+ * @param {object} [options={}] - Opciones de validación.
+ * @param {boolean} [options.allowStringValue=false] - Permite valores string acotados (1..255 caracteres) para ordenamientos alfabéticos.
+ * @returns {{ value: number|string, id: number, dir: 'next'|'prev' }|null} Cursor normalizado o null.
  */
-export const validateDecodedCursor = (cursor) => {
+export const validateDecodedCursor = (cursor, { allowStringValue = false } = {}) => {
     if (cursor === null || cursor === undefined) return null;
 
     if (typeof cursor !== 'object' || Array.isArray(cursor)) {
@@ -87,11 +91,25 @@ export const validateDecodedCursor = (cursor) => {
         );
     }
 
-    const value = Number(cursor.value);
     const id = Number(cursor.id);
     const { dir } = cursor;
+    if (!Number.isInteger(id) || id <= 0 || (dir !== 'next' && dir !== 'prev')) {
+        throw new ValidationError(
+            'Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"'
+        );
+    }
 
-    if (!Number.isFinite(value) || !Number.isInteger(id) || id <= 0 || (dir !== 'next' && dir !== 'prev')) {
+    if (allowStringValue && typeof cursor.value === 'string') {
+        if (cursor.value.length === 0 || cursor.value.length > MAX_CURSOR_STRING_LENGTH) {
+            throw new ValidationError(
+                'Invalid decoded cursor: string value must be between 1 and 255 characters'
+            );
+        }
+        return { value: cursor.value, id, dir };
+    }
+
+    const value = Number(cursor.value);
+    if (!Number.isFinite(value)) {
         throw new ValidationError(
             'Invalid decoded cursor: expected finite value, positive integer id, and dir "next"|"prev"'
         );

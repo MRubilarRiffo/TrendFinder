@@ -20,15 +20,16 @@ describe('Server Middleware, Config, Swagger, 404, 500 Sanitization, and Entrypo
         productSearchRepository: {
             searchProducts: vi.fn().mockResolvedValue({
                 products: [],
-                totalMatches: 0,
-                totalPages: 0,
-                page: 1,
-                limit: 10,
-                hasNextPage: false,
-                hasPrevPage: false
+                hasMore: false,
+                isPrev: false
             })
         },
         productPerformanceRepository: { findProductPerformance: vi.fn().mockResolvedValue([]) },
+        sellerRepository: {
+            findSellers: vi.fn().mockResolvedValue({ sellers: [], hasMore: false, isPrev: false }),
+            findSellerById: vi.fn().mockResolvedValue(null),
+            findSellerProducts: vi.fn().mockResolvedValue({ products: [], hasMore: false, isPrev: false })
+        },
         ...overrides
     });
 
@@ -75,14 +76,50 @@ describe('Server Middleware, Config, Swagger, 404, 500 Sanitization, and Entrypo
         const specRes = await request(app).get('/api/docs.json');
         expect(specRes.status).toBe(200);
         expect(specRes.body.openapi).toBe('3.1.0');
-        expect(specRes.body.info.version).toBe('3.0.0');
+        expect(specRes.body.info.version).toBe('4.0.0');
+        expect(specRes.body.tags.map((t) => t.name)).toContain('Sellers');
         expect(Object.keys(specRes.body.paths).sort()).toEqual([
             '/api/config/financial-defaults',
             '/api/products/latest',
             '/api/products/search',
             '/api/products/stats/{id}',
-            '/api/sales'
+            '/api/sales',
+            '/api/sellers',
+            '/api/sellers/{id}',
+            '/api/sellers/{id}/products'
         ]);
+
+        const searchParams = specRes.body.paths['/api/products/search'].get.parameters.map(
+            (p) => p.name || p.$ref
+        );
+        expect(searchParams).toContain('#/components/parameters/cursor');
+        expect(searchParams).not.toContain('page');
+        expect(specRes.body.components.schemas.SearchProductsResponse.properties.pagination.$ref).toBe(
+            '#/components/schemas/CursorPagination'
+        );
+        expect(specRes.body.components.schemas.CursorPagination.required).toEqual([
+            'nextCursor',
+            'prevCursor',
+            'hasMore',
+            'limit'
+        ]);
+        expect(specRes.body.components.schemas.CursorPagination.properties.totalMatches).toBeUndefined();
+
+        expect(specRes.body.components.schemas.ProductStatsData.required).toContain('seller');
+        expect(specRes.body.components.schemas.ProductStatsData.properties.seller).toBeDefined();
+
+        const sellerProductParams = specRes.body.paths['/api/sellers/{id}/products'].get.parameters.map(
+            (p) => p.name || p.$ref
+        );
+        expect(sellerProductParams).not.toContain('#/components/parameters/shippingCostCod');
+        expect(sellerProductParams).not.toContain('#/components/parameters/desiredProfitCod');
+        expect(
+            specRes.body.components.schemas.SellerProductItem.properties.suggestedPriceCod
+        ).toBeUndefined();
+        expect(specRes.body.components.schemas.SellerSummary).toBeDefined();
+        expect(specRes.body.components.schemas.SellersResponse).toBeDefined();
+        expect(specRes.body.components.schemas.SellerDetailsResponse).toBeDefined();
+        expect(specRes.body.components.schemas.SellerProductsResponse).toBeDefined();
 
         const uiRes = await request(app).get('/api/docs/');
         expect(uiRes.status).toBe(200);

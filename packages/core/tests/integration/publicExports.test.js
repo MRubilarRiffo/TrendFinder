@@ -32,10 +32,14 @@ describe('Subpath Exports & Hygiene', () => {
         const getProductPerfMod = await import('@trendfinder/core/domain/useCases/getProductPerformance.js');
         const getLatestMod = await import('@trendfinder/core/domain/useCases/getLatestProducts.js');
         const searchProductsMod = await import('@trendfinder/core/domain/useCases/searchProducts.js');
+        const getSellersMod = await import('@trendfinder/core/domain/useCases/getSellers.js');
+        const getSellerDetailsMod = await import('@trendfinder/core/domain/useCases/getSellerDetails.js');
+        const getSellerProductsMod = await import('@trendfinder/core/domain/useCases/getSellerProducts.js');
         const getFinancialDefaultsMod =
             await import('@trendfinder/core/domain/useCases/getFinancialDefaults.js');
         const syncInventoryMod = await import('@trendfinder/core/domain/useCases/syncInventoryBatch.js');
         const utcDateMod = await import('@trendfinder/core/domain/useCases/shared/utcDate.js');
+        const dateWindowMod = await import('@trendfinder/core/domain/useCases/shared/dateWindow.js');
         const validatorsMod = await import('@trendfinder/core/domain/useCases/shared/validators.js');
         const dropiNormMod = await import('@trendfinder/core/domain/useCases/shared/dropiNormalization.js');
         const productMapperMod = await import('@trendfinder/core/domain/useCases/shared/productMapper.js');
@@ -53,14 +57,21 @@ describe('Subpath Exports & Hygiene', () => {
         expect(typeof getProductPerfMod.getProductPerformance).toBe('function');
         expect(typeof getLatestMod.getLatestProducts).toBe('function');
         expect(typeof searchProductsMod.searchProducts).toBe('function');
+        expect(typeof getSellersMod.getSellers).toBe('function');
+        expect(typeof getSellerDetailsMod.getSellerDetails).toBe('function');
+        expect(typeof getSellerProductsMod.getSellerProducts).toBe('function');
         expect(typeof getFinancialDefaultsMod.getFinancialDefaults).toBe('function');
         expect(typeof syncInventoryMod.syncInventoryBatch).toBe('function');
         expect(typeof utcDateMod.toUtcStartOfDay).toBe('function');
+        expect(typeof dateWindowMod.resolveSalesWindow).toBe('function');
+        expect(dateWindowMod.VALID_SALES_PERIODS).toEqual([1, 7, 15, 30]);
         expect(typeof validatorsMod.clampLimit).toBe('function');
         expect(typeof dropiNormMod.extractDropiProductData).toBe('function');
+        expect(typeof dropiNormMod.extractDropiSeller).toBe('function');
         expect(typeof dropiNormMod.extractDropiVariations).toBe('function');
         expect(typeof dropiNormMod.extractDropiCategories).toBe('function');
         expect(typeof productMapperMod.mapLatestProduct).toBe('function');
+        expect(typeof productMapperMod.mapSellerProduct).toBe('function');
         expect(typeof productMapperMod.mapSearchProduct).toBe('function');
         expect(typeof productMapperMod.mapProductVariation).toBe('function');
         expect(typeof productMapperMod.buildSalesPerformanceRow).toBe('function');
@@ -69,6 +80,7 @@ describe('Subpath Exports & Hygiene', () => {
         const databaseMod = await import('@trendfinder/core/infra/database.js');
         const categoryModelMod = await import('@trendfinder/core/infra/models/Category.js');
         const productModelMod = await import('@trendfinder/core/infra/models/Product.js');
+        const sellerModelMod = await import('@trendfinder/core/infra/models/Seller.js');
         const productVarModelMod = await import('@trendfinder/core/infra/models/ProductVariation.js');
         const productSaleModelMod = await import('@trendfinder/core/infra/models/ProductSale.js');
         const stockModelMod = await import('@trendfinder/core/infra/models/Stock.js');
@@ -80,9 +92,11 @@ describe('Subpath Exports & Hygiene', () => {
             await import('@trendfinder/core/infra/repositories/ProductCatalogueRepository.js');
         const productSearchRepoMod =
             await import('@trendfinder/core/infra/repositories/ProductSearchRepository.js');
+        const sellerRepoMod = await import('@trendfinder/core/infra/repositories/SellerRepository.js');
         const inventoryRepoMod = await import('@trendfinder/core/infra/repositories/InventoryRepository.js');
         const workerRunRepoMod = await import('@trendfinder/core/infra/repositories/WorkerRunRepository.js');
         const sqlProjectionsMod = await import('@trendfinder/core/infra/repositories/sqlProjections.js');
+        const sqlSearchMod = await import('@trendfinder/core/infra/repositories/sqlSearch.js');
         const createReposMod = await import('@trendfinder/core/infra/repositories/createRepositories.js');
         const seedDbMod = await import('@trendfinder/core/infra/seeders/seedDatabase.js');
         const runSeedMod = await import('@trendfinder/core/infra/seeders/runSeed.js');
@@ -91,6 +105,7 @@ describe('Subpath Exports & Hygiene', () => {
         expect(typeof databaseMod.createDatabase).toBe('function');
         expect(typeof categoryModelMod.defineCategory).toBe('function');
         expect(typeof productModelMod.defineProduct).toBe('function');
+        expect(typeof sellerModelMod.defineSeller).toBe('function');
         expect(typeof productVarModelMod.defineProductVariation).toBe('function');
         expect(typeof productSaleModelMod.defineProductSale).toBe('function');
         expect(typeof stockModelMod.defineStock).toBe('function');
@@ -99,9 +114,12 @@ describe('Subpath Exports & Hygiene', () => {
         expect(typeof productPerfRepoMod.ProductPerformanceRepository).toBe('function');
         expect(typeof productCatRepoMod.ProductCatalogueRepository).toBe('function');
         expect(typeof productSearchRepoMod.ProductSearchRepository).toBe('function');
+        expect(typeof sellerRepoMod.SellerRepository).toBe('function');
         expect(typeof inventoryRepoMod.InventoryRepository).toBe('function');
         expect(typeof workerRunRepoMod.WorkerRunRepository).toBe('function');
         expect(typeof sqlProjectionsMod.primaryImageAttribute).toBe('function');
+        expect(typeof sqlSearchMod.extractSearchTokens).toBe('function');
+        expect(typeof sqlSearchMod.buildKeysetClause).toBe('function');
         expect(typeof createReposMod.createRepositories).toBe('function');
         expect(typeof seedDbMod.seedDatabase).toBe('function');
         expect(typeof runSeedMod.runSeedCli).toBe('function');

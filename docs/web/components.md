@@ -8,11 +8,11 @@ Esta guía documenta el marco de aplicación (`AppShell`), las primitivas base d
 
 Marco administrativo Soft-UI a pantalla completa sobre `--canvas-bg` (`#EFF2F6`), compuesto por `AppShell.jsx`, `Sidebar.jsx` y `Header.jsx`:
 - **Sidebar (`260px`, sticky `100vh`, fondo `#FFFFFF`)**:
-  - Marca **TrendFinder**, enlaces de navegación en píldora (`border-radius: 9999px`) con ítem activo en negro carbón `#111111` y texto `#FFFFFF` (Dashboard `/` y secciones `/#search`, `/#latest`, `/#trending`).
+  - Marca **TrendFinder**, enlaces de navegación en píldora (`border-radius: 9999px`) con ítem activo en negro carbón `#111111` y texto `#FFFFFF` (Dashboard `/`, secciones `/#search`, `/#latest`, `/#trending`, y directorio de proveedores `Vendedores` $\to$ `/sellers` con coincidencia por prefijo `/sellers*`).
   - En pantallas estrechas se convierte en menú lateral desplegable accesible con controles `FiMenu` / `FiX` y cierre mediante tecla `Escape`.
 - **Header (`64px`, fondo `#FFFFFF`, borde inferior `1px solid var(--color-border)`)**:
   - Muestra botón de menú móvil, badge en vivo con punto verde `Catálogo Dropi en vivo` y slot de título/subtítulo contextual.
-- **Área Principal**: Contenedor desplazable (`overflow-y: auto`, `isolation: isolate`) que renderiza `<Outlet />` para las rutas `Home` (`/`) y `ProductDetails` (`/product/:id`), manteniendo fija la barra lateral y la cabecera sin solapamientos ni saltos. (`<ViewTransition>` se reserva únicamente para elementos discretos sin desbordamiento para evitar que `::view-transition` pinte sobre el `Header`).
+- **Área Principal**: Contenedor desplazable (`overflow-y: auto`, `isolation: isolate`) que renderiza `<Outlet />` para las rutas `Home` (`/`), `Sellers` (`/sellers`), `SellerDetails` (`/sellers/:id`) y `ProductDetails` (`/product/:id`), manteniendo fija la barra lateral y la cabecera sin solapamientos ni saltos. (`<ViewTransition>` se reserva únicamente para elementos discretos sin desbordamiento para evitar que `::view-transition` pinte sobre el `Header`).
 
 ---
 
@@ -29,7 +29,7 @@ Campo de entrada con borde `1px solid var(--color-border)`, radio `14px` y foco 
 - Admite icono izquierdo de `react-icons/fi`, prefijo numérico/moneda y `ref` nativo.
 
 ### 2.3 `CustomSelect`
-Selector desplegable Soft-UI con radio `14px`, icono `FiChevronDown`, etiqueta accesible vía `useId()` y soporte de `ref` nativo. Usado para país, ventana de días (`1`, `7`, `30`) y ordenamiento.
+Selector desplegable Soft-UI con radio `14px`, icono `FiChevronDown`, etiqueta accesible vía `useId()` y soporte de `ref` nativo. Usado para país, insignia, ventana de días (`1`, `7`, `15`, `30`, rango personalizado) y ordenamiento.
 
 ### 2.4 `StatusBadge`
 Píldora semántica pastel (`border-radius: 9999px`) para estados e indicadores:
@@ -91,13 +91,24 @@ Ubicado en `web/src/components/domain/FinancialInputsPanel/` (`FinancialInputsPa
   - Utiliza **`<Activity mode={isOpen ? 'visible' : 'hidden'}>`** de React 19.3.1 para contraer o expandir el panel sin desmontar el árbol ni perder los valores editados (`aria-expanded={isOpen}`). En `ProductDetails.jsx`, el panel también permanece montado mientras se recalculan estadísticas o cambia el periodo.
   - Emplea `useId()` en los 9 campos y `useActionState` para emitir parámetros normalizados (`commissionPctPrepaid / 100`, `deliveryRatePctCod / 100`) hacia la vista padre mediante "Recalcular Precios", además del botón "Restablecer Defaults" que emite `{ ...apiDefaults }`.
 
-### 3.3 `ProductSearch` (Buscador Reactivo)
-Ubicado en `web/src/components/domain/ProductSearch/`.
-- Formulario `role="search"` con `useActionState`, los 7 países Dropi + `Todos los países`, 6 criterios de ordenamiento y validación mínima de 2 caracteres (`role="alert"`).
-- Observa la prop `financialParams` (omitiendo el montaje inicial mediante ref) para recalcular automáticamente la búsqueda activa (`hasSearched && activeQuery.trim().length >= 2`) usando `startTransition`.
-- Presenta los resultados en tarjetas Soft-UI enlazadas a `/product/${product.productId}` (`Costo`, `Sug. COD`, `Ganancia COD`, `Anticipado`, `Ganancia Ant.` y píldora de stock) con paginación por página (`Anterior` / `Siguiente`, `Página X de Y`) llamando exclusivamente a `searchProducts` de `src/services/trendFinder.js`.
+### 3.3 `PeriodFilter` (Selector Temporal Reutilizable)
+Ubicado en `web/src/components/domain/PeriodFilter/`. Encapsula `CustomSelect` (`1`, `7`, `15`, `30` días y `Rango personalizado`) más un formulario compacto de fechas (`startDate` / `endDate` enlazadas con `useId()` y validación `role="alert"`). Es compartido entre `Home.jsx`, `Sellers.jsx` y `SellerDetails.jsx`.
 
-### 3.4 Gráfica Unificada de Tendencias: `LineChart`
+### 3.4 `SearchBar` (Barra de Búsqueda Reutilizable)
+Ubicada en `web/src/components/domain/SearchBar/`. Compone `CustomInput` (`type="search"`, `useId()`) + `CustomButton`, botón de limpieza rápida, validación mínima (`minLength = 2`, `allowEmpty` opcional) y `role="search"`. Es compartida entre `ProductSearch.jsx` y `Sellers.jsx`.
+
+### 3.5 `ProductCard` (Tarjeta Unificada de Producto)
+Ubicada en `web/src/components/domain/ProductCard/`. Renderiza enlaces hacia `/product/${product.productId}` con `ProductImage`, país, `StatusBadge` de stock y hasta 2 categorías en dos variantes:
+- **`variant="compact"`**: Catálogo mínimo (`Home.jsx` y `SellerDetails.jsx`).
+- **`variant="detailed"`**: Búsqueda enriquecida con `Costo`, `Sug. COD`, `Ganancia COD`, `Anticipado` y `Ganancia Ant.` (`ProductSearch.jsx`).
+
+### 3.6 `ProductSearch` (Buscador Reactivo por Cursor)
+Ubicado en `web/src/components/domain/ProductSearch/`.
+- Compone `SearchBar` (`role="search"`), `useActionState`, los 7 países Dropi + `Todos los países` y 6 criterios de ordenamiento (`recent`, `oldest`, `price_asc`, `price_desc`, `name_asc`, `name_desc`).
+- Observa la prop `financialParams` (omitiendo el montaje inicial mediante ref) para recalcular automáticamente la búsqueda activa (`hasSearched && activeQuery.trim().length >= 2`) usando `startTransition`.
+- Presenta los resultados mediante `ProductCard` (`variant="detailed"`) con paginación **100% por cursor** (`Anterior` / `Siguiente` usando `prevCursor`/`nextCursor`) llamando exclusivamente a `searchProducts` de `src/services/trendFinder.js`.
+
+### 3.7 Gráfica Unificada de Tendencias: `LineChart`
 Ubicada en `web/src/components/domain/LineChart/` (`LineChart.jsx`, `LineChart.module.css`, `chartUtils.js`):
 - Admite una serie simple (`data`), múltiples series comparativas (`series` con soporte `color`, `dashed`, `fill`, `isCurrency`), modo compacto (`sparkline`), altura configurable (`42px` sparkline, `200px` estándar, `280px` detalle) y formateador de valores personalizado.
 - Genera IDs únicos de `<linearGradient>` mediante `useId()`, muestra tooltip flotante Soft-UI con sombras `--shadow-floating`, soporta navegación por teclado (`ArrowLeft`, `ArrowRight`, `Escape`) y formatea fechas `DD/MM` sobre la serie diaria real entregada por el backend.

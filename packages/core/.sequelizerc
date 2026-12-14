@@ -1,0 +1,6 @@
+const path = require('node:path');
+
+module.exports = {
+    config: path.resolve(__dirname, 'src/infra/config/sequelizeCliConfig.cjs'),
+    'migrations-path': path.resolve(__dirname, 'src/infra/migrations')
+};

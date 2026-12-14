@@ -162,6 +162,36 @@
     border-color: var(--color-primary);
 }
 
+.sellerRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.sellerLink {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    min-height: 38px;
+    padding: 0.35rem 0.9rem;
+    background-color: var(--surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-full);
+    color: var(--color-text-high);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+    transition:
+        background-color var(--transition-fast) var(--transition-easing),
+        border-color var(--transition-fast) var(--transition-easing);
+}
+
+.sellerLink:hover {
+    background-color: var(--surface-3);
+    border-color: var(--color-primary);
+}
+
 /* Bloques de precios */
 .priceGrid {
     display: grid;

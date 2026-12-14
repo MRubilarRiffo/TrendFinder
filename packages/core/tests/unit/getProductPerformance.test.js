@@ -46,6 +46,14 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
                 }
             ],
             createdAt: new Date('2026-05-01T00:00:00Z'),
+            Seller: {
+                id: 7,
+                dropiId: 2563,
+                name: 'Jesus',
+                storeName: 'glopi.cl',
+                badge: 'PREMIUM',
+                planName: 'SUPPLIER PREMIUM'
+            },
             ProductSales: [
                 { quantitySold: 2, saleDate: new Date('2026-06-01T10:00:00Z') },
                 { quantitySold: 1, saleDate: new Date('2026-06-02T10:00:00Z') },
@@ -82,6 +90,14 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
                 attributes: [{ name: 'Color', value: 'Rojo' }]
             }
         ]);
+        expect(result.product.seller).toEqual({
+            id: 7,
+            dropiId: 2563,
+            name: 'Jesus',
+            storeName: 'glopi.cl',
+            badge: 'PREMIUM',
+            planName: 'SUPPLIER PREMIUM'
+        });
         expect(result.salesHistory.map((d) => d.date)).toEqual([
             '2026-06-01',
             '2026-06-02',
@@ -148,6 +164,7 @@ describe('getProductPerformance useCase (Unit - In-Memory Repo)', () => {
         expect(result.metrics.totalQuantitySold).toBe(380);
         expect(result.metrics.maxDailySales).toBe(273);
         expect(result.salesHistory.reduce((acc, d) => acc + d.quantity, 0)).toBe(380);
+        expect(result.product.seller).toBeNull();
     });
 
     it('recalculates financialBreakdown, totalRevenue, and dropScore using custom financialParams', async () => {

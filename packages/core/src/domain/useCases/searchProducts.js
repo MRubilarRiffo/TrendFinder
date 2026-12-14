@@ -1,16 +1,18 @@
 import { ValidationError } from '../errors/ValidationError.js';
 import { parseFinancialParams } from '../math/financialCalculations.js';
 import { mapSearchProduct } from './shared/productMapper.js';
-import { assertDependencyMethod, clampLimit, validatePositiveInteger } from './shared/validators.js';
+import { assertDependencyMethod, clampLimit, validateDecodedCursor } from './shared/validators.js';
 
-export const PRODUCT_SEARCH_SORT_KEYS = [
-    'recent',
-    'oldest',
-    'price_asc',
-    'price_desc',
-    'name_asc',
-    'name_desc'
-];
+export const PRODUCT_SEARCH_SORT_OPTIONS = {
+    recent: 'id',
+    oldest: 'id',
+    price_asc: 'rawPrice',
+    price_desc: 'rawPrice',
+    name_asc: 'name',
+    name_desc: 'name'
+};
+
+export const PRODUCT_SEARCH_SORT_KEYS = Object.keys(PRODUCT_SEARCH_SORT_OPTIONS);
 
 const MAX_SEARCH_TERM_LENGTH = 100;
 const MIN_SEARCH_TERM_LENGTH = 2;
@@ -33,32 +35,35 @@ const validateSearchTerm = (searchTerm) => {
 };
 
 /**
- * Busca productos validando el término de búsqueda, ordenamiento, paginación y desglose financiero.
+ * Busca productos validando el término de búsqueda, ordenamiento, cursor keyset y desglose financiero.
  *
- * @param {object} [params={}] - Criterios de búsqueda, paginación y parámetros financieros.
+ * @param {object} [params={}] - Criterios de búsqueda, paginación por cursor y parámetros financieros.
  * @param {string} params.searchTerm - Texto a buscar.
  * @param {string|null} [params.country=null] - País opcional de filtrado.
  * @param {number} [params.limit=10] - Tamaño de página (1 a 50).
- * @param {number} [params.page=1] - Número de página (entero positivo).
+ * @param {{ value: number|string, id: number, dir: 'next'|'prev' }|null} [params.cursor=null] - Cursor keyset decodificado.
  * @param {string} [params.sortBy='recent'] - Clave de ordenamiento permitida.
  * @param {object} [params.financialParams={}] - Parámetros financieros opcionales para Prepago y COD.
  * @param {object} deps - Repositorios inyectados.
- * @returns {Promise<object>} Resultados paginados con productos mapeados.
+ * @returns {Promise<object>} Resultados paginados por cursor con productos mapeados.
  */
 export const searchProducts = async (
-    { searchTerm, country = null, limit = 10, page = 1, sortBy = 'recent', financialParams = {} } = {},
+    { searchTerm, country = null, limit = 10, cursor = null, sortBy = 'recent', financialParams = {} } = {},
     { productSearchRepository } = {}
 ) => {
     const trimmedTerm = validateSearchTerm(searchTerm);
 
-    if (sortBy && !PRODUCT_SEARCH_SORT_KEYS.includes(sortBy)) {
+    const orderColumn = PRODUCT_SEARCH_SORT_OPTIONS[sortBy];
+    if (!orderColumn) {
         throw new ValidationError(
             `Invalid sortBy criterion. Allowed values: ${PRODUCT_SEARCH_SORT_KEYS.join(', ')}`
         );
     }
 
-    const pageInt = page !== undefined && page !== null ? validatePositiveInteger(page, 'page') : 1;
     const limitInt = clampLimit(limit, 10, 50);
+    const cursorData = validateDecodedCursor(cursor, {
+        allowStringValue: sortBy === 'name_asc' || sortBy === 'name_desc'
+    });
     const validatedFinancialParams = parseFinancialParams(financialParams);
 
     assertDependencyMethod(productSearchRepository, 'searchProducts', 'productSearchRepository');
@@ -67,17 +72,16 @@ export const searchProducts = async (
         searchTerm: trimmedTerm,
         country,
         limit: limitInt,
-        page: pageInt,
+        cursor: cursorData,
         sortBy
     });
 
     return {
-        products: searchResult.products.map((product) => mapSearchProduct(product, validatedFinancialParams)),
-        totalMatches: searchResult.totalMatches,
-        totalPages: searchResult.totalPages,
-        page: searchResult.page,
-        limit: searchResult.limit,
-        hasNextPage: searchResult.hasNextPage,
-        hasPrevPage: searchResult.hasPrevPage
+        orderColumn,
+        hasMore: Boolean(searchResult.hasMore),
+        isPrev: Boolean(searchResult.isPrev),
+        products: (searchResult.products || []).map((product) =>
+            mapSearchProduct(product, validatedFinancialParams)
+        )
     };
 };
