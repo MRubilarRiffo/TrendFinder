@@ -1,11 +1,21 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../test/server.js';
 import { mockSellers } from '../../../test/handlers.js';
 import Sellers from '../Sellers.jsx';
+
+function ProductsDestinationProbe() {
+    const location = useLocation();
+    return (
+        <div data-testid="products-destination">
+            {location.pathname}
+            {location.search}
+        </div>
+    );
+}
 
 describe('Sellers Page (MSW Integration)', () => {
     const renderSellers = () =>
@@ -13,12 +23,12 @@ describe('Sellers Page (MSW Integration)', () => {
             <MemoryRouter initialEntries={['/sellers']}>
                 <Routes>
                     <Route path="/sellers" element={<Sellers />} />
-                    <Route path="/sellers/:id" element={<div>Detalle Vendedor</div>} />
+                    <Route path="/products" element={<ProductsDestinationProbe />} />
                 </Routes>
             </MemoryRouter>
         );
 
-    it('renderiza el directorio de vendedores en DataTable y navega a /sellers/:id al pulsar una fila', async () => {
+    it('renderiza el directorio de vendedores en DataTable y navega a /products?sellerId=:id preservando el periodo', async () => {
         const user = userEvent.setup();
         renderSellers();
 
@@ -35,7 +45,7 @@ describe('Sellers Page (MSW Integration)', () => {
         expect(within(table).getByText('380 uds.')).toBeInTheDocument();
 
         await user.click(within(table).getByText('Importadora Glopi'));
-        expect(screen.getByText('Detalle Vendedor')).toBeInTheDocument();
+        expect(screen.getByTestId('products-destination')).toHaveTextContent('/products?sellerId=12&days=7');
     });
 
     it('filtra por búsqueda, país, insignia, orden y soporta periodo personalizado y paginación por cursor', async () => {
@@ -123,6 +133,12 @@ describe('Sellers Page (MSW Integration)', () => {
                 )
             ).toBe(true);
         });
+
+        // Al pulsar una fila con rango personalizado, preserva startDate y endDate en /products
+        await user.click(screen.getByText('Importadora Glopi'));
+        expect(screen.getByTestId('products-destination')).toHaveTextContent(
+            '/products?sellerId=12&startDate=2026-03-01&endDate=2026-03-10'
+        );
     });
 
     it('muestra alerta de error cuando el endpoint de vendedores falla', async () => {

@@ -8,8 +8,7 @@ import {
     getProductStats,
     searchProducts,
     getSellers,
-    getSellerDetails,
-    getSellerProducts
+    getSellerDetails
 } from '../trendFinder.js';
 
 describe('trendFinder API Service (MSW)', () => {
@@ -303,31 +302,23 @@ describe('trendFinder API Service (MSW)', () => {
         consoleSpy.mockRestore();
     });
 
-    it('getSellerProducts consulta /api/sellers/:id/products por cursor sin enviar financialParams', async () => {
+    it('getTrendingProducts envía sellerId cuando se filtra por vendedor', async () => {
         const capturedUrls = [];
         server.use(
-            http.get('*/api/sellers/:id/products', ({ request }) => {
+            http.get('*/api/sales', ({ request }) => {
                 capturedUrls.push(request.url);
                 return HttpResponse.json({
                     success: true,
-                    sellerId: 12,
-                    pagination: { nextCursor: null, prevCursor: null, hasMore: false, limit: 12 },
-                    data: []
+                    data: [],
+                    pagination: { prevCursor: null, nextCursor: null }
                 });
             })
         );
 
-        const res = await getSellerProducts(12, {
-            sortBy: 'stock_desc',
-            cursor: 'prod-cur',
-            limit: 12,
-            financialParams: { desiredProfitCod: 99999 }
-        });
-
+        const res = await getTrendingProducts(7, null, 'sales_asc', null, null, { sellerId: 12 });
         expect(res.success).toBe(true);
         const parsed = new URL(capturedUrls[0]);
-        expect(parsed.searchParams.get('sortBy')).toBe('stock_desc');
-        expect(parsed.searchParams.get('cursor')).toBe('prod-cur');
-        expect(parsed.searchParams.get('desiredProfitCod')).toBeNull();
+        expect(parsed.searchParams.get('sellerId')).toBe('12');
+        expect(parsed.searchParams.get('sortBy')).toBe('sales_asc');
     });
 });

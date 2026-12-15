@@ -1,6 +1,6 @@
 # TrendFinder — Documentación de API de Vendedores (`/api/sellers`)
 
-Endpoints para consultar el directorio de proveedores Dropi (`Sellers`), su ficha individual de rendimiento por periodo y su catálogo de productos en proyección mínima, operando **100% con paginación keyset por cursor** y métricas agregadas dinámicamente en PostgreSQL 19.
+Endpoints para consultar el directorio de proveedores Dropi (`Sellers`) y su ficha individual de rendimiento por periodo, operando **100% con paginación keyset por cursor** y métricas agregadas dinámicamente en PostgreSQL 19. Para listar y ordenar analíticamente los productos de un vendedor (incluyendo productos con `0` ventas), utilizar [`GET /api/sales?sellerId=:id`](sales-stats.md).
 
 ---
 
@@ -98,70 +98,24 @@ Retorna la ficha detallada de un vendedor junto con sus métricas dinámicas de 
 
 ---
 
-## 3. Catálogo Mínimo del Vendedor (`GET /api/sellers/:id/products`)
-
-Lista los productos publicados por un vendedor en **proyección mínima pura** (con sus categorías reales y **sin** `financialParams` ni precios sugeridos COD/Prepago), paginados por cursor keyset en PostgreSQL.
-
-- **Método:** `GET`
-- **Ruta:** `/api/sellers/:id/products`
-
-### Path & Query Parameters
-
-| Parámetro | Ubicación | Tipo | Descripción | Default | Requerido |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `path` | `number` | Identificador interno positivo del vendedor. | - | **Sí** |
-| `sortBy` | `query` | `string` | Ordenamiento: `recent`, `stock_desc`, `price_asc`, `price_desc`. | `recent` | No |
-| `cursor` | `query` | `string` | Cursor Base64 opaco para paginación keyset (`next`/`prev`). | `null` | No |
-| `limit` | `query` | `number` | Productos por página (`1` a `50`). | `10` | No |
-
-### Respuesta (`200 OK`)
-
-```json
-{
-  "success": true,
-  "sellerId": 12,
-  "pagination": {
-    "nextCursor": null,
-    "prevCursor": null,
-    "hasMore": false,
-    "limit": 10
-  },
-  "data": [
-    {
-      "productId": 580,
-      "name": "Cepillo Alisador Eléctrico 3 en 1",
-      "country": "Chile",
-      "image": "https://cdn.dropi.cl/img1.jpg",
-      "price": "$ 15.000",
-      "stock": 120,
-      "categories": ["Belleza", "Cuidado Personal"]
-    }
-  ]
-}
-```
-
----
-
 ## Flujo Interno (Clean Architecture)
 
 ```text
 Request /api/sellers*
   │
   ├─ Middleware: createLimiterMiddleware (50 req / 15 min por IP)
-  ├─ Router: createSellersRouter (apps/api/src/routes/sellersRoute.js: /, /:id/products, /:id)
+  ├─ Router: createSellersRouter (apps/api/src/routes/sellersRoute.js: /, /:id)
   ├─ Controller: createSellersController (apps/api/src/controllers/sellersController.js)
   │   ├─ Valida parámetros (parsePeriodQuery, validateCountry, validateOptionalBadge, validateOptionalSearchTerm, validateSortKey, validateLimit, validatePositiveInt)
   │   ├─ Decodifica/codifica cursores Base64 en HTTP (decodeCursor, buildPaginationCursors)
   │   └─ Formatea respuestas mínimas con sellerPresenter.js
   │
   ├─ Domain UseCases (packages/core/src/domain/useCases/)
-  │   ├─ getSellers.js / getSellerDetails.js (comparten shared/dateWindow.js)
-  │   └─ getSellerProducts.js (mapeo mínimo mapSellerProduct, sin financialParams)
+  │   └─ getSellers.js / getSellerDetails.js (comparten shared/dateWindow.js)
   │
   └─ Repository: SellerRepository (packages/core/src/infra/repositories/SellerRepository.js)
       ├─ Ejecuta 2 CTEs independientes (catalog_stats y sales_stats) para evitar fan-out entre Stocks (1:1) y ProductSales (1:N)
-      ├─ Construye predicados keyset con sqlSearch.js (buildKeysetClause, extractSearchTokens) y LIMIT limit + 1
-      └─ Carga Categories por lote en findSellerProducts
+      └─ Construye predicados keyset con sqlSearch.js (buildKeysetClause, extractSearchTokens) y LIMIT limit + 1
 ```
 
 ### Códigos de Respuesta

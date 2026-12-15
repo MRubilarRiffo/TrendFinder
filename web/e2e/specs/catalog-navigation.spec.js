@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { HomePage } from '../pages/HomePage.js';
+import { ProductsPage } from '../pages/ProductsPage.js';
 import { ProductPage } from '../pages/ProductPage.js';
 import { setupMockApi } from '../fixtures/mockApi.js';
 
@@ -8,25 +9,35 @@ test.describe('E2E: Exploración de Catálogo y Navegación a Detalle', () => {
         await setupMockApi(page);
     });
 
-    test('el usuario navega desde el catálogo a la ficha técnica del producto', async ({ page }) => {
+    test('el usuario navega desde el Dashboard a Productos y abre la ficha técnica regresando a Productos', async ({
+        page
+    }) => {
         const homePage = new HomePage(page);
+        const productsPage = new ProductsPage(page);
         const productPage = new ProductPage(page);
 
-        // 1. Cargar la Home
+        // 1. Cargar el Dashboard Home y verificar CTAs + Últimos Productos
         await homePage.goto();
-
-        // 2. Verificar que se renderiza el producto en tendencia en DataTable
+        await expect(page.getByRole('heading', { level: 1, name: 'TrendFinder Dashboard' })).toBeVisible();
         await expect(page.getByText('Depiladora Láser E2E').first()).toBeVisible();
+
+        // 2. Entrar a /products desde el CTA principal
+        await homePage.exploreProductsCta.click();
+        await expect(page).toHaveURL(/\/products$/);
+
+        // 3. Verificar que se renderiza el producto en tendencia en DataTable con stock y GANADOR
+        await expect(page.getByText('Depiladora Láser E2E').first()).toBeVisible();
+        await expect(page.getByText('120 uds.')).toBeVisible();
         await expect(page.getByText('🔥 GANADOR')).toBeVisible();
 
-        // 3. Hacer clic en "Ver Detalles"
-        const detailsBtn = page.getByRole('link', { name: 'Ver Detalles' });
+        // 4. Hacer clic en "Ver Detalles"
+        const detailsBtn = page.getByRole('link', { name: 'Ver Detalles' }).first();
         await detailsBtn.click();
 
-        // 4. Validar redirección a la ruta /product/e2e-prod-1
+        // 5. Validar redirección a la ruta /product/e2e-prod-1
         await expect(page).toHaveURL(/\/product\/e2e-prod-1/);
 
-        // 5. Verificar métricas clave y tabla de variaciones en la ficha técnica
+        // 6. Verificar métricas clave y tabla de variaciones en la ficha técnica
         await expect(page.getByRole('heading', { level: 1, name: 'Depiladora Láser E2E' })).toBeVisible();
         await expect(page.getByText('$ 89.900').first()).toBeVisible();
         await expect(
@@ -36,16 +47,17 @@ test.describe('E2E: Exploración de Catálogo y Navegación a Detalle', () => {
         await expect(page.getByText('Color: Negro')).toBeVisible();
         await expect(productPage.providerLink).toHaveAttribute('href', 'https://dropi.co/products/e2e-1');
 
-        // 6. Volver a la Home
+        // 7. Volver a /products respetando location.state.from
         await productPage.backBtn.click();
-        await expect(page).toHaveURL('/');
+        await expect(page).toHaveURL(/\/products$/);
+        await expect(productsPage.periodSelect).toBeVisible();
     });
 
-    test('permite seleccionar 15 días, validar y aplicar rango personalizado y reiniciar al volver a preset', async ({
+    test('permite seleccionar 15 días, validar y aplicar rango personalizado y reiniciar al volver a preset en /products', async ({
         page
     }) => {
-        const homePage = new HomePage(page);
-        await homePage.goto();
+        const productsPage = new ProductsPage(page);
+        await productsPage.goto();
 
         await expect(page.getByText('Depiladora Láser E2E').first()).toBeVisible();
 
@@ -53,17 +65,17 @@ test.describe('E2E: Exploración de Catálogo y Navegación a Detalle', () => {
         const req15DaysPromise = page.waitForRequest(
             (req) => req.url().includes('/api/sales') && req.url().includes('days=15')
         );
-        await homePage.periodSelect.selectOption('15');
+        await productsPage.periodSelect.selectOption('15');
         await req15DaysPromise;
 
         // 2. Cambiar a rango personalizado y validar fechas inválidas (startDate > endDate)
-        await homePage.periodSelect.selectOption('custom');
-        await expect(homePage.startDateInput).toBeVisible();
-        await expect(homePage.endDateInput).toBeVisible();
+        await productsPage.periodSelect.selectOption('custom');
+        await expect(productsPage.startDateInput).toBeVisible();
+        await expect(productsPage.endDateInput).toBeVisible();
 
-        await homePage.startDateInput.fill('2026-03-20');
-        await homePage.endDateInput.fill('2026-03-10');
-        await homePage.applyRangeBtn.click();
+        await productsPage.startDateInput.fill('2026-03-20');
+        await productsPage.endDateInput.fill('2026-03-10');
+        await productsPage.applyRangeBtn.click();
         await expect(page.getByRole('alert')).toContainText(
             /La fecha de inicio debe ser menor o igual a la fecha de fin/i
         );
@@ -76,8 +88,8 @@ test.describe('E2E: Exploración de Catálogo y Navegación a Detalle', () => {
                 req.url().includes('endDate=2026-03-25') &&
                 !req.url().includes('days=')
         );
-        await homePage.endDateInput.fill('2026-03-25');
-        await homePage.applyRangeBtn.click();
+        await productsPage.endDateInput.fill('2026-03-25');
+        await productsPage.applyRangeBtn.click();
         await customRangeReqPromise;
 
         // 4. Volver a 7 días y confirmar ocultamiento del rango personalizado
@@ -87,8 +99,8 @@ test.describe('E2E: Exploración de Catálogo y Navegación a Detalle', () => {
                 req.url().includes('days=7') &&
                 !req.url().includes('startDate=')
         );
-        await homePage.periodSelect.selectOption('7');
+        await productsPage.periodSelect.selectOption('7');
         await resetReqPromise;
-        await expect(homePage.startDateInput).not.toBeVisible();
+        await expect(productsPage.startDateInput).not.toBeVisible();
     });
 });

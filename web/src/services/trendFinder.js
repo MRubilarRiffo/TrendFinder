@@ -14,6 +14,23 @@ const api = axios.create({
 });
 
 /**
+ * Agrega los parámetros de ventana temporal (rango personalizado o días) al query string.
+ * @param {URLSearchParams} params - Instancia de parámetros de consulta.
+ * @param {Object} period - Ventana temporal activa.
+ * @param {number|string|null} [period.days] - Ventana en días (1, 7, 15 o 30).
+ * @param {string|null} [period.startDate] - Fecha inicial en formato YYYY-MM-DD.
+ * @param {string|null} [period.endDate] - Fecha final en formato YYYY-MM-DD.
+ */
+const appendPeriodParams = (params, { days, startDate, endDate } = {}) => {
+    if (startDate && endDate) {
+        params.append('startDate', startDate);
+        params.append('endDate', endDate);
+    } else if (days) {
+        params.append('days', String(days));
+    }
+};
+
+/**
  * Agrega los parámetros financieros válidos al query string de la petición.
  * @param {URLSearchParams} params - Instancia de parámetros de consulta.
  * @param {Object|null} financialParams - Parámetros financieros personalizados.
@@ -46,13 +63,13 @@ export const getFinancialDefaults = async (options = {}) => {
 };
 
 /**
- * Obtiene la lista paginada de productos en tendencia para una ventana de días o rango de fechas personalizado.
+ * Obtiene la lista paginada de productos analíticos para una ventana de días o rango de fechas personalizado.
  * @param {number|string|null} days - Ventana temporal (1, 7, 15 o 30 días), omitida cuando se usa rango personalizado.
  * @param {string|null} country - País de Dropi a filtrar.
- * @param {string|null} sortBy - Criterio de ordenamiento.
+ * @param {string|null} sortBy - Criterio de ordenamiento (`profit`, `sales`, `sales_asc`, `revenue`, `performance`, `trend`, `breakout`, `dropScore`).
  * @param {string|null} cursor - Cursor de paginación Base64.
  * @param {Object|null} financialParams - Parámetros financieros para recalcular márgenes.
- * @param {Object} [options] - Opciones adicionales de la solicitud (startDate, endDate, limit, signal).
+ * @param {Object} [options] - Opciones adicionales de la solicitud (sellerId, startDate, endDate, limit, signal).
  * @returns {Promise<Object>} Respuesta de la API con datos y paginación.
  */
 export const getTrendingProducts = async (
@@ -66,13 +83,15 @@ export const getTrendingProducts = async (
     try {
         const params = new URLSearchParams();
 
-        if (options.startDate && options.endDate) {
-            params.append('startDate', options.startDate);
-            params.append('endDate', options.endDate);
-        } else if (days) {
-            params.append('days', days);
-        }
+        appendPeriodParams(params, {
+            days,
+            startDate: options.startDate,
+            endDate: options.endDate
+        });
 
+        if (options.sellerId !== undefined && options.sellerId !== null && options.sellerId !== '') {
+            params.append('sellerId', String(options.sellerId));
+        }
         if (country) params.append('country', country);
         if (sortBy) params.append('sortBy', sortBy);
         if (cursor) params.append('cursor', cursor);
@@ -206,12 +225,7 @@ export const getSellers = async ({
     try {
         const params = new URLSearchParams();
 
-        if (startDate && endDate) {
-            params.append('startDate', startDate);
-            params.append('endDate', endDate);
-        } else if (days) {
-            params.append('days', String(days));
-        }
+        appendPeriodParams(params, { days, startDate, endDate });
 
         if (country) params.append('country', country);
         if (badge) params.append('badge', badge);
@@ -245,12 +259,7 @@ export const getSellerDetails = async (id, { days, startDate, endDate, signal } 
     try {
         const params = new URLSearchParams();
 
-        if (startDate && endDate) {
-            params.append('startDate', startDate);
-            params.append('endDate', endDate);
-        } else if (days) {
-            params.append('days', String(days));
-        }
+        appendPeriodParams(params, { days, startDate, endDate });
 
         const qs = params.toString();
         const requestConfig = signal ? { signal } : undefined;
@@ -261,33 +270,5 @@ export const getSellerDetails = async (id, { days, startDate, endDate, signal } 
             console.error('Error al obtener detalle del vendedor:', error);
         }
         return { success: false, data: null };
-    }
-};
-
-/**
- * Obtiene los productos de un vendedor paginados por cursor (sin parámetros financieros).
- * @param {string|number} id - Identificador interno del vendedor.
- * @param {Object} [options] - Criterio de ordenamiento, cursor, límite y signal.
- * @returns {Promise<Object>} Productos del vendedor y metadatos de paginación por cursor.
- */
-export const getSellerProducts = async (id, { cursor, limit, sortBy, signal } = {}) => {
-    try {
-        const params = new URLSearchParams();
-        if (sortBy) params.append('sortBy', sortBy);
-        if (cursor) params.append('cursor', cursor);
-        params.append('limit', String(limit ?? 12));
-
-        const requestConfig = signal ? { signal } : undefined;
-        const { data } = await api.get(`sellers/${id}/products?${params.toString()}`, requestConfig);
-        return data;
-    } catch (error) {
-        if (!axios.isCancel(error)) {
-            console.error('Error al obtener productos del vendedor:', error);
-        }
-        return {
-            success: false,
-            data: [],
-            pagination: { nextCursor: null, prevCursor: null, hasMore: false, limit: limit ?? 12 }
-        };
     }
 };

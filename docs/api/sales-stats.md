@@ -5,7 +5,8 @@
 Endpoint para consultar tendencias de ventas con paginación por cursores Base64 y cálculo financiero en tiempo real sobre los 9 parámetros canónicos COD/Prepago. Opera con **una única fuente de verdad (`ProductSales`)**:
 
 - **Periodos estándar (`days` $\in \{1, 7, 15, 30\}$)** y **rangos personalizados (`startDate` + `endDate`)**: Agregan directamente en PostgreSQL sobre `ProductSales` (`source: 'product_sale'`), calculando `totalRevenue`, `totalProfit`, `performanceRate`, `suggestedPriceCod`, `unitProfitCod`, `suggestedPricePrepaid`, `unitProfitPrepaid` y `dropScore` exclusivamente desde `Product.sale_price` (costo) + `financialParams`.
-- Las series diarias reales (`dailySales`) desde `ProductSales` se consultan únicamente para los productos de la página activa.
+- **Filtro opcional por vendedor (`sellerId`)**: Sin `sellerId`, el ranking consulta únicamente productos con ventas (`> 0` unidades) en la ventana evaluada. Cuando se envía `sellerId`, la consulta parte de `Products` filtrado por vendedor con `LEFT JOIN` hacia `ProductSales`, incluyendo **todos los productos del vendedor** (incluso aquellos con `0` ventas en el periodo activo).
+- Las series diarias reales (`dailySales`) desde `ProductSales` se consultan únicamente para los productos de la página activa (rellenando `0` para los días sin ventas).
 
 - **Método:** `GET`
 - **Ruta:** `/api/sales`
@@ -18,7 +19,8 @@ Endpoint para consultar tendencias de ventas con paginación por cursores Base64
 | `startDate`             | `string` | Fecha inicial ISO `YYYY-MM-DD` (requiere `endDate`).                                     | `null`   | Sí       |
 | `endDate`               | `string` | Fecha final ISO `YYYY-MM-DD` (requiere `startDate`).                                     | `null`   | Sí       |
 | `country`               | `string` | País normalizado (`Colombia`, `Chile`, `México`, `Panamá`, `Ecuador`, `Perú`, `España`). | `null`   | Sí       |
-| `sortBy`                | `string` | Orden: `profit`, `sales`, `revenue`, `performance`, `trend` o `breakout`.                | `profit` | Sí       |
+| `sellerId`              | `number` | ID interno positivo del vendedor (`1` a `2147483647`). Incluye productos con `0` ventas. | `null`   | Sí       |
+| `sortBy`                | `string` | Orden: `profit`, `sales`, `sales_asc`, `revenue`, `performance`, `trend`, `breakout` o `dropScore`. | `profit` | Sí       |
 | `limit`                 | `number` | Resultados por página (`1` a `50`).                                                      | `10`     | Sí       |
 | `cursor`                | `string` | Cursor Base64 de paginación (`nextCursor` / `prevCursor`).                               | `null`   | Sí       |
 | `shippingCostPrepaid`   | `number` | Costo de envío Prepago ($\ge 0$).                                                        | `5000`   | Sí       |
@@ -46,6 +48,8 @@ GET /api/sales?days=15&limit=10
 GET /api/sales?days=7&limit=10&cursor={nextCursor}
 GET /api/sales?days=7&limit=10&cursor={prevCursor}
 GET /api/sales?startDate=2026-06-01&endDate=2026-06-10&sortBy=sales
+GET /api/sales?days=7&sellerId=12&sortBy=sales_asc&limit=10
+GET /api/sales?days=7&sellerId=12&sortBy=dropScore&limit=10
 GET /api/sales?days=7&cpaCod=6000&desiredProfitCod=12000
 ```
 
@@ -74,6 +78,7 @@ Devuelve `200 OK` (contrato mínimo, con `image` proyectada como única URL prin
             "country": "Chile",
             "image": "https://cdn.dropi.cl/img1.jpg",
             "url": "https://dropi.cl/...",
+            "stock": 14,
             "price": "$ 9.000",
             "suggestedPriceCod": "$ 37.571",
             "unitProfitCod": "$ 8.000",

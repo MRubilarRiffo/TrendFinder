@@ -7,7 +7,7 @@ export class ProductPage {
      */
     constructor(page) {
         this.page = page;
-        this.backBtn = page.getByRole('link', { name: /Inicio/i });
+        this.backBtn = page.getByRole('link', { name: /Volver/i });
         this.providerLink = page.getByRole('link', { name: /Ver en Proveedor/i });
     }
 

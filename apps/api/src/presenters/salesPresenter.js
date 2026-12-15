@@ -7,6 +7,7 @@ const formatSalesPerformanceItem = ({ product, metrics, financialBreakdown }) =>
     country: product.country,
     image: product.image,
     url: product.url,
+    stock: product.stock,
     price: formatPrice(product.rawPrice, product.country),
     ...formatSuggestedPricing(financialBreakdown, product.country),
 

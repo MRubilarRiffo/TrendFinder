@@ -71,11 +71,13 @@ const computeDynamicPricing = (costPrice, searchParams, baseline) => {
 export const mockTrendingProducts = [
     {
         productId: 'prod-101',
+        sellerId: 12,
         name: 'Depiladora Láser IPL',
         country: 'Colombia',
         image: 'https://via.placeholder.com/200',
         url: 'https://dropi.co/products/101',
         price: '$ 45.000',
+        stock: 150,
         suggestedPriceCod: '$ 89.900',
         unitProfitCod: '$ 24.500',
         suggestedPricePrepaid: '$ 79.900',
@@ -96,11 +98,13 @@ export const mockTrendingProducts = [
     },
     {
         productId: 'prod-102',
+        sellerId: 12,
         name: 'Reloj Smartwatch Ultra',
         country: 'Chile',
         image: 'https://via.placeholder.com/200',
         url: 'https://dropi.co/products/102',
         price: '$ 12.000',
+        stock: 8,
         suggestedPriceCod: '$ 29.990',
         unitProfitCod: '$ 9.500',
         suggestedPricePrepaid: '$ 26.990',
@@ -118,13 +122,43 @@ export const mockTrendingProducts = [
         hasLowStock: true,
         calculatedAt: '2026-03-07T12:00:00.000Z',
         dailySales: [2, 5, 8, 12, 10, 9, 8]
+    },
+    {
+        productId: 'prod-103',
+        sellerId: 12,
+        name: 'Lámpara Solar Jardín',
+        country: 'Chile',
+        image: 'https://via.placeholder.com/200',
+        url: 'https://dropi.co/products/103',
+        price: '$ 9.500',
+        stock: 60,
+        suggestedPriceCod: '$ 24.990',
+        unitProfitCod: '$ 8.000',
+        suggestedPricePrepaid: '$ 21.990',
+        unitProfitPrepaid: '$ 7.500',
+        totalQuantitySold: 0,
+        totalRevenue: '$ 0',
+        totalProfit: '$ 0',
+        trendGrowth: 0,
+        performanceRate: 0,
+        breakoutScore: 0,
+        dropScore: 22,
+        isBreakout: false,
+        isHighTicket: false,
+        isDeclining: false,
+        hasLowStock: false,
+        calculatedAt: '2026-03-07T12:00:00.000Z',
+        dailySales: [0, 0, 0, 0, 0, 0, 0]
     }
 ];
 
 const TRENDING_COST_PRICES = {
     'prod-101': 45000,
-    'prod-102': 12000
+    'prod-102': 12000,
+    'prod-103': 9500
 };
+
+const parseCurrencyAmount = (formatted) => Number(String(formatted || '0').replace(/[^0-9-]/g, '')) || 0;
 
 export const mockLatestProducts = [
     {
@@ -225,27 +259,6 @@ export const mockSellers = [
     }
 ];
 
-export const mockSellerProducts = [
-    {
-        productId: 'prod-101',
-        name: 'Depiladora Láser IPL',
-        country: 'Chile',
-        image: 'https://via.placeholder.com/200',
-        price: '$ 18.990',
-        stock: 150,
-        categories: ['Belleza', 'Cuidado Personal']
-    },
-    {
-        productId: 'prod-102',
-        name: 'Reloj Smartwatch Ultra',
-        country: 'Chile',
-        image: 'https://via.placeholder.com/200',
-        price: '$ 12.000',
-        stock: 35,
-        categories: ['Tecnología']
-    }
-];
-
 export const handlers = [
     // GET /api/config/financial-defaults
     http.get('*/api/config/financial-defaults', () => {
@@ -258,15 +271,36 @@ export const handlers = [
     // GET /api/sales
     http.get('*/api/sales', ({ request }) => {
         const url = new URL(request.url);
-        const sortBy = url.searchParams.get('sortBy');
+        const sortBy = url.searchParams.get('sortBy') || 'profit';
         const startDate = url.searchParams.get('startDate');
         const endDate = url.searchParams.get('endDate');
         const daysParam = url.searchParams.get('days');
         const country = url.searchParams.get('country');
+        const sellerId = url.searchParams.get('sellerId');
 
-        const filteredData = (
-            country ? mockTrendingProducts.filter((item) => item.country === country) : mockTrendingProducts
-        ).map((item) => {
+        let filtered = mockTrendingProducts.filter((item) => {
+            if (sellerId) {
+                if (String(item.sellerId) !== String(sellerId)) return false;
+            } else if (item.totalQuantitySold <= 0) {
+                return false;
+            }
+            if (country && item.country !== country) return false;
+            return true;
+        });
+
+        const sortComparators = {
+            profit: (a, b) => parseCurrencyAmount(b.totalProfit) - parseCurrencyAmount(a.totalProfit),
+            sales: (a, b) => b.totalQuantitySold - a.totalQuantitySold,
+            sales_asc: (a, b) => a.totalQuantitySold - b.totalQuantitySold,
+            dropScore: (a, b) => b.dropScore - a.dropScore,
+            revenue: (a, b) => parseCurrencyAmount(b.totalRevenue) - parseCurrencyAmount(a.totalRevenue),
+            performance: (a, b) => b.performanceRate - a.performanceRate,
+            trend: (a, b) => b.trendGrowth - a.trendGrowth,
+            breakout: (a, b) => b.breakoutScore - a.breakoutScore
+        };
+
+        const comparator = sortComparators[sortBy] || sortComparators.profit;
+        filtered = [...filtered].sort(comparator).map((item) => {
             const pricing = computeDynamicPricing(
                 TRENDING_COST_PRICES[item.productId] ?? 45000,
                 url.searchParams,
@@ -287,7 +321,7 @@ export const handlers = [
             success: true,
             source: 'product_sale',
             ...periodMetadata,
-            data: filteredData,
+            data: filtered,
             pagination: {
                 prevCursor: null,
                 nextCursor: 'next-cursor-token'
@@ -456,30 +490,6 @@ export const handlers = [
                 limit
             },
             data: filtered
-        });
-    }),
-
-    // GET /api/sellers/:id/products
-    http.get('*/api/sellers/:id/products', ({ params, request }) => {
-        const url = new URL(request.url);
-        const sortBy = url.searchParams.get('sortBy') || 'recent';
-        const limit = Number(url.searchParams.get('limit')) || 12;
-
-        const items = [...mockSellerProducts];
-        if (sortBy === 'stock_desc') {
-            items.sort((a, b) => b.stock - a.stock);
-        }
-
-        return HttpResponse.json({
-            success: true,
-            sellerId: Number(params.id) || 12,
-            pagination: {
-                nextCursor: null,
-                prevCursor: null,
-                hasMore: false,
-                limit
-            },
-            data: items
         });
     }),
 

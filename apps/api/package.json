@@ -1,11 +1,11 @@
 {
     "name": "@trendfinder/api",
-    "version": "4.0.0",
+    "version": "5.0.0",
     "private": true,
     "type": "module",
     "main": "./src/main.js",
     "scripts": {
-        "start": "node --env-file-if-exists=.env src/main.js",
+        "start": "node --env-file=.env.production src/main.js",
         "dev": "nodemon",
         "test": "vitest run"
     },

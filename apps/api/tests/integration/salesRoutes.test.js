@@ -135,6 +135,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
             'performanceRate',
             'price',
             'productId',
+            'stock',
             'suggestedPriceCod',
             'suggestedPricePrepaid',
             'totalProfit',
@@ -146,6 +147,7 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
             'url'
         ]);
         expect(first.image).toBe('https://img.test/1001.jpg');
+        expect(first.stock).toBe(120);
         expect(first.totalQuantitySold).toBe(100);
         expect(first.dailySales).toHaveLength(7);
         expect(first.isHighTicket).toBe(false);
@@ -370,12 +372,131 @@ describe('GET /api/sales (Integration - Supertest + PostgreSQL 19)', () => {
         expect(backToPage1.body.pagination.nextCursor).toEqual(expect.any(String));
     });
 
-    it('returns 400 ValidationError for invalid days, sortBy, country, limit, cursor, date ranges, or financial params', async () => {
+    it('filters by sellerId including 0-sale products, supports sales_asc and dropScore sorting, and paginates with next/prev cursors', async () => {
+        const sellerA = await db.Seller.create({
+            dropiId: 5001,
+            country: 'Chile',
+            name: 'Proveedor Alfa',
+            storeName: 'alfa.cl',
+            badge: 'PREMIUM',
+            planName: 'SUPPLIER PREMIUM'
+        });
+        const sellerB = await db.Seller.create({
+            dropiId: 5002,
+            country: 'Chile',
+            name: 'Proveedor Beta',
+            storeName: 'beta.cl',
+            badge: null,
+            planName: null
+        });
+
+        const [pHigh, pMid, pZero, pOtherSeller] = await Promise.all([
+            db.Product.create({
+                dropiId: 9101,
+                name: 'Producto Top Ventas',
+                country: 'Chile',
+                image: 'https://img.test/9101.jpg',
+                sale_price: 10000,
+                url: 'https://dropi.cl/9101',
+                SellerId: sellerA.id
+            }),
+            db.Product.create({
+                dropiId: 9102,
+                name: 'Producto Medio',
+                country: 'Chile',
+                image: 'https://img.test/9102.jpg',
+                sale_price: 15000,
+                url: 'https://dropi.cl/9102',
+                SellerId: sellerA.id
+            }),
+            db.Product.create({
+                dropiId: 9103,
+                name: 'Producto Sin Ventas',
+                country: 'Chile',
+                image: 'https://img.test/9103.jpg',
+                sale_price: 12000,
+                url: 'https://dropi.cl/9103',
+                SellerId: sellerA.id
+            }),
+            db.Product.create({
+                dropiId: 9104,
+                name: 'Producto Otro Vendedor',
+                country: 'Chile',
+                image: 'https://img.test/9104.jpg',
+                sale_price: 10000,
+                url: 'https://dropi.cl/9104',
+                SellerId: sellerB.id
+            })
+        ]);
+
+        await db.Stock.bulkCreate([
+            { ProductId: pHigh.id, quantity: 90 },
+            { ProductId: pMid.id, quantity: 40 },
+            { ProductId: pZero.id, quantity: 25 },
+            { ProductId: pOtherSeller.id, quantity: 50 }
+        ]);
+
+        await db.ProductSale.bulkCreate([
+            { ProductId: pHigh.id, quantitySold: 60, saleDate: daysAgoUtc(1) },
+            { ProductId: pMid.id, quantitySold: 15, saleDate: daysAgoUtc(1) },
+            { ProductId: pOtherSeller.id, quantitySold: 200, saleDate: daysAgoUtc(1) }
+        ]);
+
+        // Sin sellerId: pZero (0 ventas) NO se incluye
+        const globalRes = await request(app).get('/api/sales?days=7&sortBy=sales');
+        expect(globalRes.status).toBe(200);
+        expect(globalRes.body.data.map((d) => d.productId)).not.toContain(pZero.id);
+
+        // Con sellerId + sortBy=sales_asc: incluye pZero primero (0, 15, 60) y excluye sellerB
+        const ascPage1 = await request(app).get(
+            `/api/sales?days=7&sellerId=${sellerA.id}&sortBy=sales_asc&limit=2`
+        );
+        expect(ascPage1.status).toBe(200);
+        expect(ascPage1.body.data.map((d) => d.productId)).toEqual([pZero.id, pMid.id]);
+        expect(ascPage1.body.data[0].totalQuantitySold).toBe(0);
+        expect(ascPage1.body.data[0].stock).toBe(25);
+        expect(ascPage1.body.data[0].dailySales).toEqual([0, 0, 0, 0, 0, 0, 0]);
+        expect(ascPage1.body.pagination.prevCursor).toBeNull();
+        expect(ascPage1.body.pagination.nextCursor).toEqual(expect.any(String));
+
+        const ascPage2 = await request(app).get(
+            `/api/sales?days=7&sellerId=${sellerA.id}&sortBy=sales_asc&limit=2&cursor=${encodeURIComponent(ascPage1.body.pagination.nextCursor)}`
+        );
+        expect(ascPage2.status).toBe(200);
+        expect(ascPage2.body.data.map((d) => d.productId)).toEqual([pHigh.id]);
+        expect(ascPage2.body.data[0].stock).toBe(90);
+        expect(ascPage2.body.pagination.nextCursor).toBeNull();
+        expect(ascPage2.body.pagination.prevCursor).toEqual(expect.any(String));
+
+        const ascBackToPage1 = await request(app).get(
+            `/api/sales?days=7&sellerId=${sellerA.id}&sortBy=sales_asc&limit=2&cursor=${encodeURIComponent(ascPage2.body.pagination.prevCursor)}`
+        );
+        expect(ascBackToPage1.status).toBe(200);
+        expect(ascBackToPage1.body.data.map((d) => d.productId)).toEqual([pZero.id, pMid.id]);
+        expect(ascBackToPage1.body.pagination.prevCursor).toBeNull();
+
+        // Con sellerId + sortBy=dropScore: orden descendente por dropScore
+        const byDropScore = await request(app).get(
+            `/api/sales?days=7&sellerId=${sellerA.id}&sortBy=dropScore`
+        );
+        expect(byDropScore.status).toBe(200);
+        expect(byDropScore.body.data).toHaveLength(3);
+        const scores = byDropScore.body.data.map((d) => d.dropScore);
+        expect(scores[0]).toBeGreaterThanOrEqual(scores[1]);
+        expect(scores[1]).toBeGreaterThanOrEqual(scores[2]);
+    });
+
+    it('returns 400 ValidationError for invalid days, sortBy, country, sellerId, limit, cursor, date ranges, or financial params', async () => {
         const cases = [
             '/api/sales?days=14',
             '/api/sales?days=abc',
             '/api/sales?sortBy=invalid',
             '/api/sales?country=Brasil',
+            '/api/sales?sellerId=0',
+            '/api/sales?sellerId=-1',
+            '/api/sales?sellerId=abc',
+            '/api/sales?sellerId=%20%20%20',
+            '/api/sales?sellerId=2147483648',
             '/api/sales?limit=0',
             '/api/sales?limit=abc',
             '/api/sales?cursor=not-a-valid-cursor',

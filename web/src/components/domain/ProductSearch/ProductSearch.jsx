@@ -14,18 +14,8 @@ import StatusBadge from '../../ui/StatusBadge/StatusBadge.jsx';
 import ProductCard from '../ProductCard/ProductCard.jsx';
 import SearchBar from '../SearchBar/SearchBar.jsx';
 import { searchProducts } from '../../../services/trendFinder.js';
+import { COUNTRY_OPTIONS } from '../../../utils/catalogConstants.js';
 import styles from './ProductSearch.module.css';
-
-const SUPPORTED_COUNTRIES = [
-    { value: '', label: 'Todos los países' },
-    { value: 'Colombia', label: 'Colombia' },
-    { value: 'Chile', label: 'Chile' },
-    { value: 'México', label: 'México' },
-    { value: 'Panamá', label: 'Panamá' },
-    { value: 'Ecuador', label: 'Ecuador' },
-    { value: 'Perú', label: 'Perú' },
-    { value: 'España', label: 'España' }
-];
 
 const SORT_OPTIONS = [
     { value: 'recent', label: 'Más recientes' },
@@ -283,7 +273,7 @@ const ProductSearch = ({ financialParams = null }) => {
                             icon={<FiFilter aria-hidden="true" />}
                             value={country}
                             onChange={handleCountryChange}
-                            options={SUPPORTED_COUNTRIES}
+                            options={COUNTRY_OPTIONS}
                             className={styles.filterSelect}
                         />
                         <CustomSelect

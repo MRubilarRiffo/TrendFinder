@@ -42,31 +42,12 @@ function AppShell({ title, subtitle, headerActions, children }) {
         }
     };
 
-    const scrollMainToSection = (sectionId) => {
-        if (!sectionId || typeof document === 'undefined') return;
-        const container = mainRef.current;
-        const target = document.getElementById(sectionId);
-        if (!target) return;
-
-        if (container && typeof container.scrollTo === 'function') {
-            const offsetTop =
-                target.getBoundingClientRect().top -
-                container.getBoundingClientRect().top +
-                container.scrollTop -
-                16;
-            container.scrollTo({ top: Math.max(0, offsetTop), behavior: 'smooth' });
-            return;
-        }
-
-        target.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    };
-
     const resolvedTitle = headerMeta?.title ?? title;
     const resolvedSubtitle = headerMeta?.subtitle ?? subtitle;
     const resolvedActions = headerMeta?.headerActions ?? headerActions;
 
     return (
-        <AppShellContext value={{ setHeaderMeta, scrollMainToTop, scrollMainToSection }}>
+        <AppShellContext value={{ setHeaderMeta, scrollMainToTop }}>
             <div className={styles.shell}>
                 <Sidebar id={sidebarId} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
 

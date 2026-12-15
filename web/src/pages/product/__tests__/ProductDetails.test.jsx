@@ -13,6 +13,7 @@ describe('ProductDetails Page (MSW Integration)', () => {
             <MemoryRouter initialEntries={[initialEntry]}>
                 <Routes>
                     <Route path="/product/:id" element={<ProductDetails />} />
+                    <Route path="/products" element={<div>Vista Productos</div>} />
                     <Route path="/" element={<div>Página de Inicio</div>} />
                 </Routes>
             </MemoryRouter>
@@ -34,7 +35,7 @@ describe('ProductDetails Page (MSW Integration)', () => {
         expect(screen.getByText('Dropi ID: prod-101')).toBeInTheDocument();
         expect(screen.getByText('88')).toBeInTheDocument();
         const sellerLink = screen.getByRole('link', { name: /Vendedor: Importadora Glopi/i });
-        expect(sellerLink).toHaveAttribute('href', '/sellers/12');
+        expect(sellerLink).toHaveAttribute('href', '/products?sellerId=12');
         expect(within(sellerLink).getByText('PREMIUM')).toBeInTheDocument();
 
         // Bloques financieros COD y Anticipado
@@ -87,8 +88,8 @@ describe('ProductDetails Page (MSW Integration)', () => {
         expect(providerLink).toHaveAttribute('target', '_blank');
         expect(providerLink).toHaveAttribute('rel', 'noopener noreferrer');
 
-        const backLink = screen.getByRole('link', { name: /Inicio/i });
-        expect(backLink).toHaveAttribute('href', '/');
+        const backLink = screen.getByRole('link', { name: /Volver/i });
+        expect(backLink).toHaveAttribute('href', '/products');
     });
 
     it('preserva los inputs del simulador durante la recarga y actualiza los precios recalculados', async () => {
@@ -133,7 +134,7 @@ describe('ProductDetails Page (MSW Integration)', () => {
             ).toBeInTheDocument();
         });
 
-        const periodSelect = screen.getByLabelText(/Periodo \(Días\)/i);
+        const periodSelect = screen.getByLabelText(/Periodo/i);
         await user.selectOptions(periodSelect, '7');
         expect(periodSelect).toHaveValue('7');
 
@@ -172,10 +173,26 @@ describe('ProductDetails Page (MSW Integration)', () => {
         });
 
         expect(screen.getByText(/No se encontraron datos para este producto/i)).toBeInTheDocument();
-        const returnLink = screen.getByRole('link', { name: /Volver al Inicio/i });
-        expect(returnLink).toHaveAttribute('href', '/');
+        const returnLink = screen.getByRole('link', { name: /Volver/i });
+        expect(returnLink).toHaveAttribute('href', '/products');
 
         consoleSpy.mockRestore();
+    });
+
+    it('utiliza location.state.from para el enlace Volver cuando proviene de /products filtrado', async () => {
+        renderDetails({
+            pathname: '/product/prod-101',
+            state: { from: '/products?sellerId=12&days=15' }
+        });
+
+        await waitFor(() => {
+            expect(
+                screen.getByRole('heading', { level: 1, name: 'Depiladora Láser IPL' })
+            ).toBeInTheDocument();
+        });
+
+        const backLink = screen.getByRole('link', { name: /Volver/i });
+        expect(backLink).toHaveAttribute('href', '/products?sellerId=12&days=15');
     });
 
     it('oculta la tabla de variaciones y el enlace de vendedor cuando no están presentes', async () => {

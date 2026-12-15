@@ -7,12 +7,12 @@ Esta guía describe los estándares de verificación, suites automatizadas y com
 ## 📌 1. Pirámide de Verificación
 
 1. **Formato y Análisis Estático**:
-   - **Prettier** desde la raíz del monorepo (`.prettierrc`) para mantener formato uniforme en `.js`, `.jsx`, `.css`, `.html` y `.json`.
-   - **ESLint** en `web/` (`eslint.config.js` con `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh` y `eslint-config-prettier`), exigiendo **0 errores y 0 advertencias**.
+    - **Prettier** desde la raíz del monorepo (`.prettierrc`) para mantener formato uniforme en `.js`, `.jsx`, `.css`, `.html` y `.json`.
+    - **ESLint** en `web/` (`eslint.config.js` con `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh` y `eslint-config-prettier`), exigiendo **0 errores y 0 advertencias**.
 2. **Pruebas Unitarias y de Integración (Vitest + React Testing Library + MSW v3)**:
-   - Validan primitivas UI (`DataTable`, `CustomButton`, `CustomInput`, `CustomSelect`, `StatusBadge`, `StatCard`, `SkeletonLoader`, `ProductImage`), componentes de dominio (`PeriodFilter`, `SearchBar`, `ProductCard`, `SmartBadges`, `FinancialInputsPanel`, `ProductSearch`, `LineChart`), servicio `trendFinder.js` y flujos completos de páginas (`Home`, `Sellers`, `SellerDetails`, `ProductDetails`) en `jsdom`.
+    - Validan primitivas UI (`DataTable`, `CustomButton`, `CustomInput`, `CustomSelect`, `StatusBadge`, `StatCard`, `SkeletonLoader`, `ProductImage`), componentes de dominio (`PeriodFilter`, `SearchBar`, `ProductCard`, `SmartBadges`, `FinancialInputsPanel`, `ProductSearch`, `LineChart`), servicio `trendFinder.js` y flujos completos de páginas (`Home`, `Products`, `Sellers`, `ProductDetails`) en `jsdom`.
 3. **Pruebas End-to-End Herméticas (Playwright)**:
-   - Validan flujos completos en Chromium headless bajo arquitectura **Page Object Model (POM)** e interceptación determinista de red.
+    - Validan flujos completos en Chromium headless bajo arquitectura **Page Object Model (POM)** e interceptación determinista de red.
 
 ---
 
@@ -53,14 +53,16 @@ npm.cmd run test:coverage
 ```
 
 ### 3.1 Infraestructura MSW (`web/src/test/`)
-- **`handlers.js`**: Define mocks realistas para `/api/config/financial-defaults`, `/api/sales`, `/api/products/latest`, `/api/products/stats/:id` (incluyendo `seller`), `/api/products/search` (paginación por cursor), `/api/sellers`, `/api/sellers/:id` y `/api/sellers/:id/products`.
+
+- **`handlers.js`**: Define mocks realistas para `/api/config/financial-defaults`, `/api/sales` (con soporte `sellerId`, productos con `0` ventas, `stock` y los 8 criterios `sortBy`), `/api/products/latest`, `/api/products/stats/:id` (incluyendo `seller`), `/api/products/search` (paginación por cursor), `/api/sellers` y `/api/sellers/:id`.
 - **`server.js`**: Instancia el servidor MSW para Node.js con `setupServer(...handlers)`.
 - **`setup.js`**:
-  - Importa `@testing-library/jest-dom`.
-  - Configura `axios.defaults.adapter = 'fetch';` para que MSW v3 intercepte limpiamente las peticiones de Axios dentro de `jsdom`.
-  - Conecta `beforeAll(() => server.listen())`, `afterEach(() => server.resetHandlers())` y `afterAll(() => server.close())`.
+    - Importa `@testing-library/jest-dom`.
+    - Configura `axios.defaults.adapter = 'fetch';` para que MSW v3 intercepte limpiamente las peticiones de Axios dentro de `jsdom`.
+    - Conecta `beforeAll(() => server.listen())`, `afterEach(() => server.resetHandlers())` y `afterAll(() => server.close())`.
 
 ### 3.2 Buenas Prácticas en Vitest y RTL
+
 - Consultar el DOM exclusivamente mediante selectores accesibles (`getByRole`, `getByLabelText`, `getByText`, `getByPlaceholderText`), nunca acoplándose a nombres de clases CSS Modules ni estados internos.
 - Validar el comportamiento de `<Activity>` verificando que los valores en `FinancialInputsPanel` persisten al ocultar y volver a mostrar el panel.
 - En pruebas que simulen respuestas HTTP 404/500 intencionales, espiar `console.error` con `vi.spyOn(console, 'error')` para mantener limpia la salida.
@@ -83,14 +85,17 @@ npx playwright test --headed
 ```
 
 ### 4.1 Page Object Model (`web/e2e/pages/`)
-Los selectores accesibles y acciones de usuario viven encapsulados en clases POM:
-- **`HomePage.js`**: Navegación, filtros de periodo (`1`, `7`, `15`, `30` días o rango personalizado), ordenamiento, búsqueda con `ProductSearch`, simulación financiera y paginación por cursor en `DataTable`.
-- **`ProductPage.js`**: Inspección de ficha técnica, enlace al vendedor, DropScore, historial de ventas y recálculo de márgenes COD/Prepago.
-- **`SellersPage.js`**: Navegación a `/sellers`, búsqueda en `SearchBar`, filtros de periodo/país/insignia/orden, paginación por cursor y navegación al detalle del vendedor.
-- **`SellerDetailsPage.js`**: Métricas agregadas del vendedor por periodo, catálogo mínimo de `ProductCard` (`compact`) y paginación por cursor.
 
-Las especificaciones en `web/e2e/specs/` incluyen `catalog-navigation.spec.js`, `financial-simulator.spec.js`, `layout-stability.spec.js`, `search-workflow.spec.js` y `sellers.spec.js`.
+Los selectores accesibles y acciones de usuario viven encapsulados en clases POM:
+
+- **`HomePage.js`**: Navegación desde el Dashboard raíz (`/`) y accesos directos hacia `/products` y `/sellers`.
+- **`ProductsPage.js`**: Filtros de periodo (`1`, `7`, `15`, `30` días o rango personalizado), país, 8 criterios `sortBy` (`profit`, `sales`, `sales_asc`, `dropScore`, `revenue`, `performance`, `trend`, `breakout`), búsqueda con `ProductSearch`, simulación financiera expandible, filtro contextual por vendedor (`?sellerId=`) y paginación por cursor en `DataTable`.
+- **`ProductPage.js`**: Inspección de ficha técnica, `PeriodFilter`, enlace a `/products?sellerId=`, DropScore, historial de ventas, recálculo de márgenes COD/Prepago y retorno contextual (`location.state?.from || '/products'`).
+- **`SellersPage.js`**: Navegación a `/sellers`, búsqueda en `SearchBar`, filtros de periodo/país/insignia/orden, paginación por cursor y navegación a `/products?sellerId=:id&...` preservando el periodo activo.
+
+Las especificaciones en `web/e2e/specs/` incluyen `catalog-navigation.spec.js`, `financial-simulator.spec.js`, `layout-stability.spec.js`, `products.spec.js`, `search-workflow.spec.js` y `sellers.spec.js`.
 
 ### 4.2 Mocking Hermético (`web/e2e/fixtures/mockApi.js`)
+
 - Todas las llamadas `/api/*` se interceptan mediante `page.route()` devolviendo fixtures JSON deterministas, sin requerir PostgreSQL ni servidor Express levantado.
 - **Cero esperas fijas**: Está prohibido `page.waitForTimeout()`; utilizar siempre las aserciones y auto-waits nativos de Playwright (`await expect(locator).toBeVisible()`).

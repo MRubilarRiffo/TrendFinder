@@ -1,6 +1,55 @@
 import { describe, it, expect } from 'vitest';
-import { validateDecodedCursor } from '../../src/domain/useCases/shared/validators.js';
+import {
+    MAX_PG_INT,
+    validateDecodedCursor,
+    validatePositiveInteger
+} from '../../src/domain/useCases/shared/validators.js';
 import { ValidationError } from '../../src/domain/errors/ValidationError.js';
+
+describe('validators.validatePositiveInteger (Unit)', () => {
+    it('accepts positive integers within PostgreSQL int4 bounds (1..2147483647)', () => {
+        expect(MAX_PG_INT).toBe(2147483647);
+        expect(validatePositiveInteger(1, 'sellerId')).toBe(1);
+        expect(validatePositiveInteger('42', 'sellerId')).toBe(42);
+        expect(validatePositiveInteger(MAX_PG_INT, 'sellerId')).toBe(2147483647);
+        expect(validatePositiveInteger('2147483647', 'sellerId')).toBe(2147483647);
+    });
+
+    it('rejects whitespace, decimals, scientific notation, non-positive values, and values above int4 max', () => {
+        const invalidValues = [
+            null,
+            undefined,
+            '',
+            '   ',
+            ' 5',
+            '5 ',
+            '1.0',
+            '1.5',
+            1.5,
+            '1e2',
+            '1E3',
+            '+5',
+            '-1',
+            0,
+            '0',
+            true,
+            false,
+            {},
+            [],
+            NaN,
+            Infinity,
+            MAX_PG_INT + 1,
+            '2147483648'
+        ];
+
+        for (const value of invalidValues) {
+            expect(
+                () => validatePositiveInteger(value, 'sellerId'),
+                `Expected ${String(value)} to fail`
+            ).toThrow(ValidationError);
+        }
+    });
+});
 
 describe('validators.validateDecodedCursor (Unit)', () => {
     it('returns null for null or undefined cursor', () => {

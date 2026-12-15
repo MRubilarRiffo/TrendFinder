@@ -6,11 +6,11 @@ import AppShell from '../AppShell.jsx';
 import { useAppShellHeader } from '../AppShellContext.js';
 
 describe('AppShell', () => {
-    it('renders Sidebar brand, navigation links, Header live badge, title, subtitle, and main content', () => {
+    it('renders Sidebar brand, 3 real navigation links, Header live badge, title, subtitle, and main content', () => {
         render(
             <MemoryRouter initialEntries={['/']}>
                 <AppShell
-                    title="Panel de Tendencias"
+                    title="Dashboard"
                     subtitle="Monitoreo en tiempo real del catálogo Dropi"
                     headerActions={<button type="button">Actualizar</button>}
                 >
@@ -24,21 +24,17 @@ describe('AppShell', () => {
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         expect(nav).toBeInTheDocument();
 
-        const dashboardLink = screen.getByRole('link', { name: /Dashboard/i });
-        const searchLink = screen.getByRole('link', { name: /Buscar Productos/i });
-        const latestLink = screen.getByRole('link', { name: /Últimos Productos/i });
-        const trendingLink = screen.getByRole('link', { name: /Tendencias/i });
-        const sellersLink = screen.getByRole('link', { name: /Vendedores/i });
+        const dashboardLink = screen.getByRole('link', { name: /^Dashboard$/i });
+        const productsLink = screen.getByRole('link', { name: /^Productos$/i });
+        const sellersLink = screen.getByRole('link', { name: /^Vendedores$/i });
 
         expect(dashboardLink).toHaveAttribute('href', '/');
         expect(dashboardLink).toHaveAttribute('aria-current', 'page');
-        expect(searchLink).toHaveAttribute('href', '/#search');
-        expect(latestLink).toHaveAttribute('href', '/#latest');
-        expect(trendingLink).toHaveAttribute('href', '/#trending');
+        expect(productsLink).toHaveAttribute('href', '/products');
+        expect(productsLink).not.toHaveAttribute('aria-current', 'page');
         expect(sellersLink).toHaveAttribute('href', '/sellers');
         expect(sellersLink).not.toHaveAttribute('aria-current', 'page');
 
-        expect(screen.getByText('Panel de Tendencias')).toBeInTheDocument();
         expect(screen.getByText('Monitoreo en tiempo real del catálogo Dropi')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Actualizar' })).toBeInTheDocument();
 
@@ -50,19 +46,19 @@ describe('AppShell', () => {
         expect(main).toHaveTextContent('Contenido principal');
     });
 
-    it('highlights the active anchor navigation link based on URL hash', () => {
+    it('highlights Productos when active on /products', () => {
         render(
-            <MemoryRouter initialEntries={['/#trending']}>
-                <AppShell title="Dashboard">
+            <MemoryRouter initialEntries={['/products?sellerId=12']}>
+                <AppShell title="Productos">
                     <div>Contenido</div>
                 </AppShell>
             </MemoryRouter>
         );
 
-        const trendingLink = screen.getByRole('link', { name: /Tendencias/i });
-        const dashboardLink = screen.getByRole('link', { name: /Dashboard/i });
+        const productsLink = screen.getByRole('link', { name: /^Productos$/i });
+        const dashboardLink = screen.getByRole('link', { name: /^Dashboard$/i });
 
-        expect(trendingLink).toHaveAttribute('aria-current', 'page');
+        expect(productsLink).toHaveAttribute('aria-current', 'page');
         expect(dashboardLink).not.toHaveAttribute('aria-current', 'page');
     });
 
@@ -103,13 +99,13 @@ describe('AppShell', () => {
         const user = userEvent.setup();
 
         function DummyHome() {
-            useAppShellHeader({ title: 'Panel de Tendencias', subtitle: 'Vista principal' });
-            return (
-                <div>
-                    <section id="search">Sección búsqueda</section>
-                    <Link to="/product/101">Ir al producto</Link>
-                </div>
-            );
+            useAppShellHeader({ title: 'Dashboard', subtitle: 'Vista principal' });
+            return <Link to="/product/101">Ir al producto</Link>;
+        }
+
+        function DummyProducts() {
+            useAppShellHeader({ title: 'Productos', subtitle: 'Catálogo' });
+            return <div>Vista Productos</div>;
         }
 
         function DummyProduct() {
@@ -122,6 +118,7 @@ describe('AppShell', () => {
                 <Routes>
                     <Route element={<AppShell />}>
                         <Route path="/" element={<DummyHome />} />
+                        <Route path="/products" element={<DummyProducts />} />
                         <Route path="/product/:id" element={<DummyProduct />} />
                     </Route>
                 </Routes>
@@ -133,16 +130,18 @@ describe('AppShell', () => {
         const mainElement = screen.getByRole('main');
         mainElement.scrollTo = vi.fn();
 
-        await user.click(screen.getByRole('link', { name: /Buscar Productos/i }));
+        await user.click(screen.getByRole('link', { name: /^Productos$/i }));
+        expect(screen.getByText('Vista Productos')).toBeInTheDocument();
         expect(mainElement.scrollTo).toHaveBeenCalled();
 
+        await user.click(screen.getByRole('link', { name: /^Dashboard$/i }));
         await user.click(screen.getByRole('link', { name: 'Ir al producto' }));
         expect(screen.getByText('Detalle Producto')).toBeInTheDocument();
         expect(screen.getByRole('complementary')).toBe(initialAside);
         expect(screen.getByRole('banner')).toBe(initialHeader);
     });
 
-    it('marca Vendedores como ruta activa en /sellers y /sellers/:id y navega desde / hacia /sellers sin interceptar', async () => {
+    it('marca Vendedores como ruta activa en /sellers y navega desde / hacia /sellers', async () => {
         const user = userEvent.setup();
 
         render(
@@ -151,30 +150,19 @@ describe('AppShell', () => {
                     <Route element={<AppShell />}>
                         <Route path="/" element={<div>Vista Dashboard</div>} />
                         <Route path="/sellers" element={<div>Vista Vendedores</div>} />
-                        <Route path="/sellers/:id" element={<div>Detalle Vendedor</div>} />
                     </Route>
                 </Routes>
             </MemoryRouter>
         );
 
-        const sellersLink = screen.getByRole('link', { name: /Vendedores/i });
+        const sellersLink = screen.getByRole('link', { name: /^Vendedores$/i });
         await user.click(sellersLink);
 
         expect(screen.getByText('Vista Vendedores')).toBeInTheDocument();
         expect(sellersLink).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByRole('link', { name: /Dashboard/i })).not.toHaveAttribute('aria-current', 'page');
-
-        render(
-            <MemoryRouter initialEntries={['/sellers/12']}>
-                <Routes>
-                    <Route element={<AppShell />}>
-                        <Route path="/sellers/:id" element={<div>Detalle Vendedor</div>} />
-                    </Route>
-                </Routes>
-            </MemoryRouter>
+        expect(screen.getByRole('link', { name: /^Dashboard$/i })).not.toHaveAttribute(
+            'aria-current',
+            'page'
         );
-
-        const activeSellersLinks = screen.getAllByRole('link', { name: /Vendedores/i });
-        expect(activeSellersLinks[1]).toHaveAttribute('aria-current', 'page');
     });
 });

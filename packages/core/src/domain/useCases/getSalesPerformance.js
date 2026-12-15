@@ -4,42 +4,60 @@ import { calculateBreakoutMetrics, calculateTrendGrowth } from '../math/salesCal
 import { VALID_SALES_PERIODS, resolveSalesWindow } from './shared/dateWindow.js';
 import { buildSalesPerformanceRow } from './shared/productMapper.js';
 import { buildUtcDateKeys } from './shared/utcDate.js';
-import { assertDependencyMethod, clampLimit, validateDecodedCursor } from './shared/validators.js';
+import {
+    assertDependencyMethod,
+    clampLimit,
+    validateDecodedCursor,
+    validatePositiveInteger
+} from './shared/validators.js';
 
 export { VALID_SALES_PERIODS };
 
-export const SALES_SORT_OPTIONS = {
-    profit: 'totalProfit',
-    sales: 'totalQuantitySold',
-    revenue: 'totalRevenue',
-    performance: 'performanceRate',
-    trend: 'trendGrowth',
-    breakout: 'breakoutScore'
+export const SALES_SORT_CONFIG = {
+    profit: { column: 'totalProfit', dir: 'desc' },
+    sales: { column: 'totalQuantitySold', dir: 'desc' },
+    sales_asc: { column: 'totalQuantitySold', dir: 'asc' },
+    revenue: { column: 'totalRevenue', dir: 'desc' },
+    performance: { column: 'performanceRate', dir: 'desc' },
+    trend: { column: 'trendGrowth', dir: 'desc' },
+    breakout: { column: 'breakoutScore', dir: 'desc' },
+    dropScore: { column: 'dropScore', dir: 'desc' }
 };
 
-const paginatePerformanceRows = (rows, { orderColumn, limit, cursorData }) => {
+export const SALES_SORT_OPTIONS = Object.fromEntries(
+    Object.entries(SALES_SORT_CONFIG).map(([key, config]) => [key, config.column])
+);
+
+const paginatePerformanceRows = (rows, { orderColumn, orderDir = 'desc', limit, cursorData }) => {
     const isPrev = cursorData?.dir === 'prev';
+    const isAsc = orderDir === 'asc';
 
     let filtered = rows;
     if (cursorData) {
         const { value, id } = cursorData;
         filtered = rows.filter((row) => {
             const metricVal = Number(row.metrics[orderColumn]) || 0;
-            if (isPrev) {
-                return metricVal > value || (metricVal === value && row.id < id);
+            if (isAsc) {
+                return isPrev
+                    ? metricVal < value || (metricVal === value && row.id < id)
+                    : metricVal > value || (metricVal === value && row.id > id);
             }
-            return metricVal < value || (metricVal === value && row.id > id);
+            return isPrev
+                ? metricVal > value || (metricVal === value && row.id < id)
+                : metricVal < value || (metricVal === value && row.id > id);
         });
     }
 
-    filtered.sort((a, b) => {
-        const diff = (Number(b.metrics[orderColumn]) || 0) - (Number(a.metrics[orderColumn]) || 0);
+    const sorted = [...filtered].sort((a, b) => {
+        const valA = Number(a.metrics[orderColumn]) || 0;
+        const valB = Number(b.metrics[orderColumn]) || 0;
+        const diff = isAsc ? valA - valB : valB - valA;
         if (diff !== 0) return isPrev ? -diff : diff;
         return isPrev ? b.id - a.id : a.id - b.id;
     });
 
-    const hasMore = filtered.length > limit;
-    const paged = hasMore ? filtered.slice(0, limit) : filtered;
+    const hasMore = sorted.length > limit;
+    const paged = hasMore ? sorted.slice(0, limit) : sorted;
     if (isPrev) paged.reverse();
 
     return { rows: paged, hasMore, isPrev };
@@ -72,6 +90,7 @@ export const getSalesPerformance = async (
         startDate = undefined,
         endDate = undefined,
         country = null,
+        sellerId = null,
         sortBy = 'profit',
         limit = 10,
         cursor = null,
@@ -80,12 +99,16 @@ export const getSalesPerformance = async (
     } = {},
     { salesRepository } = {}
 ) => {
-    const orderColumn = SALES_SORT_OPTIONS[sortBy];
-    if (!orderColumn) {
+    const sortConfig = SALES_SORT_CONFIG[sortBy];
+    if (!sortConfig) {
         throw new ValidationError(
             `Invalid sortBy criterion. Allowed values: ${Object.keys(SALES_SORT_OPTIONS).join(', ')}`
         );
     }
+    const { column: orderColumn, dir: orderDir } = sortConfig;
+
+    const validSellerId =
+        sellerId !== null && sellerId !== undefined ? validatePositiveInteger(sellerId, 'sellerId') : null;
 
     const limitInt = clampLimit(limit, 10, 50);
     const cursorData = validateDecodedCursor(cursor);
@@ -100,7 +123,8 @@ export const getSalesPerformance = async (
         startDate: window.start,
         endDate: window.end,
         midDate: window.midDate,
-        country
+        country,
+        sellerId: validSellerId
     });
 
     const halfPeriod = Math.floor(window.periodDays / 2);
@@ -111,7 +135,7 @@ export const getSalesPerformance = async (
         if (!product) continue;
 
         const totalQuantitySold = parseInt(entry.totalQuantitySold, 10) || 0;
-        if (totalQuantitySold <= 0) continue;
+        if (!validSellerId && totalQuantitySold <= 0) continue;
 
         const recentSales = parseInt(entry.recentSales, 10) || 0;
         const oldSales = parseInt(entry.oldSales, 10) || 0;
@@ -140,6 +164,7 @@ export const getSalesPerformance = async (
         isPrev
     } = paginatePerformanceRows(candidateRows, {
         orderColumn,
+        orderDir,
         limit: limitInt,
         cursorData
     });

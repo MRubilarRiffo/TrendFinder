@@ -11,10 +11,9 @@ import { createSellersController } from '../controllers/sellersController.js';
  */
 export const createSellersRouter = ({ repositories, limiter }) => {
     const router = Router();
-    const { getSellers, getSellerById, getSellerProducts } = createSellersController(repositories);
+    const { getSellers, getSellerById } = createSellersController(repositories);
 
     router.get('/', limiter, getSellers);
-    router.get('/:id/products', limiter, getSellerProducts);
     router.get('/:id', limiter, getSellerById);
 
     return router;

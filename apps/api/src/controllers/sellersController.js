@@ -4,10 +4,6 @@ import {
 } from '@trendfinder/core/domain/useCases/getSellers.js';
 import { getSellerDetails } from '@trendfinder/core/domain/useCases/getSellerDetails.js';
 import {
-    getSellerProducts as getSellerProductsUseCase,
-    SELLER_PRODUCT_SORT_KEYS
-} from '@trendfinder/core/domain/useCases/getSellerProducts.js';
-import {
     parsePeriodQuery,
     validateCountry,
     validateLimit,
@@ -17,17 +13,13 @@ import {
     validateSortKey
 } from '../validators/queryValidators.js';
 import { decodeCursor, buildPaginationCursors } from '../pagination/cursorPagination.js';
-import {
-    formatSellersResponse,
-    formatSellerDetailsResponse,
-    formatSellerProductsResponse
-} from '../presenters/sellerPresenter.js';
+import { formatSellersResponse, formatSellerDetailsResponse } from '../presenters/sellerPresenter.js';
 
 /**
  * Crea el controlador HTTP para los endpoints de /api/sellers.
  *
  * @param {{ sellerRepository: object }} dependencies - Repositorio de vendedores inyectado del núcleo.
- * @returns {{ getSellers: Function, getSellerById: Function, getSellerProducts: Function }} Controladores Express de vendedores.
+ * @returns {{ getSellers: Function, getSellerById: Function }} Controladores Express de vendedores.
  */
 export const createSellersController = ({ sellerRepository }) => {
     const getSellers = async (req, res, next) => {
@@ -95,42 +87,8 @@ export const createSellersController = ({ sellerRepository }) => {
         }
     };
 
-    const getSellerProducts = async (req, res, next) => {
-        try {
-            const sellerId = validatePositiveInt(req.params.id, 'id');
-            const { sortBy = 'recent', cursor, limit = 10 } = req.query;
-
-            const validSortBy = validateSortKey(sortBy, SELLER_PRODUCT_SORT_KEYS, 'recent');
-            const limitInt = validateLimit(limit, { fallback: 10, max: 50 });
-            const cursorData = decodeCursor(cursor);
-
-            const result = await getSellerProductsUseCase(
-                {
-                    sellerId,
-                    sortBy: validSortBy,
-                    cursor: cursorData,
-                    limit: limitInt
-                },
-                { sellerRepository }
-            );
-
-            const pagination = buildPaginationCursors({
-                results: result.products,
-                orderColumn: result.orderColumn,
-                hasMore: result.hasMore,
-                isPrev: result.isPrev,
-                currentCursor: cursor || null
-            });
-
-            return res.status(200).json(formatSellerProductsResponse(result, pagination, limitInt));
-        } catch (error) {
-            return next(error);
-        }
-    };
-
     return {
         getSellers,
-        getSellerById,
-        getSellerProducts
+        getSellerById
     };
 };

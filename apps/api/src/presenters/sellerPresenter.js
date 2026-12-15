@@ -1,5 +1,3 @@
-import { formatMinimalProductItem } from './productPresenter.js';
-
 const formatSellerItem = (seller) => ({
     id: seller.id,
     dropiId: seller.dropiId,
@@ -11,11 +9,6 @@ const formatSellerItem = (seller) => ({
     productCount: seller.productCount,
     totalStock: seller.totalStock,
     totalUnitsSold: seller.totalUnitsSold
-});
-
-const formatSellerProductItem = (product) => ({
-    ...formatMinimalProductItem(product),
-    categories: Array.isArray(product.categories) ? product.categories : []
 });
 
 /**
@@ -71,27 +64,3 @@ export const formatSellerDetailsResponse = (detailsResult) => {
 
     return response;
 };
-
-/**
- * Formatea los productos mínimos de un vendedor paginados por cursor para GET /api/sellers/:id/products.
- *
- * @param {object} productsResult - Resultado devuelto por getSellerProducts.
- * @param {{ nextCursor: string|null, prevCursor: string|null }} [pagination] - Cursores Base64 HTTP.
- * @param {number} [limit=10] - Límite aplicado en la consulta.
- * @returns {object} Carga útil JSON para GET /api/sellers/:id/products.
- */
-export const formatSellerProductsResponse = (
-    productsResult,
-    pagination = { nextCursor: null, prevCursor: null },
-    limit = 10
-) => ({
-    success: true,
-    sellerId: productsResult.sellerId,
-    pagination: {
-        nextCursor: pagination.nextCursor ?? null,
-        prevCursor: pagination.prevCursor ?? null,
-        hasMore: Boolean(productsResult.hasMore),
-        limit
-    },
-    data: (productsResult.products || []).map(formatSellerProductItem)
-});

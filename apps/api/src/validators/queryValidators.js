@@ -43,14 +43,17 @@ export const validateCountry = (country) => {
     return normalized;
 };
 
+export const MAX_PG_INT = 2147483647;
+
 /**
- * Parsea y valida un entero positivo estricto (> 0), rechazando decimales, signos o caracteres extra.
+ * Parsea y valida un entero positivo estricto (> 0 y <= max), rechazando decimales, signos o caracteres extra.
  *
  * @param {string|number} value - Valor recibido por HTTP.
  * @param {string} [fieldName='id'] - Nombre del parámetro para mensajes de error.
+ * @param {{ max?: number }} [options] - Cota máxima permitida (por defecto int4 de PostgreSQL).
  * @returns {number} Entero positivo validado.
  */
-export const validatePositiveInt = (value, fieldName = 'id') => {
+export const validatePositiveInt = (value, fieldName = 'id', { max = MAX_PG_INT } = {}) => {
     if (value === null || value === undefined) {
         throw new ValidationError(`El parámetro "${fieldName}" debe ser un número entero positivo.`);
     }
@@ -62,7 +65,25 @@ export const validatePositiveInt = (value, fieldName = 'id') => {
     if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) {
         throw new ValidationError(`El parámetro "${fieldName}" debe ser un número entero positivo.`);
     }
+    if (parsedNumber > max) {
+        throw new ValidationError(`El parámetro "${fieldName}" no puede exceder ${max}.`);
+    }
     return parsedNumber;
+};
+
+/**
+ * Parsea y valida un entero positivo opcional, devolviendo null únicamente cuando se omite (undefined, null o '').
+ *
+ * @param {string|number|null|undefined} value - Valor recibido por HTTP.
+ * @param {string} [fieldName='id'] - Nombre del parámetro para mensajes de error.
+ * @param {{ max?: number }} [options] - Cota máxima permitida (por defecto int4 de PostgreSQL).
+ * @returns {number|null} Entero positivo validado o null si fue omitido.
+ */
+export const validateOptionalPositiveInt = (value, fieldName = 'id', { max = MAX_PG_INT } = {}) => {
+    if (value === undefined || value === null || value === '') {
+        return null;
+    }
+    return validatePositiveInt(value, fieldName, { max });
 };
 
 /**

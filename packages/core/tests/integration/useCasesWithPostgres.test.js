@@ -5,8 +5,8 @@ import { getLatestProducts } from '../../src/domain/useCases/getLatestProducts.j
 import { searchProducts } from '../../src/domain/useCases/searchProducts.js';
 import { getSellers } from '../../src/domain/useCases/getSellers.js';
 import { getSellerDetails } from '../../src/domain/useCases/getSellerDetails.js';
-import { getSellerProducts } from '../../src/domain/useCases/getSellerProducts.js';
 import { syncInventoryBatch } from '../../src/domain/useCases/syncInventoryBatch.js';
+import { ValidationError } from '../../src/domain/errors/ValidationError.js';
 import { createRepositories } from '../../src/infra/repositories/createRepositories.js';
 import { setupPostgresTestDb, resetPostgresTestDb } from '../helpers/pgTestDb.js';
 
@@ -158,13 +158,15 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
         const sellerDetails = await getSellerDetails({ sellerId, days: 7, now }, repos);
         expect(sellerDetails.seller.storeName).toBe('glopi.cl');
 
-        const sellerProducts = await getSellerProducts({ sellerId, sortBy: 'recent' }, repos);
-        expect(sellerProducts.products).toHaveLength(1);
-        expect(sellerProducts.products[0].name).toBe('Auriculares Pro');
-        expect(sellerProducts.products[0].financialBreakdown).toBeUndefined();
+        // Seller with 0-sale product is included via getSalesPerformance({ sellerId })
+        const sellerPerf = await getSalesPerformance({ sellerId, days: 7, sortBy: 'sales_asc', now }, repos);
+        expect(sellerPerf.rows).toHaveLength(1);
+        expect(sellerPerf.rows[0].product.name).toBe('Auriculares Pro');
+        expect(sellerPerf.rows[0].metrics.totalQuantitySold).toBe(0);
+        expect(sellerPerf.rows[0].product.stock).toBe(25);
 
         const auricularPerf = await getProductPerformance(
-            { productId: sellerProducts.products[0].id, now },
+            { productId: sellerPerf.rows[0].product.id, now },
             repos
         );
         expect(auricularPerf.product.seller).toEqual({
@@ -175,5 +177,161 @@ describe('Domain UseCases + PostgreSQL 19 (Integration)', () => {
             badge: 'PREMIUM',
             planName: 'SUPPLIER PREMIUM'
         });
+    });
+
+    it('supports getSalesPerformance with sellerId (0-sale + active products, sales/sales_asc/dropScore, cursors, country) and rejects invalid SellerRepository.findSellers sortBy', async () => {
+        const now = new Date('2026-06-10T12:00:00Z');
+        const seller = await db.Seller.create({
+            dropiId: 8801,
+            country: 'Chile',
+            name: 'Vendedor Mix',
+            storeName: 'mix.cl',
+            badge: 'VERIFICADO',
+            planName: 'PRO'
+        });
+        const otherSeller = await db.Seller.create({
+            dropiId: 8802,
+            country: 'Colombia',
+            name: 'Otro Vendedor',
+            storeName: 'otro.co'
+        });
+
+        const pZero = await db.Product.create({
+            dropiId: 9001,
+            name: 'Producto Sin Ventas',
+            country: 'Chile',
+            sale_price: 5000,
+            image: ' https://cdn.cl/zero1.jpg , https://cdn.cl/zero2.jpg ',
+            url: 'https://dropi.cl/9001',
+            SellerId: seller.id
+        });
+        const pMid = await db.Product.create({
+            dropiId: 9002,
+            name: 'Producto Medio',
+            country: 'Chile',
+            sale_price: 12000,
+            image: 'https://cdn.cl/mid.jpg',
+            url: 'https://dropi.cl/9002',
+            SellerId: seller.id
+        });
+        const pTop = await db.Product.create({
+            dropiId: 9003,
+            name: 'Producto Top',
+            country: 'Chile',
+            sale_price: 6000,
+            image: 'https://cdn.cl/top.jpg',
+            url: 'https://dropi.cl/9003',
+            SellerId: seller.id
+        });
+        const pOther = await db.Product.create({
+            dropiId: 9004,
+            name: 'Producto Otro',
+            country: 'Colombia',
+            sale_price: 8000,
+            url: 'https://dropi.co/9004',
+            SellerId: otherSeller.id
+        });
+
+        await db.Stock.bulkCreate([
+            { ProductId: pZero.id, quantity: 40 },
+            { ProductId: pMid.id, quantity: 20 },
+            { ProductId: pTop.id, quantity: 90 },
+            { ProductId: pOther.id, quantity: 10 }
+        ]);
+        await db.ProductSale.bulkCreate([
+            { ProductId: pMid.id, quantitySold: 4, saleDate: new Date('2026-06-08T10:00:00Z') },
+            { ProductId: pTop.id, quantitySold: 15, saleDate: new Date('2026-06-09T10:00:00Z') },
+            { ProductId: pOther.id, quantitySold: 50, saleDate: new Date('2026-06-09T10:00:00Z') }
+        ]);
+
+        // Global (without sellerId) excludes 0-sale products
+        const globalSales = await getSalesPerformance(
+            { days: 7, country: 'Chile', sortBy: 'sales', now },
+            repos
+        );
+        expect(globalSales.rows.map((r) => r.product.id)).toEqual([pTop.id, pMid.id]);
+
+        // With sellerId + sales (DESC): top -> mid -> zero
+        const sellerDesc = await getSalesPerformance(
+            { days: 7, sellerId: seller.id, sortBy: 'sales', limit: 10, now },
+            repos
+        );
+        expect(sellerDesc.rows.map((r) => r.product.id)).toEqual([pTop.id, pMid.id, pZero.id]);
+        expect(sellerDesc.rows[2].metrics.totalQuantitySold).toBe(0);
+        expect(sellerDesc.rows[2].product.image).toBe('https://cdn.cl/zero1.jpg');
+        expect(sellerDesc.rows[2].product.stock).toBe(40);
+
+        // With sellerId + sales_asc (ASC) + cursor next/prev
+        const ascPage1 = await getSalesPerformance(
+            { days: 7, sellerId: seller.id, sortBy: 'sales_asc', limit: 2, now },
+            repos
+        );
+        expect(ascPage1.hasMore).toBe(true);
+        expect(ascPage1.rows.map((r) => r.product.id)).toEqual([pZero.id, pMid.id]);
+
+        const ascPage2 = await getSalesPerformance(
+            {
+                days: 7,
+                sellerId: seller.id,
+                sortBy: 'sales_asc',
+                limit: 2,
+                cursor: {
+                    value: ascPage1.rows[1].metrics.totalQuantitySold,
+                    id: ascPage1.rows[1].id,
+                    dir: 'next'
+                },
+                now
+            },
+            repos
+        );
+        expect(ascPage2.hasMore).toBe(false);
+        expect(ascPage2.rows.map((r) => r.product.id)).toEqual([pTop.id]);
+
+        const ascBack = await getSalesPerformance(
+            {
+                days: 7,
+                sellerId: seller.id,
+                sortBy: 'sales_asc',
+                limit: 2,
+                cursor: {
+                    value: ascPage2.rows[0].metrics.totalQuantitySold,
+                    id: ascPage2.rows[0].id,
+                    dir: 'prev'
+                },
+                now
+            },
+            repos
+        );
+        expect(ascBack.isPrev).toBe(true);
+        expect(ascBack.rows.map((r) => r.product.id)).toEqual([pZero.id, pMid.id]);
+
+        // With sellerId + dropScore
+        const byDropScore = await getSalesPerformance(
+            { days: 7, sellerId: seller.id, sortBy: 'dropScore', limit: 10, now },
+            repos
+        );
+        expect(byDropScore.rows).toHaveLength(3);
+        expect(byDropScore.rows[0].metrics.dropScore).toBeGreaterThanOrEqual(
+            byDropScore.rows[1].metrics.dropScore
+        );
+        expect(byDropScore.rows[1].metrics.dropScore).toBeGreaterThanOrEqual(
+            byDropScore.rows[2].metrics.dropScore
+        );
+
+        // Combined sellerId + country filter
+        const wrongCountry = await getSalesPerformance(
+            { days: 7, sellerId: seller.id, country: 'Colombia', now },
+            repos
+        );
+        expect(wrongCountry.rows).toEqual([]);
+
+        // SellerRepository.findSellers rejects invalid sortBy with ValidationError
+        await expect(
+            repos.sellerRepository.findSellers({
+                startDate: new Date('2026-06-04T00:00:00Z'),
+                endDate: now,
+                sortBy: 'not_a_valid_sort'
+            })
+        ).rejects.toBeInstanceOf(ValidationError);
     });
 });

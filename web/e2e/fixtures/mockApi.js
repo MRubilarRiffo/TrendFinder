@@ -15,6 +15,8 @@ const formatMockCurrency = (amount) => {
     return `$ ${rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
 };
 
+const parseCurrencyAmount = (formatted) => Number(String(formatted || '0').replace(/[^0-9-]/g, '')) || 0;
+
 const computeDynamicPricing = (costPrice, searchParams, baseline) => {
     const params = { ...E2E_FINANCIAL_DEFAULTS };
     let hasCustomOverride = false;
@@ -64,6 +66,93 @@ const computeDynamicPricing = (costPrice, searchParams, baseline) => {
  * @param {import('@playwright/test').Page} page - Instancia de página de Playwright.
  */
 export async function setupMockApi(page) {
+    const salesCatalog = [
+        {
+            productId: 'e2e-prod-1',
+            sellerId: 12,
+            costPrice: 45000,
+            name: 'Depiladora Láser E2E',
+            country: 'Colombia',
+            image: 'https://via.placeholder.com/200',
+            url: 'https://dropi.co/products/e2e-1',
+            price: '$ 45.000',
+            stock: 120,
+            suggestedPriceCod: '$ 89.900',
+            unitProfitCod: '$ 24.500',
+            suggestedPricePrepaid: '$ 79.900',
+            unitProfitPrepaid: '$ 21.000',
+            isDeclining: false,
+            isHighTicket: false,
+            hasLowStock: false,
+            isBreakout: false,
+            totalQuantitySold: 150,
+            totalRevenue: '$ 13.485.000',
+            totalProfit: '$ 3.675.000',
+            performanceRate: 85.0,
+            trendGrowth: 45.5,
+            breakoutScore: 0,
+            calculatedAt: '2026-03-07T12:00:00.000Z',
+            dailySales: [10, 15, 20, 25, 30],
+            dropScore: 92
+        },
+        {
+            productId: 'e2e-prod-2',
+            sellerId: 12,
+            costPrice: 18990,
+            name: 'Reloj Deportivo E2E',
+            country: 'Chile',
+            image: 'https://via.placeholder.com/200',
+            url: 'https://dropi.co/products/e2e-2',
+            price: '$ 18.990',
+            stock: 42,
+            suggestedPriceCod: '$ 42.990',
+            unitProfitCod: '$ 11.000',
+            suggestedPricePrepaid: '$ 37.990',
+            unitProfitPrepaid: '$ 9.500',
+            isDeclining: false,
+            isHighTicket: false,
+            hasLowStock: false,
+            isBreakout: true,
+            totalQuantitySold: 40,
+            totalRevenue: '$ 1.719.600',
+            totalProfit: '$ 440.000',
+            performanceRate: 68.0,
+            trendGrowth: 120.0,
+            breakoutScore: 24.5,
+            calculatedAt: '2026-03-07T12:00:00.000Z',
+            dailySales: [0, 5, 10, 12, 13],
+            dropScore: 76
+        },
+        {
+            productId: 'e2e-prod-3',
+            sellerId: 12,
+            costPrice: 9500,
+            name: 'Lámpara Solar Sin Ventas E2E',
+            country: 'Chile',
+            image: 'https://via.placeholder.com/200',
+            url: 'https://dropi.co/products/e2e-3',
+            price: '$ 9.500',
+            stock: 75,
+            suggestedPriceCod: '$ 24.990',
+            unitProfitCod: '$ 8.000',
+            suggestedPricePrepaid: '$ 21.990',
+            unitProfitPrepaid: '$ 7.200',
+            isDeclining: false,
+            isHighTicket: false,
+            hasLowStock: false,
+            isBreakout: false,
+            totalQuantitySold: 0,
+            totalRevenue: '$ 0',
+            totalProfit: '$ 0',
+            performanceRate: 0,
+            trendGrowth: 0,
+            breakoutScore: 0,
+            calculatedAt: '2026-03-07T12:00:00.000Z',
+            dailySales: [0, 0, 0, 0, 0],
+            dropScore: 20
+        }
+    ];
+
     await page.route('**/api/config/financial-defaults*', async (route) => {
         await route.fulfill({
             status: 200,
@@ -80,11 +169,41 @@ export async function setupMockApi(page) {
         const startDate = url.searchParams.get('startDate');
         const endDate = url.searchParams.get('endDate');
         const daysParam = url.searchParams.get('days');
-        const pricing = computeDynamicPricing(45000, url.searchParams, {
-            suggestedPriceCod: '$ 89.900',
-            unitProfitCod: '$ 24.500',
-            suggestedPricePrepaid: '$ 79.900',
-            unitProfitPrepaid: '$ 21.000'
+        const country = url.searchParams.get('country');
+        const sellerId = url.searchParams.get('sellerId');
+        const sortBy = url.searchParams.get('sortBy') || 'profit';
+
+        let filtered = salesCatalog.filter((item) => {
+            if (sellerId) {
+                if (String(item.sellerId) !== String(sellerId)) return false;
+            } else if (item.totalQuantitySold <= 0) {
+                return false;
+            }
+            if (country && item.country !== country) return false;
+            return true;
+        });
+
+        const sortComparators = {
+            profit: (a, b) => parseCurrencyAmount(b.totalProfit) - parseCurrencyAmount(a.totalProfit),
+            sales: (a, b) => b.totalQuantitySold - a.totalQuantitySold,
+            sales_asc: (a, b) => a.totalQuantitySold - b.totalQuantitySold,
+            dropScore: (a, b) => b.dropScore - a.dropScore,
+            revenue: (a, b) => parseCurrencyAmount(b.totalRevenue) - parseCurrencyAmount(a.totalRevenue),
+            performance: (a, b) => b.performanceRate - a.performanceRate,
+            trend: (a, b) => b.trendGrowth - a.trendGrowth,
+            breakout: (a, b) => b.breakoutScore - a.breakoutScore
+        };
+
+        const comparator = sortComparators[sortBy] || sortComparators.profit;
+        filtered = [...filtered].sort(comparator).map((item) => {
+            const { costPrice, ...publicFields } = item;
+            const pricing = computeDynamicPricing(costPrice, url.searchParams, {
+                suggestedPriceCod: item.suggestedPriceCod,
+                unitProfitCod: item.unitProfitCod,
+                suggestedPricePrepaid: item.suggestedPricePrepaid,
+                unitProfitPrepaid: item.unitProfitPrepaid
+            });
+            return { ...publicFields, ...pricing };
         });
 
         await route.fulfill({
@@ -94,30 +213,7 @@ export async function setupMockApi(page) {
                 success: true,
                 source: 'product_sale',
                 ...(startDate && endDate ? { startDate, endDate } : { periodDays: Number(daysParam) || 7 }),
-                data: [
-                    {
-                        productId: 'e2e-prod-1',
-                        name: 'Depiladora Láser E2E',
-                        country: 'Colombia',
-                        image: 'https://via.placeholder.com/200',
-                        url: 'https://dropi.co/products/e2e-1',
-                        price: '$ 45.000',
-                        ...pricing,
-                        isDeclining: false,
-                        isHighTicket: false,
-                        hasLowStock: false,
-                        isBreakout: false,
-                        totalQuantitySold: 150,
-                        totalRevenue: '$ 13.485.000',
-                        totalProfit: '$ 3.675.000',
-                        performanceRate: 85.0,
-                        trendGrowth: 45.5,
-                        breakoutScore: 0,
-                        calculatedAt: '2026-03-07T12:00:00.000Z',
-                        dailySales: [10, 15, 20, 25, 30],
-                        dropScore: 92
-                    }
-                ],
+                data: filtered,
                 pagination: { prevCursor: null, nextCursor: null }
             })
         });
@@ -284,27 +380,6 @@ export async function setupMockApi(page) {
         }
     ];
 
-    const sellerProductsCatalog = [
-        {
-            productId: 'e2e-prod-1',
-            name: 'Depiladora Láser E2E',
-            country: 'Chile',
-            image: 'https://via.placeholder.com/200',
-            price: '$ 45.000',
-            stock: 120,
-            categories: ['Belleza', 'Cuidado Personal']
-        },
-        {
-            productId: 'e2e-prod-2',
-            name: 'Reloj Deportivo E2E',
-            country: 'Chile',
-            image: 'https://via.placeholder.com/200',
-            price: '$ 18.990',
-            stock: 42,
-            categories: ['Tecnología']
-        }
-    ];
-
     await page.route(/\/api\/sellers(\?.*)?$/, async (route) => {
         const url = new URL(route.request().url());
         const country = url.searchParams.get('country');
@@ -363,29 +438,6 @@ export async function setupMockApi(page) {
                     : { periodDays: Number(daysParam) || 7 }),
                 pagination,
                 data: pageItems
-            })
-        });
-    });
-
-    await page.route(/\/api\/sellers\/[^/]+\/products(\?.*)?$/, async (route) => {
-        const url = new URL(route.request().url());
-        const cursor = url.searchParams.get('cursor');
-        const limit = Number(url.searchParams.get('limit')) || 12;
-        const isSecondPage = cursor === 'e2e-seller-products-next';
-
-        await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-                success: true,
-                sellerId: 12,
-                pagination: {
-                    nextCursor: isSecondPage ? null : 'e2e-seller-products-next',
-                    prevCursor: isSecondPage ? 'e2e-seller-products-prev' : null,
-                    hasMore: !isSecondPage,
-                    limit
-                },
-                data: isSecondPage ? [sellerProductsCatalog[1]] : [sellerProductsCatalog[0]]
             })
         });
     });

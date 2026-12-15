@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
     FiActivity,
     FiArrowLeft,
@@ -12,7 +12,6 @@ import {
     FiUser
 } from 'react-icons/fi';
 import { useAppShell, useAppShellHeader } from '../../components/layout/AppShell/AppShellContext.js';
-import CustomSelect from '../../components/ui/CustomSelect/CustomSelect.jsx';
 import DataTable from '../../components/ui/DataTable/DataTable.jsx';
 import ProductImage from '../../components/ui/ProductImage/ProductImage.jsx';
 import SkeletonLoader from '../../components/ui/SkeletonLoader/SkeletonLoader.jsx';
@@ -20,15 +19,11 @@ import StatCard from '../../components/ui/StatCard/StatCard.jsx';
 import StatusBadge from '../../components/ui/StatusBadge/StatusBadge.jsx';
 import FinancialInputsPanel from '../../components/domain/FinancialInputsPanel/FinancialInputsPanel.jsx';
 import LineChart from '../../components/domain/LineChart/LineChart.jsx';
+import PeriodFilter from '../../components/domain/PeriodFilter/PeriodFilter.jsx';
 import SmartBadges from '../../components/domain/SmartBadges/SmartBadges.jsx';
 import { getProductStats } from '../../services/trendFinder.js';
+import { resolveSellerBadgeStatus } from '../../utils/catalogConstants.js';
 import styles from './ProductDetails.module.css';
-
-const PERIOD_OPTIONS = [
-    { value: 7, label: '7 Días' },
-    { value: 15, label: '15 Días' },
-    { value: 30, label: '30 Días' }
-];
 
 const formatLocalDate = (date) => {
     const year = date.getFullYear();
@@ -78,11 +73,18 @@ const formatVariationAttributes = (attributes) => {
  */
 function ProductDetails() {
     const { id } = useParams();
+    const location = useLocation();
     const { scrollMainToTop } = useAppShell();
+    const backDestination = location.state?.from || '/products';
+
     const [productData, setProductData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [days, setDays] = useState(30);
+    const [periodQuery, setPeriodQuery] = useState({
+        days: 30,
+        startDate: null,
+        endDate: null
+    });
     const [financialParams, setFinancialParams] = useState(null);
 
     const headerTitle = productData?.name || 'Ficha de Producto';
@@ -112,18 +114,20 @@ function ProductDetails() {
             setLoading(true);
             setError(null);
             try {
-                const end = new Date();
-                const start = new Date();
-                start.setDate(end.getDate() - days);
+                let startDateStr = periodQuery.startDate;
+                let endDateStr = periodQuery.endDate;
 
-                const res = await getProductStats(
-                    id,
-                    formatLocalDate(start),
-                    formatLocalDate(end),
-                    null,
-                    financialParams,
-                    { signal: controller.signal }
-                );
+                if (!startDateStr || !endDateStr) {
+                    const end = new Date();
+                    const start = new Date();
+                    start.setDate(end.getDate() - (periodQuery.days || 30));
+                    startDateStr = formatLocalDate(start);
+                    endDateStr = formatLocalDate(end);
+                }
+
+                const res = await getProductStats(id, startDateStr, endDateStr, null, financialParams, {
+                    signal: controller.signal
+                });
 
                 if (controller.signal.aborted) {
                     return;
@@ -150,7 +154,7 @@ function ProductDetails() {
 
         fetchProduct();
         return () => controller.abort();
-    }, [id, days, financialParams]);
+    }, [id, periodQuery, financialParams]);
 
     const handleApplyFinancialParams = (newParams) => {
         startTransition(() => {
@@ -158,10 +162,9 @@ function ProductDetails() {
         });
     };
 
-    const handleDaysChange = (event) => {
-        const nextDays = Number(event.target.value);
+    const handlePeriodChange = (nextPeriodQuery) => {
         startTransition(() => {
-            setDays(nextDays);
+            setPeriodQuery(nextPeriodQuery);
         });
     };
 
@@ -196,8 +199,8 @@ function ProductDetails() {
                 <div className={styles.errorContainer}>
                     <h2>Error</h2>
                     <p>{error || 'No se encontraron datos para este producto.'}</p>
-                    <Link to="/" className={styles.backBtn}>
-                        <FiArrowLeft aria-hidden="true" /> Volver al Inicio
+                    <Link to={backDestination} className={styles.backBtn}>
+                        <FiArrowLeft aria-hidden="true" /> Volver
                     </Link>
                 </div>
             </>
@@ -268,16 +271,16 @@ function ProductDetails() {
             <div className={styles.pageContent}>
                 {/* Barra superior de navegación y selector de periodo */}
                 <div className={styles.topBar}>
-                    <Link to="/" className={styles.backBtn}>
-                        <FiArrowLeft aria-hidden="true" /> Inicio
+                    <Link to={backDestination} className={styles.backBtn}>
+                        <FiArrowLeft aria-hidden="true" /> Volver
                     </Link>
                     <div className={styles.periodFilter}>
-                        <CustomSelect
-                            label="Periodo (Días):"
-                            value={days}
-                            onChange={handleDaysChange}
-                            options={PERIOD_OPTIONS}
-                            className={styles.periodSelect}
+                        <PeriodFilter
+                            defaultPeriod="30"
+                            value={periodQuery}
+                            onChange={handlePeriodChange}
+                            label="Periodo"
+                            selectClassName={styles.periodSelect}
                         />
                     </div>
                 </div>
@@ -334,7 +337,7 @@ function ProductDetails() {
                                     {productData.seller && (
                                         <div className={styles.sellerRow}>
                                             <Link
-                                                to={`/sellers/${productData.seller.id}`}
+                                                to={`/products?sellerId=${productData.seller.id}`}
                                                 className={styles.sellerLink}
                                             >
                                                 <FiUser aria-hidden="true" />
@@ -346,11 +349,9 @@ function ProductDetails() {
                                                 </span>
                                                 {productData.seller.badge && (
                                                     <StatusBadge
-                                                        status={
-                                                            productData.seller.badge === 'PREMIUM'
-                                                                ? 'warning'
-                                                                : 'info'
-                                                        }
+                                                        status={resolveSellerBadgeStatus(
+                                                            productData.seller.badge
+                                                        )}
                                                         label={productData.seller.badge}
                                                     />
                                                 )}
@@ -481,7 +482,11 @@ function ProductDetails() {
                         {/* Gráfica de historial diario */}
                         <section className={styles.chartSection} aria-label="Historial diario de ventas">
                             <div className={styles.sectionHeader}>
-                                <h2>Historial de Ventas ({days} Días)</h2>
+                                <h2>
+                                    {periodQuery.startDate && periodQuery.endDate
+                                        ? `Historial de Ventas (${periodQuery.startDate} a ${periodQuery.endDate})`
+                                        : `Historial de Ventas (${periodQuery.days} Días)`}
+                                </h2>
                                 <StatusBadge
                                     status="info"
                                     label={`Día Récord: ${salesInfo?.maxDailySales || 0} uds.`}

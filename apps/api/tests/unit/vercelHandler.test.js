@@ -19,8 +19,7 @@ const createMockRepositories = () => ({
     productPerformanceRepository: { findProductPerformance: vi.fn().mockResolvedValue([]) },
     sellerRepository: {
         findSellers: vi.fn().mockResolvedValue({ sellers: [], hasMore: false, isPrev: false }),
-        findSellerById: vi.fn().mockResolvedValue(null),
-        findSellerProducts: vi.fn().mockResolvedValue({ products: [], hasMore: false, isPrev: false })
+        findSellerById: vi.fn().mockResolvedValue(null)
     }
 });
 

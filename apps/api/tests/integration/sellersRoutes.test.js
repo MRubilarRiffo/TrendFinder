@@ -13,7 +13,6 @@ describe('Sellers Routes (Integration - Supertest + PostgreSQL 19)', () => {
     let db;
     let app;
     let seededSellers;
-    let seededProducts;
 
     beforeAll(async () => {
         db = await setupPostgresTestDb();
@@ -111,7 +110,6 @@ describe('Sellers Routes (Integration - Supertest + PostgreSQL 19)', () => {
         ]);
 
         seededSellers = [s1, s2, s3];
-        seededProducts = [p1, p2, p3, p4];
     });
 
     afterAll(async () => {
@@ -318,78 +316,11 @@ describe('Sellers Routes (Integration - Supertest + PostgreSQL 19)', () => {
         });
     });
 
-    describe('GET /api/sellers/:id/products', () => {
-        it('returns minimal product cards with categories, cursor pagination, and NO suggested pricing', async () => {
-            const sellerId = seededSellers[0].id;
-            const page1 = await request(app).get(
-                `/api/sellers/${sellerId}/products?limit=1&sortBy=price_asc&desiredProfitCod=50000`
-            );
-
-            expect(page1.status).toBe(200);
-            expect(page1.body.success).toBe(true);
-            expect(page1.body.sellerId).toBe(sellerId);
-            expect(page1.body.pagination).toEqual({
-                nextCursor: expect.any(String),
-                prevCursor: null,
-                hasMore: true,
-                limit: 1
-            });
-            expect(page1.body.data).toHaveLength(1);
-            expect(Object.keys(page1.body.data[0]).sort()).toEqual([
-                'categories',
-                'country',
-                'image',
-                'name',
-                'price',
-                'productId',
-                'stock'
-            ]);
-            expect(page1.body.data[0]).toEqual({
-                productId: seededProducts[1].id,
-                name: 'Crema Contorno Ojos',
-                country: 'Chile',
-                image: 'https://img.test/8002.jpg',
-                price: '$8.990',
-                stock: 50,
-                categories: ['Belleza']
-            });
-
-            const page2 = await request(app).get(
-                `/api/sellers/${sellerId}/products?limit=1&sortBy=price_asc&cursor=${encodeURIComponent(page1.body.pagination.nextCursor)}`
-            );
-            expect(page2.status).toBe(200);
-            expect(page2.body.data[0].productId).toBe(seededProducts[0].id);
-            expect(page2.body.data[0].image).toBe('https://img.test/8001.jpg');
-            expect(page2.body.data[0].categories.sort()).toEqual(['Belleza', 'Cuidado Facial']);
-            expect(page2.body.pagination.nextCursor).toBeNull();
-            expect(page2.body.pagination.prevCursor).toEqual(expect.any(String));
-
-            const backToPage1 = await request(app).get(
-                `/api/sellers/${sellerId}/products?limit=1&sortBy=price_asc&cursor=${encodeURIComponent(page2.body.pagination.prevCursor)}`
-            );
-            expect(backToPage1.status).toBe(200);
-            expect(backToPage1.body.data.map((p) => p.productId)).toEqual([seededProducts[1].id]);
-            expect(backToPage1.body.pagination.prevCursor).toBeNull();
-        });
-
-        it('returns 400 on invalid :id, sortBy, limit, or cursor', async () => {
-            const sellerId = seededSellers[0].id;
-            const badUrls = [
-                '/api/sellers/abc/products',
-                '/api/sellers/0/products',
-                `/api/sellers/${sellerId}/products?sortBy=invalid`,
-                `/api/sellers/${sellerId}/products?limit=-1`,
-                `/api/sellers/${sellerId}/products?cursor=bad`,
-                `/api/sellers/${sellerId}/products?cursor=${encodeURIComponent(
-                    Buffer.from(JSON.stringify({ value: 'stringVal', id: 1, dir: 'next' })).toString('base64')
-                )}`
-            ];
-
-            for (const url of badUrls) {
-                const res = await request(app).get(url);
-                expect(res.status, `Expected 400 for ${url}`).toBe(400);
-                expect(res.body.success).toBe(false);
-            }
+    describe('Removed endpoint GET /api/sellers/:id/products', () => {
+        it('returns 404 because seller products are served exclusively via GET /api/sales?sellerId=', async () => {
+            const res = await request(app).get(`/api/sellers/${seededSellers[0].id}/products`);
+            expect(res.status).toBe(404);
+            expect(res.body).toEqual({ success: false, error: 'Ruta no encontrada' });
         });
     });
 });

@@ -99,7 +99,7 @@ export const openApiSpec = {
     openapi: '3.1.0',
     info: {
         title: 'TrendFinder API',
-        version: '4.0.0',
+        version: '5.0.0',
         description:
             'API REST de inteligencia comercial para productos ganadores, directorio de vendedores, analítica de ventas y simulación financiera COD/Prepago sobre el catálogo Dropi.'
     },
@@ -110,11 +110,11 @@ export const openApiSpec = {
         {
             name: 'Sales',
             description:
-                'Ranking de desempeño de ventas sobre ProductSales por periodo estándar o rango personalizado'
+                'Ranking de desempeño de ventas sobre ProductSales por periodo estándar o rango personalizado, con filtro opcional por vendedor'
         },
         {
             name: 'Sellers',
-            description: 'Directorio de vendedores Dropi, métricas dinámicas y catálogo mínimo por vendedor'
+            description: 'Directorio de vendedores Dropi y métricas dinámicas por periodo'
         }
     ],
     paths: {
@@ -249,12 +249,20 @@ export const openApiSpec = {
                 tags: ['Sales'],
                 summary: 'Obtiene el ranking de desempeño de ventas',
                 description:
-                    'Lee siempre desde ProductSales (única fuente de verdad) para ventanas estándar (days: 1, 7, 15, 30) o rango personalizado (startDate + endDate).',
+                    'Lee siempre desde ProductSales (única fuente de verdad) para ventanas estándar (days: 1, 7, 15, 30) o rango personalizado (startDate + endDate). Cuando se especifica sellerId, incluye todos los productos del vendedor (incluso con 0 ventas en el periodo).',
                 parameters: [
                     { $ref: '#/components/parameters/days' },
                     { $ref: '#/components/parameters/startDate' },
                     { $ref: '#/components/parameters/endDate' },
                     { $ref: '#/components/parameters/country' },
+                    {
+                        name: 'sellerId',
+                        in: 'query',
+                        required: false,
+                        description:
+                            'Identificador interno positivo del vendedor (int4). Incluye productos con 0 ventas en la ventana activa.',
+                        schema: { type: 'integer', minimum: 1, maximum: 2147483647 }
+                    },
                     {
                         name: 'sortBy',
                         in: 'query',
@@ -262,7 +270,16 @@ export const openApiSpec = {
                         description: 'Métrica de ordenamiento.',
                         schema: {
                             type: 'string',
-                            enum: ['profit', 'sales', 'revenue', 'performance', 'trend', 'breakout'],
+                            enum: [
+                                'profit',
+                                'sales',
+                                'sales_asc',
+                                'revenue',
+                                'performance',
+                                'trend',
+                                'breakout',
+                                'dropScore'
+                            ],
                             default: 'profit'
                         }
                     },
@@ -373,49 +390,6 @@ export const openApiSpec = {
                             }
                         }
                     },
-                    429: SHARED_ERROR_RESPONSES[429],
-                    500: SHARED_ERROR_RESPONSES[500]
-                }
-            }
-        },
-        '/api/sellers/{id}/products': {
-            get: {
-                tags: ['Sellers'],
-                summary: 'Lista productos de un vendedor con proyección mínima',
-                description:
-                    'Devuelve productos mínimos paginados por cursor con categorías, sin cálculos financieros ni precios sugeridos.',
-                parameters: [
-                    {
-                        name: 'id',
-                        in: 'path',
-                        required: true,
-                        description: 'Identificador interno positivo del vendedor.',
-                        schema: { type: 'integer', minimum: 1 }
-                    },
-                    {
-                        name: 'sortBy',
-                        in: 'query',
-                        required: false,
-                        description: 'Criterio de ordenamiento de productos del vendedor.',
-                        schema: {
-                            type: 'string',
-                            enum: ['recent', 'stock_desc', 'price_asc', 'price_desc'],
-                            default: 'recent'
-                        }
-                    },
-                    { $ref: '#/components/parameters/cursor' },
-                    { $ref: '#/components/parameters/limit' }
-                ],
-                responses: {
-                    200: {
-                        description: 'Listado mínimo de productos del vendedor paginado por cursor.',
-                        content: {
-                            'application/json': {
-                                schema: { $ref: '#/components/schemas/SellerProductsResponse' }
-                            }
-                        }
-                    },
-                    400: SHARED_ERROR_RESPONSES[400],
                     429: SHARED_ERROR_RESPONSES[429],
                     500: SHARED_ERROR_RESPONSES[500]
                 }
@@ -695,6 +669,7 @@ export const openApiSpec = {
                     'country',
                     'image',
                     'url',
+                    'stock',
                     'price',
                     'suggestedPriceCod',
                     'unitProfitCod',
@@ -720,6 +695,7 @@ export const openApiSpec = {
                     country: { type: 'string' },
                     image: { type: ['string', 'null'] },
                     url: { type: ['string', 'null'] },
+                    stock: { type: 'integer' },
                     price: { type: 'string' },
                     suggestedPriceCod: { type: 'string' },
                     unitProfitCod: { type: 'string' },
@@ -814,35 +790,6 @@ export const openApiSpec = {
                     startDate: { type: 'string', format: 'date' },
                     endDate: { type: 'string', format: 'date' },
                     data: { $ref: '#/components/schemas/SellerSummary' }
-                }
-            },
-            SellerProductItem: {
-                type: 'object',
-                required: ['productId', 'name', 'country', 'image', 'price', 'stock', 'categories'],
-                properties: {
-                    productId: { type: 'integer' },
-                    name: { type: 'string' },
-                    country: { type: 'string' },
-                    image: { type: ['string', 'null'] },
-                    price: { type: 'string' },
-                    stock: { type: 'integer' },
-                    categories: {
-                        type: 'array',
-                        items: { type: 'string' }
-                    }
-                }
-            },
-            SellerProductsResponse: {
-                type: 'object',
-                required: ['success', 'sellerId', 'pagination', 'data'],
-                properties: {
-                    success: { type: 'boolean', const: true },
-                    sellerId: { type: 'integer' },
-                    pagination: { $ref: '#/components/schemas/CursorPagination' },
-                    data: {
-                        type: 'array',
-                        items: { $ref: '#/components/schemas/SellerProductItem' }
-                    }
                 }
             },
             ErrorResponse: {

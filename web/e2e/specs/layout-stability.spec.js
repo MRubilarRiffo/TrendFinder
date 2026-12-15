@@ -6,7 +6,7 @@ test.describe('E2E: Estabilidad del Layout Shell y LineChart', () => {
         await setupMockApi(page);
     });
 
-    test('Sidebar y Header permanecen fijos sin saltos al pulsar botones del menú y cambiar de ruta', async ({
+    test('Sidebar y Header permanecen fijos sin saltos al navegar entre las 3 rutas reales y detalle de producto', async ({
         page
     }) => {
         await page.goto('/');
@@ -21,10 +21,17 @@ test.describe('E2E: Estabilidad del Layout Shell y LineChart', () => {
         expect(initialAsideBox?.y).toBe(0);
         expect(initialHeaderBox?.y).toBe(0);
 
-        const menuLabels = ['Buscar Productos', 'Últimos Productos', 'Tendencias', 'Dashboard'];
+        const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+        const routes = [
+            { label: 'Productos', url: /\/products$/ },
+            { label: 'Vendedores', url: /\/sellers$/ },
+            { label: 'Dashboard', url: /\/$/ },
+            { label: 'Productos', url: /\/products$/ }
+        ];
 
-        for (const label of menuLabels) {
-            await page.getByRole('link', { name: label }).click();
+        for (const routeItem of routes) {
+            await nav.getByRole('link', { name: routeItem.label, exact: true }).click();
+            await expect(page).toHaveURL(routeItem.url);
 
             const asideBox = await aside.boundingBox();
             const headerBox = await header.boundingBox();
@@ -34,22 +41,18 @@ test.describe('E2E: Estabilidad del Layout Shell y LineChart', () => {
                 const x = rect.left + rect.width / 2;
                 const y = rect.top + rect.height / 2;
                 const hit = document.elementFromPoint(x, y);
-                const stack = document.elementsFromPoint(x, y).map((el) => `${el.tagName}.${el.className}`);
                 return {
-                    isHeaderOnTop: Boolean(hit && banner.contains(hit)),
-                    rect: { top: rect.top, left: rect.left, width: rect.width, height: rect.height },
-                    hit: hit ? `${hit.tagName}.${hit.className}` : null,
-                    stack
+                    isHeaderOnTop: Boolean(hit && banner.contains(hit))
                 };
             });
 
             expect(asideBox?.y).toBe(0);
             expect(headerBox?.y).toBe(0);
             expect(windowScrollY).toBe(0);
-            expect(headerHitDebug, JSON.stringify(headerHitDebug)).toMatchObject({ isHeaderOnTop: true });
+            expect(headerHitDebug).toMatchObject({ isHeaderOnTop: true });
         }
 
-        // Verificar que la gráfica sparkline LineChart se renderiza dentro de la tabla
+        // Verificar que la gráfica sparkline LineChart se renderiza dentro de la tabla en /products
         const sparklineRegion = page.getByRole('region', {
             name: /Tendencia de ventas de Depiladora Láser E2E/i
         });
@@ -72,9 +75,9 @@ test.describe('E2E: Estabilidad del Layout Shell y LineChart', () => {
         await page.keyboard.press('ArrowRight');
         await expect(page.getByRole('tooltip')).toBeVisible();
 
-        // Volver mediante el enlace del Sidebar y comprobar estabilidad en y=0
-        await page.getByRole('link', { name: 'Tendencias' }).click();
-        await expect(page).toHaveURL(/\/#trending/);
+        // Volver a Productos mediante el enlace del Sidebar y comprobar estabilidad en y=0
+        await nav.getByRole('link', { name: 'Productos', exact: true }).click();
+        await expect(page).toHaveURL(/\/products$/);
         expect((await aside.boundingBox())?.y).toBe(0);
         expect((await header.boundingBox())?.y).toBe(0);
     });

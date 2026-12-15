@@ -7,6 +7,7 @@ import {
     validateCountry,
     validateFinancialParams,
     validateLimit,
+    validateOptionalPositiveInt,
     validateSortKey
 } from '../validators/queryValidators.js';
 import { decodeCursor, buildPaginationCursors } from '../pagination/cursorPagination.js';
@@ -28,6 +29,7 @@ export const createSalesController = ({ salesRepository }) => {
                 startDate,
                 endDate,
                 country,
+                sellerId,
                 sortBy = 'profit',
                 limit = 10,
                 cursor
@@ -36,6 +38,7 @@ export const createSalesController = ({ salesRepository }) => {
             const period = parsePeriodQuery({ days, startDate, endDate });
             const validSortBy = validateSortKey(sortBy, ALLOWED_SORT_KEYS, 'profit');
             const normalizedCountry = validateCountry(country);
+            const validSellerId = validateOptionalPositiveInt(sellerId, 'sellerId');
             const limitInt = validateLimit(limit, { fallback: 10, max: 50 });
             const cursorData = decodeCursor(cursor);
             const financialParams = validateFinancialParams(req.query);
@@ -44,6 +47,7 @@ export const createSalesController = ({ salesRepository }) => {
                 {
                     ...period,
                     country: normalizedCountry,
+                    sellerId: validSellerId,
                     sortBy: validSortBy,
                     limit: limitInt,
                     cursor: cursorData,

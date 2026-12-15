@@ -2,7 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import AppShell from './components/layout/AppShell/AppShell.jsx';
 import Home from './pages/home/Home.jsx';
 import ProductDetails from './pages/product/ProductDetails.jsx';
-import SellerDetails from './pages/sellers/SellerDetails.jsx';
+import Products from './pages/products/Products.jsx';
 import Sellers from './pages/sellers/Sellers.jsx';
 
 /**
@@ -14,8 +14,8 @@ function App() {
             <Routes>
                 <Route element={<AppShell />}>
                     <Route path="/" element={<Home />} />
+                    <Route path="/products" element={<Products />} />
                     <Route path="/sellers" element={<Sellers />} />
-                    <Route path="/sellers/:id" element={<SellerDetails />} />
                     <Route path="/product/:id" element={<ProductDetails />} />
                 </Route>
             </Routes>

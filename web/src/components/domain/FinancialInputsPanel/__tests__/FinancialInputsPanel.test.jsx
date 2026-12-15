@@ -218,6 +218,21 @@ describe('FinancialInputsPanel Component', () => {
         expect(shippingPrepaidInput).toHaveValue(12500);
     });
 
+    it('inicia colapsado cuando defaultOpen={false} y se expande al pulsar Configurar', async () => {
+        const user = userEvent.setup();
+        const { container } = render(<FinancialInputsPanel defaultOpen={false} onApplyParams={vi.fn()} />);
+
+        const toggleBtn = screen.getByRole('button', { name: /Configurar/i });
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+        await user.click(toggleBtn);
+        expect(screen.getByRole('button', { name: /Ocultar/i })).toHaveAttribute('aria-expanded', 'true');
+
+        await waitFor(() => {
+            expect(container.querySelector('input[name="shippingCostPrepaid"]')).toBeVisible();
+        });
+    });
+
     it('edita y envía cada uno de los 9 parámetros con precisión decimal y porcentual sin ruido de punto flotante', async () => {
         const user = userEvent.setup();
         const handleApply = vi.fn();

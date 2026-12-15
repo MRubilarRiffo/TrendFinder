@@ -34,7 +34,6 @@ describe('Subpath Exports & Hygiene', () => {
         const searchProductsMod = await import('@trendfinder/core/domain/useCases/searchProducts.js');
         const getSellersMod = await import('@trendfinder/core/domain/useCases/getSellers.js');
         const getSellerDetailsMod = await import('@trendfinder/core/domain/useCases/getSellerDetails.js');
-        const getSellerProductsMod = await import('@trendfinder/core/domain/useCases/getSellerProducts.js');
         const getFinancialDefaultsMod =
             await import('@trendfinder/core/domain/useCases/getFinancialDefaults.js');
         const syncInventoryMod = await import('@trendfinder/core/domain/useCases/syncInventoryBatch.js');
@@ -53,25 +52,27 @@ describe('Subpath Exports & Hygiene', () => {
         expect(typeof financialCalcMod.calculateSuggestedPrices).toBe('function');
         expect(typeof formatPriceMod.formatPrice).toBe('function');
         expect(typeof getSalesPerfMod.getSalesPerformance).toBe('function');
+        expect(typeof getSalesPerfMod.SALES_SORT_CONFIG).toBe('object');
+        expect(Object.keys(getSalesPerfMod.SALES_SORT_OPTIONS)).toHaveLength(8);
         expect(getSalesPerfMod.VALID_SALES_PERIODS).toEqual([1, 7, 15, 30]);
         expect(typeof getProductPerfMod.getProductPerformance).toBe('function');
         expect(typeof getLatestMod.getLatestProducts).toBe('function');
         expect(typeof searchProductsMod.searchProducts).toBe('function');
         expect(typeof getSellersMod.getSellers).toBe('function');
         expect(typeof getSellerDetailsMod.getSellerDetails).toBe('function');
-        expect(typeof getSellerProductsMod.getSellerProducts).toBe('function');
         expect(typeof getFinancialDefaultsMod.getFinancialDefaults).toBe('function');
         expect(typeof syncInventoryMod.syncInventoryBatch).toBe('function');
         expect(typeof utcDateMod.toUtcStartOfDay).toBe('function');
         expect(typeof dateWindowMod.resolveSalesWindow).toBe('function');
         expect(dateWindowMod.VALID_SALES_PERIODS).toEqual([1, 7, 15, 30]);
+        expect(validatorsMod.MAX_PG_INT).toBe(2147483647);
+        expect(typeof validatorsMod.validatePositiveInteger).toBe('function');
         expect(typeof validatorsMod.clampLimit).toBe('function');
         expect(typeof dropiNormMod.extractDropiProductData).toBe('function');
         expect(typeof dropiNormMod.extractDropiSeller).toBe('function');
         expect(typeof dropiNormMod.extractDropiVariations).toBe('function');
         expect(typeof dropiNormMod.extractDropiCategories).toBe('function');
         expect(typeof productMapperMod.mapLatestProduct).toBe('function');
-        expect(typeof productMapperMod.mapSellerProduct).toBe('function');
         expect(typeof productMapperMod.mapSearchProduct).toBe('function');
         expect(typeof productMapperMod.mapProductVariation).toBe('function');
         expect(typeof productMapperMod.buildSalesPerformanceRow).toBe('function');
@@ -148,7 +149,10 @@ describe('Subpath Exports & Hygiene', () => {
             /botState/i,
             /\.lock\b/i,
             /readdirSync/,
-            /transactionHelper/
+            /transactionHelper/,
+            /getSellerProducts/,
+            /findSellerProducts/,
+            /mapSellerProduct/
         ];
         for (const file of files) {
             const content = readFileSync(file, 'utf8');

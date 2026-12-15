@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { HomePage } from '../pages/HomePage.js';
+import { ProductsPage } from '../pages/ProductsPage.js';
 import { ProductPage } from '../pages/ProductPage.js';
 import { setupMockApi } from '../fixtures/mockApi.js';
 
@@ -8,26 +8,18 @@ test.describe('E2E: Simulador Financiero en Tiempo Real', () => {
         await setupMockApi(page);
     });
 
-    test('recalcula tendencias y búsqueda activa sin recargar últimos productos al aplicar parámetros', async ({
+    test('recalcula tendencias y búsqueda activa al expandir y aplicar parámetros en /products', async ({
         page
     }) => {
-        let latestRequestsCount = 0;
-        page.on('request', (req) => {
-            if (req.url().includes('/api/products/latest')) {
-                latestRequestsCount += 1;
-            }
-        });
-
-        const homePage = new HomePage(page);
-        await homePage.goto();
+        const productsPage = new ProductsPage(page);
+        await productsPage.goto();
 
         await expect(page.getByText('Depiladora Láser E2E').first()).toBeVisible();
-        await expect(homePage.deliveryRateInput).toHaveValue('70');
-        const initialLatestCount = latestRequestsCount;
-        expect(initialLatestCount).toBeGreaterThan(0);
+        await productsPage.openFinancialSimulator();
+        await expect(productsPage.deliveryRateInput).toHaveValue('70');
 
         // Ejecutar búsqueda activa para verificar recálculo en vivo
-        await homePage.searchProduct('auriculares');
+        await productsPage.searchProduct('auriculares');
         await expect(page.getByText('Producto E2E auriculares')).toBeVisible();
         await expect(page.getByText('$ 65.000')).toBeVisible();
 
@@ -39,8 +31,8 @@ test.describe('E2E: Simulador Financiero en Tiempo Real', () => {
                 req.url().includes('/api/products/search') && req.url().includes('deliveryRatePctCod=0.85')
         );
 
-        await homePage.deliveryRateInput.fill('85');
-        await homePage.recalculatePricesBtn.click();
+        await productsPage.deliveryRateInput.fill('85');
+        await productsPage.recalculatePricesBtn.click();
 
         const [salesReq, searchReq] = await Promise.all([salesRequestPromise, searchRequestPromise]);
         expect(salesReq.url()).toContain('deliveryRatePctCod=0.85');
@@ -48,7 +40,6 @@ test.describe('E2E: Simulador Financiero en Tiempo Real', () => {
 
         await expect(page.getByText('$ 68.529').first()).toBeVisible();
         await expect(page.getByText('$ 53.529')).toBeVisible();
-        expect(latestRequestsCount).toBe(initialLatestCount);
     });
 
     test('muestra error y permite reintentar cuando falla /api/config/financial-defaults', async ({
@@ -84,15 +75,16 @@ test.describe('E2E: Simulador Financiero en Tiempo Real', () => {
             });
         });
 
-        const homePage = new HomePage(page);
-        await homePage.goto();
+        const productsPage = new ProductsPage(page);
+        await productsPage.goto();
+        await productsPage.openFinancialSimulator();
 
         await expect(page.getByRole('alert')).toContainText(/parámetros financieros/i);
-        await expect(homePage.deliveryRateInput).not.toBeVisible();
+        await expect(productsPage.deliveryRateInput).not.toBeVisible();
 
         shouldFail = false;
         await page.getByRole('button', { name: /Reintentar/i }).click();
-        await expect(homePage.deliveryRateInput).toHaveValue('70');
+        await expect(productsPage.deliveryRateInput).toHaveValue('70');
     });
 
     test('preserva los inputs editados en ProductDetails al recalcular y actualiza precios', async ({
@@ -124,12 +116,14 @@ test.describe('E2E: Simulador Financiero en Tiempo Real', () => {
     test('modifica los 9 parámetros financieros, los envía todos al API y actualiza precios COD y Prepago en la UI', async ({
         page
     }) => {
-        const homePage = new HomePage(page);
-        await homePage.goto();
+        const productsPage = new ProductsPage(page);
+        await productsPage.goto();
 
         await expect(page.getByText('Depiladora Láser E2E').first()).toBeVisible();
         await expect(page.getByText('$ 89.900').first()).toBeVisible();
         await expect(page.getByText('$ 79.900').first()).toBeVisible();
+
+        await productsPage.openFinancialSimulator();
 
         const inputs = [
             { name: 'shippingCostPrepaid', uiValue: '6000', queryValue: '6000' },
@@ -151,7 +145,7 @@ test.describe('E2E: Simulador Financiero en Tiempo Real', () => {
             (req) => req.url().includes('/api/sales') && req.url().includes('desiredProfitCod=12000')
         );
 
-        await homePage.recalculatePricesBtn.click();
+        await productsPage.recalculatePricesBtn.click();
 
         const salesReq = await salesRequestPromise;
         const reqUrl = new URL(salesReq.url());

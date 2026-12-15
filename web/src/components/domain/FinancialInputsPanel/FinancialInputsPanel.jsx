@@ -69,14 +69,15 @@ const formatFinancialParams = (rawValues) => ({
  * Carga los valores por defecto desde la API y usa `<Activity>` de React 19 para preservar los inputs al colapsar.
  * @param {Object} props - Propiedades del componente.
  * @param {Function} [props.onApplyParams] - Callback invocado con los parámetros normalizados.
+ * @param {boolean} [props.defaultOpen=true] - Define si el panel inicia expandido o colapsado.
  */
-const FinancialInputsPanel = ({ onApplyParams }) => {
+const FinancialInputsPanel = ({ onApplyParams, defaultOpen = true }) => {
     const [apiDefaults, setApiDefaults] = useState(null);
     const [inputs, setInputs] = useState(null);
     const [loadingDefaults, setLoadingDefaults] = useState(true);
     const [defaultsError, setDefaultsError] = useState(null);
     const [retryTick, setRetryTick] = useState(0);
-    const [isOpen, setIsOpen] = useState(true);
+    const [isOpen, setIsOpen] = useState(defaultOpen);
 
     const baseId = useId();
     const panelContentId = `${baseId}-panel-content`;

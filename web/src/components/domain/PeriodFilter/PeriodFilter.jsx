@@ -15,10 +15,38 @@ const PERIOD_OPTIONS = [
     { value: CUSTOM_PERIOD_VALUE, label: 'Rango personalizado' }
 ];
 
+const deriveFromControlledValue = (value, defaultPeriod) => {
+    if (value?.startDate && value?.endDate) {
+        return {
+            period: CUSTOM_PERIOD_VALUE,
+            startDate: value.startDate,
+            endDate: value.endDate,
+            error: ''
+        };
+    }
+
+    return {
+        period: String(value?.days ?? defaultPeriod),
+        startDate: '',
+        endDate: '',
+        error: ''
+    };
+};
+
+const getControlledValueKey = (value, defaultPeriod) => {
+    if (!value) return null;
+    if (value.startDate && value.endDate) {
+        return `custom:${value.startDate}:${value.endDate}`;
+    }
+    return `days:${value.days ?? defaultPeriod}`;
+};
+
 /**
  * Selector reutilizable de ventana temporal predefinida (1/7/15/30 días) o rango de fechas personalizado.
+ * Admite uso no controlado (`defaultPeriod`) o controlado (`value`) para sincronización con URL.
  * @param {object} props
- * @param {string} [props.defaultPeriod='7'] - Periodo inicial seleccionado.
+ * @param {string|number} [props.defaultPeriod='7'] - Periodo inicial seleccionado cuando no se pasa `value`.
+ * @param {{ days: number|null, startDate: string|null, endDate: string|null }|null} [props.value] - Valor controlado del periodo activo.
  * @param {(periodQuery: { days: number|null, startDate: string|null, endDate: string|null }) => void} props.onChange - Callback invocado al seleccionar preset o aplicar rango válido.
  * @param {string} [props.label] - Etiqueta visible opcional para el selector de periodo.
  * @param {string} [props.selectAriaLabel='Periodo de tendencia'] - Etiqueta accesible cuando no se muestra `label` visible.
@@ -27,6 +55,7 @@ const PERIOD_OPTIONS = [
  */
 function PeriodFilter({
     defaultPeriod = '7',
+    value,
     onChange,
     label,
     selectAriaLabel = 'Periodo de tendencia',
@@ -36,22 +65,47 @@ function PeriodFilter({
     const startDateId = useId();
     const endDateId = useId();
 
-    const [period, setPeriod] = useState(String(defaultPeriod));
-    const [draftStartDate, setDraftStartDate] = useState('');
-    const [draftEndDate, setDraftEndDate] = useState('');
-    const [dateRangeError, setDateRangeError] = useState('');
+    const controlledKey = getControlledValueKey(value, defaultPeriod);
+    const [draftState, setDraftState] = useState(() => ({
+        syncedKey: controlledKey,
+        ...deriveFromControlledValue(value, defaultPeriod)
+    }));
+
+    const activeState =
+        controlledKey !== null && draftState.syncedKey !== controlledKey
+            ? deriveFromControlledValue(value, defaultPeriod)
+            : draftState;
+
+    const { period, startDate: draftStartDate, endDate: draftEndDate, error: dateRangeError } = activeState;
+
+    const updateDraft = (nextFields) => {
+        setDraftState({
+            syncedKey: controlledKey,
+            period: activeState.period,
+            startDate: activeState.startDate,
+            endDate: activeState.endDate,
+            error: activeState.error,
+            ...nextFields
+        });
+    };
 
     const handlePeriodChange = (event) => {
         const nextPeriod = event.target.value;
-        setDateRangeError('');
-        setPeriod(nextPeriod);
 
         if (nextPeriod === CUSTOM_PERIOD_VALUE) {
+            updateDraft({
+                period: nextPeriod,
+                error: ''
+            });
             return;
         }
 
-        setDraftStartDate('');
-        setDraftEndDate('');
+        updateDraft({
+            period: nextPeriod,
+            startDate: '',
+            endDate: '',
+            error: ''
+        });
         onChange?.({
             days: Number(nextPeriod),
             startDate: null,
@@ -63,16 +117,16 @@ function PeriodFilter({
         event.preventDefault();
 
         if (!draftStartDate || !draftEndDate) {
-            setDateRangeError('Selecciona fecha de inicio y fecha de fin.');
+            updateDraft({ error: 'Selecciona fecha de inicio y fecha de fin.' });
             return;
         }
 
         if (draftStartDate > draftEndDate) {
-            setDateRangeError('La fecha de inicio debe ser menor o igual a la fecha de fin.');
+            updateDraft({ error: 'La fecha de inicio debe ser menor o igual a la fecha de fin.' });
             return;
         }
 
-        setDateRangeError('');
+        updateDraft({ error: '' });
         onChange?.({
             days: null,
             startDate: draftStartDate,
@@ -109,8 +163,10 @@ function PeriodFilter({
                             value={draftStartDate}
                             max={draftEndDate || undefined}
                             onChange={(event) => {
-                                setDraftStartDate(event.target.value);
-                                if (dateRangeError) setDateRangeError('');
+                                updateDraft({
+                                    startDate: event.target.value,
+                                    error: dateRangeError ? '' : dateRangeError
+                                });
                             }}
                             className={styles.dateInputField}
                         />
@@ -121,8 +177,10 @@ function PeriodFilter({
                             value={draftEndDate}
                             min={draftStartDate || undefined}
                             onChange={(event) => {
-                                setDraftEndDate(event.target.value);
-                                if (dateRangeError) setDateRangeError('');
+                                updateDraft({
+                                    endDate: event.target.value,
+                                    error: dateRangeError ? '' : dateRangeError
+                                });
                             }}
                             className={styles.dateInputField}
                         />

@@ -72,4 +72,31 @@ describe('PeriodFilter Component', () => {
             endDate: null
         });
     });
+
+    it('sincroniza su estado cuando se utiliza en modo controlado con prop value (URL / Atrás-Adelante)', () => {
+        const onChange = vi.fn();
+        const { rerender } = render(
+            <PeriodFilter value={{ days: 15, startDate: null, endDate: null }} onChange={onChange} />
+        );
+
+        const select = screen.getByLabelText(/Periodo de tendencia/i);
+        expect(select).toHaveValue('15');
+        expect(screen.queryByLabelText(/Fecha inicio/i)).not.toBeInTheDocument();
+
+        rerender(
+            <PeriodFilter
+                value={{ days: null, startDate: '2026-03-01', endDate: '2026-03-10' }}
+                onChange={onChange}
+            />
+        );
+
+        expect(select).toHaveValue('custom');
+        expect(screen.getByLabelText(/Fecha inicio/i)).toHaveValue('2026-03-01');
+        expect(screen.getByLabelText(/Fecha fin/i)).toHaveValue('2026-03-10');
+
+        rerender(<PeriodFilter value={{ days: 30, startDate: null, endDate: null }} onChange={onChange} />);
+
+        expect(select).toHaveValue('30');
+        expect(screen.queryByLabelText(/Fecha inicio/i)).not.toBeInTheDocument();
+    });
 });

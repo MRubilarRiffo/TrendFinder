@@ -1,22 +1,13 @@
-import { Op, QueryTypes, literal } from 'sequelize';
-import { clampLimit } from '../../domain/useCases/shared/validators.js';
-import { primaryImageAttribute } from './sqlProjections.js';
+import { QueryTypes } from 'sequelize';
+import { ValidationError } from '../../domain/errors/ValidationError.js';
+import { MAX_PG_INT, clampLimit } from '../../domain/useCases/shared/validators.js';
 import { buildKeysetClause, extractSearchTokens } from './sqlSearch.js';
-
-const MAX_PG_INT = 2147483647;
 
 const SELLER_SORT_CONFIG = {
     sales_desc: { column: 'COALESCE(sa."totalUnitsSold", 0)', dir: 'DESC', isNumeric: true },
     products_desc: { column: 'COALESCE(cs."productCount", 0)', dir: 'DESC', isNumeric: true },
     stock_desc: { column: 'COALESCE(cs."totalStock", 0)', dir: 'DESC', isNumeric: true },
     name_asc: { column: 's."name"', dir: 'ASC', isNumeric: false }
-};
-
-const SELLER_PRODUCT_SORT_CONFIG = {
-    recent: { column: '"Product"."id"', dir: 'DESC', isIdOnly: true, isNumeric: true },
-    stock_desc: { column: 'COALESCE("Stock"."quantity", 0)', dir: 'DESC', isIdOnly: false, isNumeric: true },
-    price_asc: { column: '"Product"."sale_price"', dir: 'ASC', isIdOnly: false, isNumeric: true },
-    price_desc: { column: '"Product"."sale_price"', dir: 'DESC', isIdOnly: false, isNumeric: true }
 };
 
 const mapSellerSummaryRow = (row) => ({
@@ -37,12 +28,7 @@ const mapSellerSummaryRow = (row) => ({
  * Utiliza CTEs independientes para evitar fan-out entre Stocks (1:1) y ProductSales (1:N).
  */
 export class SellerRepository {
-    constructor({ Seller, Product, Stock, ProductSale, Category, sequelize }) {
-        this.Seller = Seller;
-        this.Product = Product;
-        this.Stock = Stock;
-        this.ProductSale = ProductSale;
-        this.Category = Category;
+    constructor({ sequelize }) {
         this.sequelize = sequelize;
     }
 
@@ -63,7 +49,12 @@ export class SellerRepository {
         limit = 10
     }) {
         const limitInt = clampLimit(limit, 10, 50);
-        const sortSpec = SELLER_SORT_CONFIG[sortBy] || SELLER_SORT_CONFIG.sales_desc;
+        const sortSpec = SELLER_SORT_CONFIG[sortBy];
+        if (!sortSpec) {
+            throw new ValidationError(
+                `Invalid sortBy criterion. Allowed values: ${Object.keys(SELLER_SORT_CONFIG).join(', ')}`
+            );
+        }
         const { cursorSql, replacements, orderSql, isPrev } = buildKeysetClause({
             sortSpec,
             idColumn: 's."id"',
@@ -226,83 +217,5 @@ export class SellerRepository {
 
         if (!rows || rows.length === 0) return null;
         return mapSellerSummaryRow(rows[0]);
-    }
-
-    /**
-     * Lista los productos de un vendedor paginados por cursor keyset en PostgreSQL,
-     * cargando sus categorías en lote para la página activa.
-     *
-     * @param {object} params - Identificador del vendedor, ordenamiento, cursor y límite.
-     * @returns {Promise<{ products: object[], hasMore: boolean, isPrev: boolean }>}
-     */
-    async findSellerProducts({ sellerId, sortBy = 'recent', cursor = null, limit = 10 }) {
-        const limitInt = clampLimit(limit, 10, 50);
-        const sortSpec = SELLER_PRODUCT_SORT_CONFIG[sortBy] || SELLER_PRODUCT_SORT_CONFIG.recent;
-        const { cursorSql, replacements, orderSequelize, isPrev } = buildKeysetClause({
-            sortSpec,
-            idColumn: '"Product"."id"',
-            cursor
-        });
-
-        const whereParts = [{ SellerId: sellerId }];
-        if (cursorSql) {
-            whereParts.push(literal(cursorSql));
-        }
-
-        const rows = await this.Product.findAll({
-            attributes: [
-                'id',
-                'name',
-                'country',
-                'sale_price',
-                primaryImageAttribute(this.sequelize, 'Product')
-            ],
-            where: whereParts.length === 1 ? whereParts[0] : { [Op.and]: whereParts },
-            replacements,
-            include: [
-                {
-                    model: this.Stock,
-                    attributes: ['quantity'],
-                    required: false
-                }
-            ],
-            order: orderSequelize,
-            limit: limitInt + 1,
-            subQuery: false
-        });
-
-        const hasMore = rows.length > limitInt;
-        const paged = hasMore ? rows.slice(0, limitInt) : rows;
-        if (isPrev) paged.reverse();
-
-        if (paged.length > 0 && this.Category) {
-            const productIds = paged.map((product) => product.id);
-            const productsWithCategories = await this.Product.findAll({
-                attributes: ['id'],
-                where: { id: productIds },
-                include: [
-                    {
-                        model: this.Category,
-                        attributes: ['id', 'name'],
-                        through: { attributes: [] }
-                    }
-                ]
-            });
-
-            const categoriesByProductId = new Map(
-                productsWithCategories.map((entry) => [entry.id, entry.Categories || []])
-            );
-            for (const product of paged) {
-                const cats = categoriesByProductId.get(product.id) || [];
-                product.Categories = cats;
-                product.setDataValue('Categories', cats);
-            }
-        }
-
-        return {
-            products: paged,
-            hasMore,
-            isPrev
-        };
     }
 }

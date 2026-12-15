@@ -8,18 +8,8 @@ import StatusBadge from '../../components/ui/StatusBadge/StatusBadge.jsx';
 import PeriodFilter from '../../components/domain/PeriodFilter/PeriodFilter.jsx';
 import SearchBar from '../../components/domain/SearchBar/SearchBar.jsx';
 import { getSellers } from '../../services/trendFinder.js';
+import { COUNTRY_OPTIONS, resolveSellerBadgeStatus } from '../../utils/catalogConstants.js';
 import styles from './Sellers.module.css';
-
-const COUNTRY_OPTIONS = [
-    { value: '', label: 'Todos los países' },
-    { value: 'Colombia', label: 'Colombia' },
-    { value: 'Chile', label: 'Chile' },
-    { value: 'México', label: 'México' },
-    { value: 'Panamá', label: 'Panamá' },
-    { value: 'Ecuador', label: 'Ecuador' },
-    { value: 'Perú', label: 'Perú' },
-    { value: 'España', label: 'España' }
-];
 
 const BADGE_OPTIONS = [
     { value: '', label: 'Todos' },
@@ -33,12 +23,6 @@ const SORT_OPTIONS = [
     { value: 'stock_desc', label: 'Mayor stock' },
     { value: 'name_asc', label: 'Nombre A-Z' }
 ];
-
-const resolveBadgeStatus = (badge) => {
-    if (badge === 'PREMIUM') return 'warning';
-    if (badge === 'VERIFICADO') return 'info';
-    return 'neutral';
-};
 
 /**
  * Vista de directorio y ranking de vendedores Dropi con filtros, periodo y paginación por cursor.
@@ -218,7 +202,10 @@ function Sellers() {
             key: 'badge',
             header: 'Insignia',
             render: (seller) => (
-                <StatusBadge status={resolveBadgeStatus(seller.badge)} label={seller.badge || 'Estándar'} />
+                <StatusBadge
+                    status={resolveSellerBadgeStatus(seller.badge)}
+                    label={seller.badge || 'Estándar'}
+                />
             )
         },
         {
@@ -334,7 +321,16 @@ function Sellers() {
                     columns={columns}
                     data={sellers}
                     getRowKey={(seller) => seller.id}
-                    onRowClick={(seller) => navigate(`/sellers/${seller.id}`)}
+                    onRowClick={(seller) => {
+                        const params = new URLSearchParams({ sellerId: String(seller.id) });
+                        if (periodQuery.startDate && periodQuery.endDate) {
+                            params.set('startDate', periodQuery.startDate);
+                            params.set('endDate', periodQuery.endDate);
+                        } else if (periodQuery.days) {
+                            params.set('days', String(periodQuery.days));
+                        }
+                        navigate(`/products?${params.toString()}`);
+                    }}
                     loading={loading}
                     emptyMessage="No se encontraron vendedores con los filtros seleccionados."
                     ariaLabel="Directorio de vendedores"

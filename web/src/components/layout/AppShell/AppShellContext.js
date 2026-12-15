@@ -7,13 +7,12 @@ const noop = () => {};
  */
 export const AppShellContext = createContext({
     setHeaderMeta: noop,
-    scrollMainToTop: noop,
-    scrollMainToSection: noop
+    scrollMainToTop: noop
 });
 
 /**
  * Hook para obtener las utilidades de navegación interna y cabecera de AppShell.
- * @returns {{ setHeaderMeta: Function, scrollMainToTop: Function, scrollMainToSection: Function }}
+ * @returns {{ setHeaderMeta: Function, scrollMainToTop: Function }}
  */
 export function useAppShell() {
     return use(AppShellContext);

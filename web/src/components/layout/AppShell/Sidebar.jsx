@@ -1,14 +1,12 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FiActivity, FiClock, FiHome, FiSearch, FiTrendingUp, FiUsers, FiX } from 'react-icons/fi';
+import { Link, useLocation } from 'react-router-dom';
+import { FiActivity, FiHome, FiPackage, FiUsers, FiX } from 'react-icons/fi';
 import CustomButton from '../../ui/CustomButton/CustomButton.jsx';
 import { useAppShell } from './AppShellContext.js';
 import styles from './Sidebar.module.css';
 
 const NAV_ITEMS = [
-    { id: 'dashboard', label: 'Dashboard', to: '/', hash: '', icon: FiHome },
-    { id: 'search', label: 'Buscar Productos', to: '/#search', hash: '#search', icon: FiSearch },
-    { id: 'latest', label: 'Últimos Productos', to: '/#latest', hash: '#latest', icon: FiClock },
-    { id: 'trending', label: 'Tendencias', to: '/#trending', hash: '#trending', icon: FiTrendingUp },
+    { id: 'dashboard', label: 'Dashboard', to: '/', icon: FiHome },
+    { id: 'products', label: 'Productos', to: '/products', icon: FiPackage },
     { id: 'sellers', label: 'Vendedores', to: '/sellers', icon: FiUsers }
 ];
 
@@ -21,33 +19,18 @@ const NAV_ITEMS = [
  */
 function Sidebar({ id, isOpen, onClose }) {
     const location = useLocation();
-    const navigate = useNavigate();
-    const { scrollMainToTop, scrollMainToSection } = useAppShell();
+    const { scrollMainToTop } = useAppShell();
 
     const isItemActive = (item) => {
-        if (item.to === '/sellers') {
-            return location.pathname.startsWith('/sellers');
+        if (item.to === '/') {
+            return location.pathname === '/';
         }
-        if (!item.hash) {
-            return location.pathname === '/' && !location.hash;
-        }
-        return location.pathname === '/' && location.hash === item.hash;
+        return location.pathname.startsWith(item.to);
     };
 
-    const handleLinkClick = (event, item) => {
+    const handleLinkClick = () => {
         onClose();
-        const isHomeTarget = item.to === '/' || item.to.startsWith('/#');
-        if (!isHomeTarget || location.pathname !== '/') {
-            return;
-        }
-        // Evitar el salto nativo de ancla del navegador y desplazar únicamente el contenedor <main>
-        event.preventDefault();
-        navigate(item.to, { preventScrollReset: true });
-        if (item.hash) {
-            scrollMainToSection(item.hash.slice(1));
-        } else {
-            scrollMainToTop();
-        }
+        scrollMainToTop();
     };
 
     return (
@@ -63,7 +46,7 @@ function Sidebar({ id, isOpen, onClose }) {
             )}
             <aside id={id} data-open={isOpen ? 'true' : 'false'} className={styles.sidebar}>
                 <div className={styles.brandRow}>
-                    <Link to="/" className={styles.brandLink} onClick={onClose}>
+                    <Link to="/" className={styles.brandLink} onClick={handleLinkClick}>
                         <span className={styles.brandMark} aria-hidden="true">
                             <FiActivity />
                         </span>
@@ -95,7 +78,7 @@ function Sidebar({ id, isOpen, onClose }) {
                                         to={item.to}
                                         aria-current={active ? 'page' : undefined}
                                         className={linkClasses}
-                                        onClick={(event) => handleLinkClick(event, item)}
+                                        onClick={handleLinkClick}
                                     >
                                         <Icon className={styles.navIcon} aria-hidden="true" />
                                         <span>{item.label}</span>

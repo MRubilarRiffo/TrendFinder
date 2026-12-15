@@ -14,13 +14,28 @@ export const assertDependencyMethod = (repo, methodName, repoName) => {
     }
 };
 
+export const MAX_PG_INT = 2147483647;
+
+/**
+ * Valida que un identificador sea un entero positivo estricto dentro del rango int4 de PostgreSQL (1..2147483647),
+ * rechazando espacios, decimales, notación científica, signos o valores fuera de rango.
+ *
+ * @param {number|string} value - Valor a validar.
+ * @param {string} [fieldName='id'] - Nombre del campo para el mensaje de error.
+ * @returns {number} Entero positivo validado.
+ */
 export const validatePositiveInteger = (value, fieldName = 'id') => {
-    if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
-        throw new ValidationError(`${fieldName} must be a positive integer`);
+    let num;
+    if (typeof value === 'number') {
+        num = value;
+    } else if (typeof value === 'string' && /^\d+$/.test(value)) {
+        num = Number(value);
+    } else {
+        throw new ValidationError(`${fieldName} must be a positive integer between 1 and ${MAX_PG_INT}`);
     }
-    const num = Number(value);
-    if (!Number.isInteger(num) || num <= 0) {
-        throw new ValidationError(`${fieldName} must be a positive integer`);
+
+    if (!Number.isInteger(num) || num <= 0 || num > MAX_PG_INT) {
+        throw new ValidationError(`${fieldName} must be a positive integer between 1 and ${MAX_PG_INT}`);
     }
     return num;
 };

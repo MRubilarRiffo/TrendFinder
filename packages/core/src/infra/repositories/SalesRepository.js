@@ -1,5 +1,24 @@
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import { primaryImageAttribute } from './sqlProjections.js';
+
+const mapSellerSalesAggregateRow = (row) => ({
+    ProductId: Number(row.ProductId),
+    totalQuantitySold: Number(row.totalQuantitySold) || 0,
+    recentSales: Number(row.recentSales) || 0,
+    oldSales: Number(row.oldSales) || 0,
+    Product: {
+        id: Number(row.ProductId),
+        name: row.name,
+        country: row.country,
+        sale_price: row.sale_price,
+        url: row.url,
+        image: row.image ?? null,
+        Stock:
+            row.stockId !== null && row.stockId !== undefined
+                ? { id: Number(row.stockId), quantity: Number(row.stockQuantity) || 0 }
+                : null
+    }
+});
 
 /**
  * Adaptador de persistencia para ingesta y analítica agregada de ventas sobre ProductSales.
@@ -26,16 +45,66 @@ export class SalesRepository {
     /**
      * Agrega métricas de ventas por producto directamente en PostgreSQL para un rango inclusivo,
      * separando ventas previas y recientes respecto a midDate.
+     * Cuando sellerId está presente, parte de Products con LEFT JOIN a ProductSales para incluir
+     * también productos del vendedor con 0 ventas en la ventana evaluada.
      *
      * @param {object} params Parámetros de consulta.
      * @param {Date} params.startDate Inicio inclusivo del periodo.
      * @param {Date} params.endDate Fin inclusivo del periodo.
      * @param {Date} params.midDate Punto de corte entre ventas previas y recientes.
      * @param {string|null} [params.country=null] País opcional para filtrar productos.
+     * @param {number|null} [params.sellerId=null] Identificador opcional del vendedor.
      * @returns {Promise<object[]>}
      */
-    async aggregateSalesByDateRange({ startDate, endDate, midDate, country = null }) {
+    async aggregateSalesByDateRange({ startDate, endDate, midDate, country = null, sellerId = null }) {
         const midDateStr = midDate.toISOString().replace('T', ' ').replace('Z', ' +00:00');
+
+        if (sellerId !== null && sellerId !== undefined) {
+            const whereParts = ['p."SellerId" = :sellerId'];
+            const replacements = { sellerId, startDate, endDate, midDateStr };
+            if (country) {
+                whereParts.push('p."country" = :country');
+                replacements.country = country;
+            }
+
+            const sql = `
+                SELECT
+                    p."id" AS "ProductId",
+                    p."name",
+                    p."country",
+                    p."sale_price",
+                    p."url",
+                    NULLIF(BTRIM(SPLIT_PART(p."image", ',', 1)), '') AS "image",
+                    st."id" AS "stockId",
+                    st."quantity" AS "stockQuantity",
+                    COALESCE(SUM(ps."quantitySold"), 0)::bigint AS "totalQuantitySold",
+                    COALESCE(
+                        SUM(CASE WHEN ps."saleDate" >= :midDateStr THEN ps."quantitySold" ELSE 0 END),
+                        0
+                    )::bigint AS "recentSales",
+                    COALESCE(
+                        SUM(CASE WHEN ps."saleDate" < :midDateStr THEN ps."quantitySold" ELSE 0 END),
+                        0
+                    )::bigint AS "oldSales"
+                FROM "Products" p
+                LEFT JOIN "ProductSales" ps
+                    ON ps."ProductId" = p."id"
+                   AND ps."saleDate" >= :startDate
+                   AND ps."saleDate" <= :endDate
+                LEFT JOIN "Stocks" st
+                    ON st."ProductId" = p."id"
+                WHERE ${whereParts.join(' AND ')}
+                GROUP BY p."id", st."id"
+            `;
+
+            const rows = await this.sequelize.query(sql, {
+                replacements,
+                type: QueryTypes.SELECT
+            });
+
+            return rows.map(mapSellerSalesAggregateRow);
+        }
+
         const { fn, col, literal } = this.sequelize;
         const whereProduct = country ? { country } : undefined;
 

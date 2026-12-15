@@ -1,37 +1,60 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getSalesPerformance, VALID_SALES_PERIODS } from '../../src/domain/useCases/getSalesPerformance.js';
+import {
+    getSalesPerformance,
+    SALES_SORT_CONFIG,
+    SALES_SORT_OPTIONS,
+    VALID_SALES_PERIODS
+} from '../../src/domain/useCases/getSalesPerformance.js';
 import { ValidationError } from '../../src/domain/errors/ValidationError.js';
 
 describe('getSalesPerformance useCase (Unit - In-Memory Repo)', () => {
-    const createInMemoryRepos = ({ sales = [] } = {}) => {
+    const createInMemoryRepos = ({ sales = [], products = [] } = {}) => {
         const salesRepository = {
-            aggregateSalesByDateRange: vi.fn(async ({ startDate, endDate, midDate, country }) => {
-                const grouped = new Map();
-                for (const row of sales) {
-                    const t = new Date(row.saleDate).getTime();
-                    if (t < startDate.getTime() || t > endDate.getTime()) continue;
-                    if (country && row.Product?.country !== country) continue;
+            aggregateSalesByDateRange: vi.fn(
+                async ({ startDate, endDate, midDate, country, sellerId = null }) => {
+                    const grouped = new Map();
 
-                    const productId = row.ProductId ?? row.Product.id;
-                    if (!grouped.has(productId)) {
-                        grouped.set(productId, {
-                            ProductId: productId,
-                            totalQuantitySold: 0,
-                            recentSales: 0,
-                            oldSales: 0,
-                            Product: row.Product
-                        });
+                    if (sellerId !== null) {
+                        for (const product of products) {
+                            if (product.SellerId !== sellerId) continue;
+                            if (country && product.country !== country) continue;
+                            grouped.set(product.id, {
+                                ProductId: product.id,
+                                totalQuantitySold: 0,
+                                recentSales: 0,
+                                oldSales: 0,
+                                Product: product
+                            });
+                        }
                     }
-                    const bucket = grouped.get(productId);
-                    bucket.totalQuantitySold += row.quantitySold;
-                    if (t >= midDate.getTime()) {
-                        bucket.recentSales += row.quantitySold;
-                    } else {
-                        bucket.oldSales += row.quantitySold;
+
+                    for (const row of sales) {
+                        const t = new Date(row.saleDate).getTime();
+                        if (t < startDate.getTime() || t > endDate.getTime()) continue;
+                        if (country && row.Product?.country !== country) continue;
+                        if (sellerId !== null && row.Product?.SellerId !== sellerId) continue;
+
+                        const productId = row.ProductId ?? row.Product.id;
+                        if (!grouped.has(productId)) {
+                            grouped.set(productId, {
+                                ProductId: productId,
+                                totalQuantitySold: 0,
+                                recentSales: 0,
+                                oldSales: 0,
+                                Product: row.Product
+                            });
+                        }
+                        const bucket = grouped.get(productId);
+                        bucket.totalQuantitySold += row.quantitySold;
+                        if (t >= midDate.getTime()) {
+                            bucket.recentSales += row.quantitySold;
+                        } else {
+                            bucket.oldSales += row.quantitySold;
+                        }
                     }
+                    return Array.from(grouped.values());
                 }
-                return Array.from(grouped.values());
-            }),
+            ),
             findDailySalesForPeriod: vi.fn(async ({ startDate, endDate, productIds }) => {
                 const map = new Map();
                 for (const row of sales) {
@@ -251,5 +274,235 @@ describe('getSalesPerformance useCase (Unit - In-Memory Repo)', () => {
         await expect(
             getSalesPerformance({ days: 7, cursor: 'eyJ2YWx1ZSI6MTB9' }, repos)
         ).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    it('exposes 8 sort criteria in SALES_SORT_CONFIG and SALES_SORT_OPTIONS and sorts accurately', async () => {
+        expect(Object.keys(SALES_SORT_CONFIG)).toEqual([
+            'profit',
+            'sales',
+            'sales_asc',
+            'revenue',
+            'performance',
+            'trend',
+            'breakout',
+            'dropScore'
+        ]);
+        expect(SALES_SORT_OPTIONS).toEqual({
+            profit: 'totalProfit',
+            sales: 'totalQuantitySold',
+            sales_asc: 'totalQuantitySold',
+            revenue: 'totalRevenue',
+            performance: 'performanceRate',
+            trend: 'trendGrowth',
+            breakout: 'breakoutScore',
+            dropScore: 'dropScore'
+        });
+
+        const pLow = { id: 10, name: 'Low', country: 'Chile', sale_price: 25000, Stock: { quantity: 10 } };
+        const pMid = { id: 20, name: 'Mid', country: 'Chile', sale_price: 10000, Stock: { quantity: 20 } };
+        const pHigh = { id: 30, name: 'High', country: 'Chile', sale_price: 5000, Stock: { quantity: 30 } };
+
+        const repos = createInMemoryRepos({
+            sales: [
+                { ProductId: 10, quantitySold: 2, saleDate: new Date('2026-06-02T12:00:00Z'), Product: pLow },
+                { ProductId: 20, quantitySold: 5, saleDate: new Date('2026-06-08T12:00:00Z'), Product: pMid },
+                {
+                    ProductId: 30,
+                    quantitySold: 20,
+                    saleDate: new Date('2026-06-09T12:00:00Z'),
+                    Product: pHigh
+                }
+            ]
+        });
+
+        const descSales = await getSalesPerformance(
+            { startDate: '2026-06-01', endDate: '2026-06-10', sortBy: 'sales', limit: 10 },
+            repos
+        );
+        expect(descSales.rows.map((r) => r.product.id)).toEqual([30, 20, 10]);
+
+        const ascSales = await getSalesPerformance(
+            { startDate: '2026-06-01', endDate: '2026-06-10', sortBy: 'sales_asc', limit: 10 },
+            repos
+        );
+        expect(ascSales.orderColumn).toBe('totalQuantitySold');
+        expect(ascSales.rows.map((r) => r.product.id)).toEqual([10, 20, 30]);
+
+        const byDropScore = await getSalesPerformance(
+            { startDate: '2026-06-01', endDate: '2026-06-10', sortBy: 'dropScore', limit: 10 },
+            repos
+        );
+        expect(byDropScore.orderColumn).toBe('dropScore');
+        expect(byDropScore.rows[0].metrics.dropScore).toBeGreaterThanOrEqual(
+            byDropScore.rows[1].metrics.dropScore
+        );
+        expect(byDropScore.rows[1].metrics.dropScore).toBeGreaterThanOrEqual(
+            byDropScore.rows[2].metrics.dropScore
+        );
+    });
+
+    it('includes zero-sale products only when sellerId is provided and supports bidirectional cursor pagination for sales_asc with tie-breaking', async () => {
+        const sellerProducts = [
+            {
+                id: 1,
+                SellerId: 7,
+                name: 'Zero A',
+                country: 'Chile',
+                sale_price: 8000,
+                Stock: { quantity: 15 }
+            },
+            {
+                id: 2,
+                SellerId: 7,
+                name: 'Zero B',
+                country: 'Chile',
+                sale_price: 9000,
+                Stock: { quantity: 12 }
+            },
+            {
+                id: 3,
+                SellerId: 7,
+                name: 'Five A',
+                country: 'Chile',
+                sale_price: 10000,
+                Stock: { quantity: 20 }
+            },
+            {
+                id: 4,
+                SellerId: 7,
+                name: 'Five B',
+                country: 'Chile',
+                sale_price: 10000,
+                Stock: { quantity: 25 }
+            },
+            { id: 5, SellerId: 7, name: 'Ten', country: 'Chile', sale_price: 12000, Stock: { quantity: 30 } },
+            {
+                id: 6,
+                SellerId: 99,
+                name: 'Other Seller',
+                country: 'Chile',
+                sale_price: 5000,
+                Stock: { quantity: 5 }
+            }
+        ];
+        const repos = createInMemoryRepos({
+            products: sellerProducts,
+            sales: [
+                {
+                    ProductId: 3,
+                    quantitySold: 5,
+                    saleDate: new Date('2026-06-05T12:00:00Z'),
+                    Product: sellerProducts[2]
+                },
+                {
+                    ProductId: 4,
+                    quantitySold: 5,
+                    saleDate: new Date('2026-06-05T12:00:00Z'),
+                    Product: sellerProducts[3]
+                },
+                {
+                    ProductId: 5,
+                    quantitySold: 10,
+                    saleDate: new Date('2026-06-05T12:00:00Z'),
+                    Product: sellerProducts[4]
+                }
+            ]
+        });
+
+        // Without sellerId: 0-sale products are never included even if repo returned them
+        const withoutSeller = await getSalesPerformance(
+            { startDate: '2026-06-01', endDate: '2026-06-06', sortBy: 'sales_asc', limit: 10 },
+            repos
+        );
+        expect(withoutSeller.rows.map((r) => r.product.id)).toEqual([3, 4, 5]);
+
+        // With sellerId: includes 0-sale products, ordered ASC with id tie-breaker
+        const page1 = await getSalesPerformance(
+            { startDate: '2026-06-01', endDate: '2026-06-06', sellerId: '7', sortBy: 'sales_asc', limit: 2 },
+            repos
+        );
+        expect(repos.salesRepository.aggregateSalesByDateRange).toHaveBeenLastCalledWith(
+            expect.objectContaining({ sellerId: 7 })
+        );
+        expect(page1.rows.map((r) => r.product.id)).toEqual([1, 2]);
+        expect(page1.rows[0].metrics.totalQuantitySold).toBe(0);
+        expect(page1.rows[0].metrics.totalRevenue).toBe(0);
+        expect(page1.rows[0].metrics.totalProfit).toBe(0);
+        expect(page1.rows[0].metrics.dailySales).toEqual([0, 0, 0, 0, 0, 0]);
+        expect(page1.hasMore).toBe(true);
+
+        const page2 = await getSalesPerformance(
+            {
+                startDate: '2026-06-01',
+                endDate: '2026-06-06',
+                sellerId: 7,
+                sortBy: 'sales_asc',
+                limit: 2,
+                cursor: { value: page1.rows[1].metrics.totalQuantitySold, id: page1.rows[1].id, dir: 'next' }
+            },
+            repos
+        );
+        expect(page2.rows.map((r) => r.product.id)).toEqual([3, 4]);
+        expect(page2.hasMore).toBe(true);
+
+        const page3 = await getSalesPerformance(
+            {
+                startDate: '2026-06-01',
+                endDate: '2026-06-06',
+                sellerId: 7,
+                sortBy: 'sales_asc',
+                limit: 2,
+                cursor: { value: page2.rows[1].metrics.totalQuantitySold, id: page2.rows[1].id, dir: 'next' }
+            },
+            repos
+        );
+        expect(page3.rows.map((r) => r.product.id)).toEqual([5]);
+        expect(page3.hasMore).toBe(false);
+
+        const backToPage2 = await getSalesPerformance(
+            {
+                startDate: '2026-06-01',
+                endDate: '2026-06-06',
+                sellerId: 7,
+                sortBy: 'sales_asc',
+                limit: 2,
+                cursor: { value: page3.rows[0].metrics.totalQuantitySold, id: page3.rows[0].id, dir: 'prev' }
+            },
+            repos
+        );
+        expect(backToPage2.isPrev).toBe(true);
+        expect(backToPage2.hasMore).toBe(true);
+        expect(backToPage2.rows.map((r) => r.product.id)).toEqual([3, 4]);
+
+        const backToPage1 = await getSalesPerformance(
+            {
+                startDate: '2026-06-01',
+                endDate: '2026-06-06',
+                sellerId: 7,
+                sortBy: 'sales_asc',
+                limit: 2,
+                cursor: {
+                    value: backToPage2.rows[0].metrics.totalQuantitySold,
+                    id: backToPage2.rows[0].id,
+                    dir: 'prev'
+                }
+            },
+            repos
+        );
+        expect(backToPage1.isPrev).toBe(true);
+        expect(backToPage1.hasMore).toBe(false);
+        expect(backToPage1.rows.map((r) => r.product.id)).toEqual([1, 2]);
+    });
+
+    it('rejects invalid sellerId values with ValidationError before querying repository', async () => {
+        const repos = createInMemoryRepos();
+        const invalidIds = ['', '   ', '0', 0, -5, 'abc', '1.5', '1e2', 2147483648, '2147483648'];
+
+        for (const sellerId of invalidIds) {
+            await expect(getSalesPerformance({ days: 7, sellerId }, repos)).rejects.toBeInstanceOf(
+                ValidationError
+            );
+        }
+        expect(repos.salesRepository.aggregateSalesByDateRange).not.toHaveBeenCalled();
     });
 });

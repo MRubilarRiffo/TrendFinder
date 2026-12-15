@@ -545,28 +545,13 @@ describe('Sequelize Repositories (Integration - PostgreSQL 19)', () => {
         expect(alphaPage2.hasMore).toBe(false);
         expect(alphaPage2.sellers.map((s) => s.id)).toEqual([s3.id]);
 
-        // Seller products with Stock, Categories, primary image, and keyset cursor
-        const prodPage1 = await repos.sellerRepository.findSellerProducts({
-            sellerId: s1.id,
-            sortBy: 'stock_desc',
-            limit: 1
-        });
-        expect(prodPage1.hasMore).toBe(true);
-        expect(prodPage1.products[0].id).toBe(pA.id);
-        expect(prodPage1.products[0].image).toBe('https://cdn.test/mouse1.jpg');
-        expect(prodPage1.products[0].Categories.map((c) => c.name)).toEqual(['Tecnología']);
-
-        const prodPage2 = await repos.sellerRepository.findSellerProducts({
-            sellerId: s1.id,
-            sortBy: 'stock_desc',
-            cursor: {
-                value: prodPage1.products[0].Stock.quantity,
-                id: prodPage1.products[0].id,
-                dir: 'next'
-            },
-            limit: 1
-        });
-        expect(prodPage2.hasMore).toBe(false);
-        expect(prodPage2.products[0].id).toBe(pB.id);
+        // Reject invalid sortBy without silent fallback
+        await expect(
+            repos.sellerRepository.findSellers({
+                startDate,
+                endDate,
+                sortBy: 'invalid_sort'
+            })
+        ).rejects.toThrow(/Invalid sortBy criterion/);
     });
 });

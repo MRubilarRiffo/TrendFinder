@@ -4,6 +4,7 @@ import {
     normalizeCountry,
     validateCountry,
     validatePositiveInt,
+    validateOptionalPositiveInt,
     validateLimit,
     validateDateRange,
     validateSearchTerm,
@@ -42,20 +43,45 @@ describe('queryValidators', () => {
     });
 
     describe('validatePositiveInt', () => {
-        it('parses valid positive integer strings and numbers', () => {
+        it('parses valid positive integer strings and numbers up to PostgreSQL int4 max', () => {
             expect(validatePositiveInt('1', 'id')).toBe(1);
             expect(validatePositiveInt(42, 'id')).toBe(42);
             expect(validatePositiveInt(' 15 ', 'page')).toBe(15);
+            expect(validatePositiveInt('2147483647', 'id')).toBe(2147483647);
         });
 
-        it('throws ValidationError on zero, negative, float, empty, or non-numeric strings', () => {
+        it('throws ValidationError on zero, negative, float, empty, non-numeric, or > max strings', () => {
             expect(() => validatePositiveInt('0', 'id')).toThrow(ValidationError);
             expect(() => validatePositiveInt('-3', 'id')).toThrow(ValidationError);
             expect(() => validatePositiveInt('3.14', 'id')).toThrow(ValidationError);
             expect(() => validatePositiveInt('12abc', 'id')).toThrow(ValidationError);
             expect(() => validatePositiveInt('1e2', 'id')).toThrow(ValidationError);
             expect(() => validatePositiveInt('', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt('   ', 'id')).toThrow(ValidationError);
             expect(() => validatePositiveInt(null, 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt('2147483648', 'id')).toThrow(ValidationError);
+            expect(() => validatePositiveInt(101, 'id', { max: 100 })).toThrow(ValidationError);
+        });
+    });
+
+    describe('validateOptionalPositiveInt', () => {
+        it('returns null ONLY when undefined, null, or empty string and parses valid positive integers', () => {
+            expect(validateOptionalPositiveInt(undefined, 'sellerId')).toBeNull();
+            expect(validateOptionalPositiveInt(null, 'sellerId')).toBeNull();
+            expect(validateOptionalPositiveInt('', 'sellerId')).toBeNull();
+            expect(validateOptionalPositiveInt('1', 'sellerId')).toBe(1);
+            expect(validateOptionalPositiveInt(42, 'sellerId')).toBe(42);
+            expect(validateOptionalPositiveInt('2147483647', 'sellerId')).toBe(2147483647);
+        });
+
+        it('throws ValidationError on whitespace-only, zero, negative, non-integer, or > int4 max', () => {
+            expect(() => validateOptionalPositiveInt('   ', 'sellerId')).toThrow(ValidationError);
+            expect(() => validateOptionalPositiveInt('0', 'sellerId')).toThrow(ValidationError);
+            expect(() => validateOptionalPositiveInt('-1', 'sellerId')).toThrow(ValidationError);
+            expect(() => validateOptionalPositiveInt('3.14', 'sellerId')).toThrow(ValidationError);
+            expect(() => validateOptionalPositiveInt('1e2', 'sellerId')).toThrow(ValidationError);
+            expect(() => validateOptionalPositiveInt('abc', 'sellerId')).toThrow(ValidationError);
+            expect(() => validateOptionalPositiveInt('2147483648', 'sellerId')).toThrow(ValidationError);
         });
     });
 
